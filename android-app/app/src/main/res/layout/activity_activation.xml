@@ -1,25 +1,94 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/activationScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
     android:background="@color/brand_navy">
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/activationRoot"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
         android:padding="20dp">
 
+        <!-- Neutral Verification State (shown only while verifying an existing cached license) -->
         <LinearLayout
+            android:id="@+id/boxVerifyState"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:id="@+id/pbVerify"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:indeterminateTint="@color/brand_emerald" />
+
+            <TextView
+                android:id="@+id/tvVerifyTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/verifying_license_title"
+                android:textColor="@color/brand_text_light"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvVerifyDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/verifying_license_desc"
+                android:textColor="@color/brand_text_muted_light"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRetryVerify"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginTop="20dp"
+                android:paddingHorizontal="24dp"
+                android:text="@string/btn_retry"
+                android:textAllCaps="false"
+                android:textColor="@color/color_on_primary"
+                app:backgroundTint="@color/color_primary"
+                app:cornerRadius="12dp"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSwitchToActivate"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginTop="6dp"
+                android:text="Masukkan kunci lisensi lain"
+                android:textAllCaps="false"
+                android:textColor="@color/brand_emerald_soft"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Activation Card (for unactivated devices) -->
+        <LinearLayout
+            android:id="@+id/boxActivationCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
             android:background="@drawable/bg_gate_card"
             android:orientation="vertical"
-            android:padding="24dp">
+            android:padding="22dp"
+            android:visibility="gone">
 
-            <!-- Brand Lockup -->
+            <!-- Brand Lockup (Official ARVA NEXMUS Monogram preserved) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -28,8 +97,8 @@
                 android:layout_marginBottom="20dp">
 
                 <ImageView
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:src="@drawable/ic_arva_monogram"
                     android:scaleType="fitCenter"
                     android:contentDescription="@null" />
@@ -38,17 +107,16 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="14dp"
+                    android:layout_marginStart="12dp"
                     android:orientation="vertical">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="ARVA NEXMUS"
+                        android:text="@string/app_name"
                         android:textColor="@color/brand_text_light"
                         android:textSize="20sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.04" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -65,7 +133,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/activate_title"
                 android:textColor="@color/brand_text_light"
-                android:textSize="22sp"
+                android:textSize="24sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="6dp" />
 
@@ -78,7 +146,7 @@
                 android:lineSpacingExtra="3dp"
                 android:layout_marginBottom="20dp" />
 
-            <!-- License Input + Paste -->
+            <!-- Permanent Label Above Field -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -98,28 +166,34 @@
                 <EditText
                     android:id="@+id/etLicenseKey"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:background="@color/brand_navy"
                     android:hint="@string/license_hint"
                     android:textColor="@color/brand_text_light"
-                    android:textColorHint="#64748B"
+                    android:textColorHint="#94A3B8"
                     android:fontFamily="monospace"
                     android:inputType="textCapCharacters|textNoSuggestions"
+                    android:imeOptions="actionDone"
                     android:singleLine="true"
                     android:paddingHorizontal="12dp"
+                    android:paddingVertical="10dp"
                     android:textSize="15sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPasteKey"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_marginStart="8dp"
-                    android:text="@string/btn_paste" />
+                    android:text="@string/btn_paste"
+                    android:textAllCaps="false"
+                    app:cornerRadius="12dp" />
             </LinearLayout>
 
-            <!-- Inline Error / Status Box -->
+            <!-- Inline Feedback -->
             <TextView
                 android:id="@+id/tvGateFeedback"
                 android:layout_width="match_parent"
@@ -135,12 +209,14 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnActivate"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="wrap_content"
+                android:minHeight="50dp"
                 android:text="@string/btn_activate"
                 android:textAllCaps="false"
                 android:textSize="15sp"
-                android:backgroundTint="@color/brand_primary"
-                android:textColor="@color/brand_surface" />
+                android:textColor="@color/color_on_primary"
+                app:backgroundTint="@color/color_primary"
+                app:cornerRadius="12dp" />
 
             <ProgressBar
                 android:id="@+id/pbActivate"
@@ -148,15 +224,17 @@
                 android:layout_height="28dp"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="10dp"
+                android:indeterminateTint="@color/brand_emerald"
                 android:visibility="gone" />
 
-            <!-- Collapsible Device Details -->
+            <!-- Collapsible Device Details (masked ID by default) -->
             <TextView
                 android:id="@+id/tvToggleDeviceDetails"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:paddingVertical="8dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
+                android:layout_marginTop="14dp"
                 android:text="Detail perangkat ▾"
                 android:textColor="@color/brand_text_muted_light"
                 android:textSize="13sp"
@@ -170,7 +248,7 @@
                 android:visibility="gone"
                 android:background="@color/brand_navy"
                 android:padding="12dp"
-                android:layout_marginTop="6dp">
+                android:layout_marginTop="4dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -189,7 +267,7 @@
                             android:layout_height="wrap_content"
                             android:text="ID perangkat"
                             android:textColor="#94A3B8"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <TextView
                             android:id="@+id/tvDeviceId"
@@ -205,22 +283,23 @@
                         android:id="@+id/btnCopyDeviceId"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="38dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="@string/btn_copy_id"
+                        android:textAllCaps="false"
                         android:textColor="@color/brand_text_light"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="10dp" />
                 </LinearLayout>
 
                 <TextView
-                    android:id="@+id/tvServerUrl"
+                    android:id="@+id/tvDeviceModel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:fontFamily="monospace"
                     android:textColor="#94A3B8"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
-
         </LinearLayout>
-    </LinearLayout>
+    </FrameLayout>
 </ScrollView>

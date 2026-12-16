@@ -2,13 +2,51 @@
 <resources>
     <string name="app_name">Arva Nexmus</string>
     <string name="brand_endorsement">by Arva Kreasi Digital</string>
+
+    <!-- Navigation -->
+    <string name="nav_overview">Ringkasan</string>
+    <string name="nav_accounts">Akun</string>
+    <string name="nav_connection">Koneksi</string>
+    <string name="nav_license">Lisensi</string>
+
+    <!-- Activation & Verification -->
     <string name="activate_title">Aktifkan Arva Nexmus</string>
-    <string name="activate_desc">Masukkan kunci lisensi untuk menggunakan Arva Nexmus di perangkat ini. Aktivasi akan memakai satu slot perangkat.</string>
+    <string name="activate_desc">Masukkan kunci lisensi untuk menggunakan Arva Nexmus di perangkat ini. Aktivasi memakai satu slot perangkat.</string>
     <string name="license_label">Kunci lisensi</string>
     <string name="license_hint">ARVA-XXXX-XXXX-XXXX</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_activate">Aktifkan perangkat</string>
     <string name="btn_activating">Memeriksa lisensi…</string>
+    <string name="btn_retry">Coba lagi</string>
     <string name="device_details">Detail perangkat</string>
     <string name="btn_copy_id">Salin ID</string>
+    <string name="verifying_license_title">Memeriksa lisensi…</string>
+    <string name="verifying_license_desc">Memastikan status lisensi perangkat ini sebelum membuka ruang kerja.</string>
+
+    <!-- Theme & Accessibility -->
+    <string name="cd_theme_to_dark">Ubah ke mode gelap</string>
+    <string name="cd_theme_to_light">Ubah ke mode terang</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_close_sheet">Tutup panel</string>
+    <string name="cd_account_options">Opsi untuk %1$s</string>
+
+    <!-- Common Status & Actions -->
+    <string name="status_unchecked">Belum diperiksa</string>
+    <string name="status_checking">Memeriksa…</string>
+    <string name="status_connected">Terhubung</string>
+    <string name="status_disconnected">Terputus</string>
+    <string name="status_failed">Gagal</string>
+    <string name="action_connection_detail">Detail koneksi</string>
+    <string name="action_fix_connection">Perbaiki koneksi</string>
+    <string name="action_complete_settings">Lengkapi pengaturan</string>
+    <string name="action_check_connection">Periksa koneksi</string>
+    <string name="action_connect">Hubungkan</string>
+    <string name="action_connecting">Menghubungkan…</string>
+    <string name="action_disconnect">Putuskan</string>
+    <string name="action_open_muse">Buka Muse</string>
+    <string name="action_add_account">Tambah akun</string>
+    <string name="action_add_first_account">Tambah akun pertama</string>
+    <string name="action_all_accounts">Semua akun</string>
+    <string name="action_save_changes">Simpan perubahan</string>
+    <string name="action_cancel">Batal</string>
 </resources>

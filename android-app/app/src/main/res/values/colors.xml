@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Core Brand Constants (invariant across themes) -->
     <color name="brand_navy">#0B1120</color>
+    <color name="brand_navy_elevated">#112443</color>
     <color name="brand_surface_dark">#111827</color>
     <color name="brand_emerald">#00DFB0</color>
+    <color name="brand_emerald_soft">#62F5D2</color>
     <color name="brand_blue">#3B82F6</color>
     <color name="brand_primary">#2563EB</color>
     <color name="brand_primary_dark">#1D4ED8</color>
@@ -20,4 +23,29 @@
     <color name="brand_danger">#DC2626</color>
     <color name="brand_danger_bg">#FEE2E2</color>
     <color name="brand_danger_text">#B91C1C</color>
+
+    <!-- Semantic Theme Tokens (Light Mode Default) -->
+    <color name="color_canvas">#F8FAFC</color>
+    <color name="color_surface">#FFFFFF</color>
+    <color name="color_surface_subtle">#F1F5F9</color>
+    <color name="color_border">#E2E8F0</color>
+    <color name="color_text_primary">#0F172A</color>
+    <color name="color_text_secondary">#475569</color>
+    <color name="color_primary">#2563EB</color>
+    <color name="color_on_primary">#FFFFFF</color>
+    <color name="color_accent_strong">#1D4ED8</color>
+    <color name="color_accent_tint">#E8F0FF</color>
+    <color name="color_success_text">#047857</color>
+    <color name="color_success_bg">#D1FAE5</color>
+    <color name="color_danger_text">#B91C1C</color>
+    <color name="color_danger_bg">#FEE2E2</color>
+    <color name="color_warning_text">#92400E</color>
+    <color name="color_warning_bg">#FEF3C7</color>
+    <color name="color_nav_active">#1D4ED8</color>
+    <color name="color_nav_indicator">#E8F0FF</color>
+    <color name="color_nav_inactive">#475569</color>
+    <color name="color_hero_text_muted">#C3D5EC</color>
+    <color name="color_dot_off">#94A3B8</color>
+    <color name="color_dot_fail">#F87171</color>
+    <color name="color_dot_warn">#FBBF24</color>
 </resources>

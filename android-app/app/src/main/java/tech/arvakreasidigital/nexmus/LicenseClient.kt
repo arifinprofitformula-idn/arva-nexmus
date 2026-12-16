@@ -27,10 +27,29 @@ data class LicenseResult(
     val ok: Boolean,
     val message: String,
     val errorType: String? = null,
-    val license: LicenseInfo? = null
+    val license: LicenseInfo? = null,
+    val isOfflineGrace: Boolean = false
 )
 
 class LicenseClient(private val context: Context) {
+
+    companion object {
+        @Volatile
+        var lastSessionOfflineGrace: Boolean = false
+
+        /**
+         * Masks a sensitive license key or device ID, keeping at most the last 4 characters.
+         * Never exposes full secret values in UI, logs, or screenshots.
+         */
+        fun maskSecret(raw: String?, visibleTail: Int = 4): String {
+            val cleaned = raw?.trim().orEmpty()
+            if (cleaned.isEmpty()) return "•••• – ••••"
+            val alnum = cleaned.filter { it.isLetterOrDigit() }
+            if (alnum.length <= visibleTail + 2) return "•••• – ••••"
+            val tail = alnum.takeLast(visibleTail)
+            return "•••• – •••• – $tail"
+        }
+    }
 
     private val prefs = context.getSharedPreferences("arva_nexmus_license", Context.MODE_PRIVATE)
     private val serverUrl = BuildConfig.LICENSE_SERVER_URL.trimEnd('/')
@@ -47,6 +66,8 @@ class LicenseClient(private val context: Context) {
         val hex = digest.joinToString("") { "%02X".format(it) }.take(18)
         return "AND-${hex.substring(0, 6)}-${hex.substring(6, 12)}-${hex.substring(12, 18)}"
     }
+
+    fun getMaskedDeviceId(): String = maskSecret(getDeviceId(), visibleTail = 4)
 
     fun getDeviceName(): String {
         val brand = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
@@ -116,11 +137,12 @@ class LicenseClient(private val context: Context) {
 
             val info = parseLicense(licObj)
             saveLocalLicense(info, devId)
-            LicenseResult(true, json.optString("message", "Lisensi berhasil diaktifkan!"), license = info)
+            lastSessionOfflineGrace = false
+            LicenseResult(true, json.optString("message", "Lisensi berhasil diaktifkan."), license = info)
         } catch (_: Exception) {
             LicenseResult(
                 false,
-                "Layanan lisensi tidak dapat dijangkau saat ini. Periksa koneksi internet Anda lalu coba lagi.",
+                "Layanan lisensi tidak dapat dijangkau saat ini. Periksa koneksi internet lalu coba lagi.",
                 "network"
             )
         }
@@ -130,6 +152,7 @@ class LicenseClient(private val context: Context) {
         val cached = getCachedLicense()
         if (cached == null) {
             clearLocalLicense()
+            lastSessionOfflineGrace = false
             return@withContext LicenseResult(false, "")
         }
         val devId = getDeviceId()
@@ -140,24 +163,36 @@ class LicenseClient(private val context: Context) {
         try {
             val (code, json) = postJson("$serverUrl/api/license/verify", payload)
             if (json.optBoolean("ok", false) && code < 400) {
-                val licObj = json.optJSONObject("license") ?: return@withContext LicenseResult(true, "", license = cached)
+                val licObj = json.optJSONObject("license") ?: run {
+                    lastSessionOfflineGrace = false
+                    return@withContext LicenseResult(true, "", license = cached)
+                }
                 val proofObj = json.optJSONObject("proof")
                 if (proofObj != null && !verifyServerProof(licObj, devId, proofObj, checkFreshness = true)) {
                     return@withContext LicenseResult(false, "Tanda tangan server tidak valid.", "invalid")
                 }
                 val info = parseLicense(licObj)
                 saveLocalLicense(info, devId)
+                lastSessionOfflineGrace = false
                 LicenseResult(true, "", license = info)
             } else {
                 clearLocalLicense()
+                lastSessionOfflineGrace = false
                 LicenseResult(false, json.optString("message", "Lisensi tidak lagi aktif pada perangkat ini."), "invalid")
             }
         } catch (_: Exception) {
             val verifiedAt = prefs.getLong("verifiedAt", 0L)
             val withinGrace = System.currentTimeMillis() - verifiedAt < 48L * 60 * 60 * 1000
             if (withinGrace) {
-                LicenseResult(true, "Mode offline (verifikasi terakhir valid).", license = cached)
+                lastSessionOfflineGrace = true
+                LicenseResult(
+                    ok = true,
+                    message = "Mode offline (verifikasi terakhir masih berlaku).",
+                    license = cached,
+                    isOfflineGrace = true
+                )
             } else {
+                lastSessionOfflineGrace = false
                 LicenseResult(false, "Perlu koneksi internet untuk memverifikasi lisensi.", "network")
             }
         }
@@ -166,19 +201,24 @@ class LicenseClient(private val context: Context) {
     suspend fun deactivate(): LicenseResult = withContext(Dispatchers.IO) {
         val cached = getCachedLicense()
         val devId = getDeviceId()
+        var serverMessage: String? = null
         if (cached != null) {
             try {
                 val payload = JSONObject().apply {
                     put("licenseKey", cached.key)
                     put("deviceId", devId)
                 }
-                postJson("$serverUrl/api/license/deactivate", payload)
+                val (code, json) = postJson("$serverUrl/api/license/deactivate", payload)
+                if (code in 200..299 && json.optBoolean("ok", true)) {
+                    serverMessage = json.optString("message", "").ifBlank { null }
+                }
             } catch (_: Exception) {
-                /* still clear locally */
+                /* clear local state even if offline */
             }
         }
         clearLocalLicense()
-        LicenseResult(true, "Lisensi dilepas dari perangkat ini.")
+        lastSessionOfflineGrace = false
+        LicenseResult(true, serverMessage ?: "Lisensi dilepas dari perangkat ini.")
     }
 
     private fun parseLicense(obj: JSONObject): LicenseInfo {

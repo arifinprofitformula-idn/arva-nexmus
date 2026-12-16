@@ -1,59 +1,110 @@
 package tech.arvakreasidigital.nexmus
 
+import android.animation.ValueAnimator
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Patterns
+import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.EditText
+import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.arvakreasidigital.nexmus.databinding.ActivityMainBinding
+import tech.arvakreasidigital.nexmus.databinding.ItemAccountCardBinding
+import tech.arvakreasidigital.nexmus.databinding.SheetAccountEditorBinding
+import tech.arvakreasidigital.nexmus.databinding.SheetAccountOptionsBinding
+import tech.arvakreasidigital.nexmus.databinding.SheetAvatarPickerBinding
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val STATE_TAB_ID = "state_tab_id"
+        private const val STATE_SEARCH_QUERY = "state_search_query"
+        private const val STATE_SERVER_EXPANDED = "state_server_expanded"
+        private const val STATE_TECH_EXPANDED = "state_tech_expanded"
+        private const val STATE_MANAGE_EXPANDED = "state_manage_expanded"
+        private const val STATE_REVEAL_IP = "state_reveal_ip"
+    }
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var store: AppStore
     private lateinit var licenseClient: LicenseClient
+
+    private var activeTabId: Int = R.id.nav_overview
     private var searchQuery: String = ""
+    private var isServerExpanded: Boolean = false
+    private var isTechExpanded: Boolean = false
+    private var isManageExpanded: Boolean = false
+    private var revealFullIp: Boolean = false
+
+    private var loadingVpsForm: Boolean = false
+    private var isVpsFormDirty: Boolean = false
+    private var suppressNavSelection: Boolean = false
+
+    // Double-tap guards for async operations
+    private var isConnectingProxy: Boolean = false
+    private var isCheckingConnection: Boolean = false
+    private var isDeactivatingLicense: Boolean = false
+    private var isUploadingAvatar: Boolean = false
+
+    private var activeBottomSheet: BottomSheetDialog? = null
+    private var pendingAvatarUploadCallback: ((CustomAvatarUploadResult) -> Unit)? = null
+
+    private val avatarImagePicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val callback = pendingAvatarUploadCallback ?: return@registerForActivityResult
+        if (uri == null) return@registerForActivityResult
+        if (isUploadingAvatar) return@registerForActivityResult
+        isUploadingAvatar = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AvatarManager.importCustomImage(this@MainActivity, uri)
+            }
+            isUploadingAvatar = false
+            callback(result)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemePref.applySavedTheme(this)
         super.onCreate(savedInstanceState)
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        // Ensure light status bar icons on Midnight Navy header & safe Android 15 edge-to-edge insets
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
-        val headerBaseTop = binding.headerBar.paddingTop
-        val navBaseBottom = binding.bottomNav.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.headerBar.setPadding(
-                binding.headerBar.paddingLeft,
-                headerBaseTop + sys.top,
-                binding.headerBar.paddingRight,
-                binding.headerBar.paddingBottom
-            )
-            binding.bottomNav.setPadding(
-                binding.bottomNav.paddingLeft,
-                binding.bottomNav.paddingTop,
-                binding.bottomNav.paddingRight,
-                navBaseBottom + sys.bottom
-            )
-            insets
-        }
 
         store = AppStore(this)
         licenseClient = LicenseClient(this)
@@ -64,9 +115,42 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        setupSystemBarsAndInsets()
+
+        val savedProfile = store.loadVpsProfile()
+        if (savedInstanceState != null) {
+            activeTabId = savedInstanceState.getInt(STATE_TAB_ID, R.id.nav_overview)
+            searchQuery = savedInstanceState.getString(STATE_SEARCH_QUERY, "")
+            isServerExpanded = savedInstanceState.getBoolean(STATE_SERVER_EXPANDED, !savedProfile.isComplete())
+            isTechExpanded = savedInstanceState.getBoolean(STATE_TECH_EXPANDED, false)
+            isManageExpanded = savedInstanceState.getBoolean(STATE_MANAGE_EXPANDED, false)
+            revealFullIp = savedInstanceState.getBoolean(STATE_REVEAL_IP, false)
+        } else {
+            activeTabId = ThemePref.getLastTab(this, R.id.nav_overview)
+            isServerExpanded = !savedProfile.isComplete()
+        }
+
+        setupHeader()
         setupNavigation()
-        setupActions()
+        setupOverviewActions()
+        setupAccountsActions()
+        setupConnectionActions()
+        setupLicenseActions()
+        setupBackNavigation()
+
+        if (searchQuery.isNotEmpty()) {
+            binding.etSearchAccount.setText(searchQuery)
+            binding.etSearchAccount.setSelection(searchQuery.length)
+            binding.btnClearSearch.visibility = View.VISIBLE
+        }
+
         loadVpsForm()
+        applyCollapsibleStates(animate = false)
+
+        suppressNavSelection = true
+        binding.bottomNav.selectedItemId = activeTabId
+        suppressNavSelection = false
+        switchToTab(activeTabId, animate = false)
         refreshUi()
     }
 
@@ -75,90 +159,563 @@ class MainActivity : AppCompatActivity() {
         refreshUi()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB_ID, activeTabId)
+        outState.putString(STATE_SEARCH_QUERY, searchQuery)
+        outState.putBoolean(STATE_SERVER_EXPANDED, isServerExpanded)
+        outState.putBoolean(STATE_TECH_EXPANDED, isTechExpanded)
+        outState.putBoolean(STATE_MANAGE_EXPANDED, isManageExpanded)
+        outState.putBoolean(STATE_REVEAL_IP, revealFullIp)
+    }
+
+    override fun onDestroy() {
+        activeBottomSheet?.dismiss()
+        activeBottomSheet = null
+        pendingAvatarUploadCallback = null
+        super.onDestroy()
+    }
+
+    // ==================== SYSTEM BARS, INSETS & BACK HANDLING ====================
+
+    private fun setupSystemBarsAndInsets() {
+        val dark = ThemePref.isDarkMode(this)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+
+        val headerBaseTop = binding.headerBar.paddingTop
+        val headerBaseStart = binding.headerBar.paddingStart
+        val headerBaseEnd = binding.headerBar.paddingEnd
+        val navBaseBottom = binding.bottomNav.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.mainRoot) { _, insets ->
+            val sys = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeOpen = insets.isVisible(WindowInsetsCompat.Type.ime())
+
+            binding.headerBar.setPaddingRelative(
+                headerBaseStart + sys.left,
+                headerBaseTop + sys.top,
+                headerBaseEnd + sys.right,
+                binding.headerBar.paddingBottom
+            )
+
+            // Hide bottom navigation cleanly while IME keyboard is open so Save buttons are never covered
+            binding.bottomNav.visibility = if (imeOpen) View.GONE else View.VISIBLE
+            binding.bottomNavDivider.visibility = if (imeOpen) View.GONE else View.VISIBLE
+
+            binding.bottomNav.setPadding(
+                sys.left,
+                binding.bottomNav.paddingTop,
+                sys.right,
+                navBaseBottom + sys.bottom
+            )
+
+            binding.tabContainer.setPadding(
+                sys.left,
+                0,
+                sys.right,
+                if (imeOpen) ime.bottom else 0
+            )
+            insets
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (hideKeyboardIfVisible()) return
+                val sheet = activeBottomSheet
+                if (sheet != null && sheet.isShowing) {
+                    sheet.dismiss()
+                    return
+                }
+                if (activeTabId == R.id.nav_connection && isVpsFormDirty) {
+                    confirmDiscardUnsavedVpsChanges {
+                        switchToTab(R.id.nav_overview, animate = true)
+                    }
+                    return
+                }
+                if (activeTabId != R.id.nav_overview) {
+                    suppressNavSelection = true
+                    binding.bottomNav.selectedItemId = R.id.nav_overview
+                    suppressNavSelection = false
+                    switchToTab(R.id.nav_overview, animate = true)
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        })
+    }
+
+    private fun hideKeyboardIfVisible(): Boolean {
+        val focused = currentFocus ?: return false
+        val rootInsets = ViewCompat.getRootWindowInsets(binding.mainRoot) ?: return false
+        if (!rootInsets.isVisible(WindowInsetsCompat.Type.ime())) return false
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+        focused.clearFocus()
+        return true
+    }
+
+    // ==================== SHARED CHROME: HEADER & BOTTOM NAV ====================
+
+    private fun setupHeader() {
+        updateThemeToggleIcon()
+        binding.btnThemeToggle.setOnClickListener {
+            ThemePref.saveLastTab(this, activeTabId)
+            ThemePref.toggleTheme(this)
+            recreate()
+        }
+    }
+
+    private fun updateThemeToggleIcon() {
+        val dark = ThemePref.isDarkMode(this)
+        binding.btnThemeToggle.setImageResource(
+            if (dark) R.drawable.ic_theme_sun else R.drawable.ic_theme_moon
+        )
+        binding.btnThemeToggle.contentDescription = getString(
+            if (dark) R.string.cd_theme_to_light else R.string.cd_theme_to_dark
+        )
+    }
+
+    private fun updateHeaderForTab(tabId: Int, accountCount: Int) {
+        when (tabId) {
+            R.id.nav_overview -> {
+                binding.ivHeaderMonogram.visibility = View.VISIBLE
+                binding.tvHeaderTitle.text = getString(R.string.app_name)
+                binding.tvHeaderTitle.textSize = 21f
+                binding.tvHeaderCount.visibility = View.GONE
+            }
+            R.id.nav_accounts -> {
+                binding.ivHeaderMonogram.visibility = View.GONE
+                binding.tvHeaderTitle.text = getString(R.string.nav_accounts)
+                binding.tvHeaderTitle.textSize = 26f
+                binding.tvHeaderCount.text = accountCount.toString()
+                binding.tvHeaderCount.visibility = View.VISIBLE
+            }
+            R.id.nav_connection -> {
+                binding.ivHeaderMonogram.visibility = View.GONE
+                binding.tvHeaderTitle.text = getString(R.string.nav_connection)
+                binding.tvHeaderTitle.textSize = 26f
+                binding.tvHeaderCount.visibility = View.GONE
+            }
+            R.id.nav_license -> {
+                binding.ivHeaderMonogram.visibility = View.GONE
+                binding.tvHeaderTitle.text = getString(R.string.nav_license)
+                binding.tvHeaderTitle.textSize = 26f
+                binding.tvHeaderCount.visibility = View.GONE
+            }
+        }
+    }
+
     private fun setupNavigation() {
         binding.bottomNav.setOnItemSelectedListener { item ->
-            binding.tabOverview.visibility = if (item.itemId == R.id.nav_overview) View.VISIBLE else View.GONE
-            binding.tabAccounts.visibility = if (item.itemId == R.id.nav_accounts) View.VISIBLE else View.GONE
-            binding.tabConnection.visibility = if (item.itemId == R.id.nav_connection) View.VISIBLE else View.GONE
-            binding.tabLicense.visibility = if (item.itemId == R.id.nav_license) View.VISIBLE else View.GONE
-            refreshUi()
+            if (suppressNavSelection) return@setOnItemSelectedListener true
+            if (item.itemId == activeTabId) return@setOnItemSelectedListener true
+
+            if (activeTabId == R.id.nav_connection && isVpsFormDirty) {
+                confirmDiscardUnsavedVpsChanges {
+                    suppressNavSelection = true
+                    binding.bottomNav.selectedItemId = item.itemId
+                    suppressNavSelection = false
+                    switchToTab(item.itemId, animate = true)
+                }
+                return@setOnItemSelectedListener false
+            }
+
+            switchToTab(item.itemId, animate = true)
             true
         }
     }
 
-    private fun setupActions() {
-        binding.btnHeaderQuickAdd.setOnClickListener { showAddAccountDialog() }
-        binding.btnOverviewAdd.setOnClickListener { showAddAccountDialog() }
-        binding.btnOverviewConn.setOnClickListener {
-            binding.bottomNav.selectedItemId = R.id.nav_connection
+    private fun navigateToTab(tabId: Int, openServerSettings: Boolean = false) {
+        if (openServerSettings) {
+            isServerExpanded = true
+            applyCollapsibleStates(animate = false)
+        }
+        if (activeTabId == tabId) {
+            refreshUi()
+            return
+        }
+        suppressNavSelection = true
+        binding.bottomNav.selectedItemId = tabId
+        suppressNavSelection = false
+        switchToTab(tabId, animate = true)
+    }
+
+    private fun switchToTab(tabId: Int, animate: Boolean) {
+        activeTabId = tabId
+        ThemePref.saveLastTab(this, tabId)
+
+        val targetView = when (tabId) {
+            R.id.nav_accounts -> binding.scrollAccounts
+            R.id.nav_connection -> binding.scrollConnection
+            R.id.nav_license -> binding.scrollLicense
+            else -> binding.scrollOverview
+        }
+
+        val allTabs = listOf(
+            binding.scrollOverview,
+            binding.scrollAccounts,
+            binding.scrollConnection,
+            binding.scrollLicense
+        )
+        for (v in allTabs) {
+            v.visibility = if (v === targetView) View.VISIBLE else View.GONE
+        }
+
+        if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            val dy = 6f * resources.displayMetrics.density
+            targetView.alpha = 0.25f
+            targetView.translationY = dy
+            targetView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            targetView.alpha = 1f
+            targetView.translationY = 0f
+        }
+
+        if (tabId == R.id.nav_overview) {
+            binding.heroGlobeOverview.playEntranceOnce()
+        } else if (tabId == R.id.nav_connection) {
+            binding.heroGlobeConnection.playEntranceOnce()
+        }
+
+        refreshUi()
+    }
+
+    // ==================== TAB 1: RINGKASAN ACTIONS ====================
+
+    private fun setupOverviewActions() {
+        binding.btnOverviewConnAction.setOnClickListener {
+            val status = SshSocksProxy.getStatus()
+            val profile = store.loadVpsProfile()
+            val shouldOpenSettings = status == ConnectionStatus.FAILED || !profile.isComplete()
+            navigateToTab(R.id.nav_connection, openServerSettings = shouldOpenSettings)
+        }
+
+        binding.btnOverviewAllAccounts.setOnClickListener {
+            navigateToTab(R.id.nav_accounts)
+        }
+
+        binding.btnOverviewLicenseStrip.setOnClickListener {
+            navigateToTab(R.id.nav_license)
+        }
+    }
+
+    // ==================== TAB 2: AKUN ACTIONS ====================
+
+    private fun setupAccountsActions() {
+        binding.btnAccountsAdd.setOnClickListener {
+            showAccountEditorSheet(editingAccount = null)
         }
 
         binding.etSearchAccount.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 searchQuery = s?.toString()?.trim().orEmpty()
-                renderAccounts()
+                binding.btnClearSearch.visibility = if (searchQuery.isEmpty()) View.GONE else View.VISIBLE
+                renderAccountsLists()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        binding.btnSaveVps.setOnClickListener {
-            val profile = readVpsForm()
-            store.saveVpsProfile(profile)
-            Toast.makeText(this, "Pengaturan server disimpan.", Toast.LENGTH_SHORT).show()
+        binding.btnClearSearch.setOnClickListener {
+            binding.etSearchAccount.setText("")
+            binding.etSearchAccount.requestFocus()
+        }
+    }
+
+    // ==================== TAB 3: KONEKSI ACTIONS ====================
+
+    private fun setupConnectionActions() {
+        binding.btnCheckConnection.setOnClickListener { runConnectionCheck() }
+
+        binding.btnPrimaryConnAction.setOnClickListener {
+            val profile = store.loadVpsProfile()
+            if (!profile.isComplete()) {
+                isServerExpanded = true
+                applyCollapsibleStates(animate = true)
+                focusFirstMissingServerField()
+                return@setOnClickListener
+            }
+            connectProxy(profile)
         }
 
-        binding.btnToggleProxy.setOnClickListener {
-            if (SshSocksProxy.isConnected()) {
-                SshSocksProxy.disconnect()
-                Toast.makeText(this, "Koneksi VPS diputuskan.", Toast.LENGTH_SHORT).show()
-                refreshUi()
-            } else {
-                val profile = readVpsForm()
-                store.saveVpsProfile(profile)
-                binding.btnToggleProxy.isEnabled = false
-                binding.btnToggleProxy.text = "Menghubungkan…"
-                lifecycleScope.launch {
-                    val res = SshSocksProxy.connect(profile)
-                    binding.btnToggleProxy.isEnabled = true
-                    Toast.makeText(this@MainActivity, res.message, Toast.LENGTH_LONG).show()
+        binding.btnDisconnectProxy.setOnClickListener {
+            val profile = store.loadVpsProfile()
+            AlertDialog.Builder(this)
+                .setTitle("Putuskan koneksi?")
+                .setMessage("Koneksi ke ${profile.displayProfileName()} akan dihentikan. Sesi browser baru tidak lagi melalui server ini.")
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_disconnect) { _, _ ->
+                    SshSocksProxy.disconnect()
+                    showToast("Koneksi diputuskan.")
                     refreshUi()
                 }
-            }
+                .show()
         }
 
-        binding.btnCheckIp.setOnClickListener {
-            binding.btnCheckIp.isEnabled = false
-            binding.tvIpResult.visibility = View.VISIBLE
-            binding.tvIpResult.text = "Memeriksa IP HP & IP Tunnel VPS…"
-            lifecycleScope.launch {
-                val r = SshSocksProxy.checkIps()
-                binding.btnCheckIp.isEnabled = true
-                binding.tvIpResult.text = buildString {
-                    appendLine(r.summary)
-                    appendLine("IP HP (Lokal)    : ${r.localIp}")
-                    appendLine("IP Tunnel SOCKS5 : ${r.proxyIp}")
-                    append("Negara Keluar    : ${r.country}")
+        binding.btnToggleServerSettings.setOnClickListener {
+            isServerExpanded = !isServerExpanded
+            applyCollapsibleStates(animate = true)
+        }
+
+        binding.btnToggleTechDetails.setOnClickListener {
+            isTechExpanded = !isTechExpanded
+            applyCollapsibleStates(animate = true)
+        }
+
+        binding.btnToggleMaskIp.setOnClickListener {
+            revealFullIp = !revealFullIp
+            refreshConnectionUi()
+        }
+
+        binding.swUdpMode.setOnCheckedChangeListener { _, checked ->
+            if (loadingVpsForm) return@setOnCheckedChangeListener
+            val saved = store.loadVpsProfile()
+            loadingVpsForm = true
+            binding.etSshPort.setText((if (checked) saved.udpPort else saved.sshPort).toString())
+            binding.etSshUser.setText(if (checked) saved.udpUser else saved.sshUser)
+            binding.etSshPassword.setText("")
+            updateServerModeLabels(checked, saved)
+            loadingVpsForm = false
+            updateServerDirtyState()
+        }
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!loadingVpsForm) {
+                    clearServerErrors()
+                    updateServerDirtyState()
                 }
-                binding.tvIpResult.setBackgroundColor(
-                    ContextCompat.getColor(
-                        this@MainActivity,
-                        if (r.safe) R.color.brand_success_bg else R.color.brand_muted_bg
-                    )
-                )
             }
+            override fun afterTextChanged(s: Editable?) {}
+        }
+        binding.etProfileName.addTextChangedListener(watcher)
+        binding.etVpsIp.addTextChangedListener(watcher)
+        binding.etSshPort.addTextChangedListener(watcher)
+        binding.etSshUser.addTextChangedListener(watcher)
+        binding.etSshPassword.addTextChangedListener(watcher)
+        binding.etLocalPort.addTextChangedListener(watcher)
+
+        binding.btnSaveVps.setOnClickListener { saveServerSettings() }
+    }
+
+    private fun updateServerModeLabels(isUdp: Boolean, saved: VpsProfile) {
+        binding.tvLabelServerPort.text = if (isUdp) "Port Relay UDP" else "Port SSH"
+        binding.etSshPort.hint = if (isUdp) "Default 10808" else "Default 22"
+        binding.tvLabelServerUser.text = if (isUdp) "Username Relay" else "Username SSH"
+        binding.etSshUser.hint = if (isUdp) "Default arva" else "Default root"
+        binding.tvLabelServerPassword.text = if (isUdp) "Password Relay" else "Password SSH"
+
+        if (saved.hasSavedPassword(isUdp)) {
+            binding.etSshPassword.hint = "Tersimpan · kosongkan jika tidak diubah"
+            binding.tvPasswordHelper.text = "Password sudah tersimpan aman. Kosongkan jika tidak ingin mengganti."
+            binding.tvPasswordHelper.visibility = View.VISIBLE
+        } else {
+            binding.etSshPassword.hint = if (isUdp) "Password relay (opsional)" else "Masukkan password SSH"
+            binding.tvPasswordHelper.visibility = View.GONE
+        }
+    }
+
+    private fun loadVpsForm() {
+        val saved = store.loadVpsProfile()
+        val isUdp = saved.connectionMode == "socks5udp"
+        loadingVpsForm = true
+        binding.etProfileName.setText(saved.displayProfileName())
+        binding.swUdpMode.isChecked = isUdp
+        binding.etVpsIp.setText(saved.vpsIp)
+        binding.etSshPort.setText((if (isUdp) saved.udpPort else saved.sshPort).toString())
+        binding.etSshUser.setText(if (isUdp) saved.udpUser else saved.sshUser)
+        // Security: never prefill stored secret back into UI input field
+        binding.etSshPassword.setText("")
+        binding.etLocalPort.setText(saved.localPort.toString())
+        updateServerModeLabels(isUdp, saved)
+        loadingVpsForm = false
+        clearServerErrors()
+        isVpsFormDirty = false
+        binding.btnSaveVps.visibility = View.GONE
+    }
+
+    private fun updateServerDirtyState() {
+        val saved = store.loadVpsProfile()
+        val isUdp = binding.swUdpMode.isChecked
+        val curName = binding.etProfileName.text?.toString()?.trim().orEmpty().ifEmpty { "Profil utama" }
+        val curIp = binding.etVpsIp.text?.toString()?.trim().orEmpty()
+        val curPort = binding.etSshPort.text?.toString()?.trim().orEmpty()
+        val curUser = binding.etSshUser.text?.toString()?.trim().orEmpty()
+        val curPass = binding.etSshPassword.text?.toString().orEmpty()
+        val curLocalPort = binding.etLocalPort.text?.toString()?.trim().orEmpty()
+
+        val savedModeUdp = saved.connectionMode == "socks5udp"
+        val savedPort = (if (isUdp) saved.udpPort else saved.sshPort).toString()
+        val savedUser = if (isUdp) saved.udpUser else saved.sshUser
+
+        isVpsFormDirty = curName != saved.displayProfileName() ||
+            isUdp != savedModeUdp ||
+            curIp != saved.vpsIp ||
+            curPort != savedPort ||
+            curUser != savedUser ||
+            curPass.isNotEmpty() ||
+            curLocalPort != saved.localPort.toString()
+
+        binding.btnSaveVps.visibility = if (isVpsFormDirty) View.VISIBLE else View.GONE
+    }
+
+    private fun clearServerErrors() {
+        binding.tvErrVpsIp.visibility = View.GONE
+        binding.tvErrServerPort.visibility = View.GONE
+        binding.tvErrServerPassword.visibility = View.GONE
+        binding.tvErrLocalPort.visibility = View.GONE
+    }
+
+    private fun saveServerSettings(): Boolean {
+        clearServerErrors()
+        val saved = store.loadVpsProfile()
+        val isUdp = binding.swUdpMode.isChecked
+        val profileName = binding.etProfileName.text?.toString()?.trim().orEmpty().ifEmpty { "Profil utama" }
+        val ip = binding.etVpsIp.text?.toString()?.trim().orEmpty()
+        val portNum = binding.etSshPort.text?.toString()?.trim()?.toIntOrNull()
+        val userStr = binding.etSshUser.text?.toString()?.trim().orEmpty()
+        val passInput = binding.etSshPassword.text?.toString().orEmpty()
+        val localPortNum = binding.etLocalPort.text?.toString()?.trim()?.toIntOrNull()
+
+        var valid = true
+        if (ip.isEmpty()) {
+            binding.tvErrVpsIp.text = "Alamat server wajib diisi."
+            binding.tvErrVpsIp.visibility = View.VISIBLE
+            valid = false
+        }
+        if (portNum == null || portNum !in 1..65535) {
+            binding.tvErrServerPort.text = "Masukkan nomor port antara 1 sampai 65535."
+            binding.tvErrServerPort.visibility = View.VISIBLE
+            valid = false
+        }
+        if (!isUdp && passInput.isEmpty() && !saved.hasSavedPassword(isUdp = false)) {
+            binding.tvErrServerPassword.text = "Password SSH wajib diisi."
+            binding.tvErrServerPassword.visibility = View.VISIBLE
+            valid = false
+        }
+        if (localPortNum == null || localPortNum !in 1024..65535) {
+            binding.tvErrLocalPort.text = "Port lokal harus antara 1024 sampai 65535."
+            binding.tvErrLocalPort.visibility = View.VISIBLE
+            valid = false
+        }
+        if (!valid) return false
+
+        store.saveVpsProfilePreservingSecrets(
+            profileName = profileName,
+            isUdpMode = isUdp,
+            vpsIp = ip,
+            port = portNum!!,
+            username = userStr,
+            newPasswordOrBlank = passInput,
+            localPort = localPortNum!!
+        )
+        hideKeyboardIfVisible()
+        loadVpsForm()
+        showToast("Pengaturan server disimpan.")
+        refreshUi()
+        return true
+    }
+
+    private fun confirmDiscardUnsavedVpsChanges(onProceed: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle("Perubahan belum disimpan")
+            .setMessage("Pengaturan server yang Anda ubah belum disimpan. Tetap tinggalkan halaman ini?")
+            .setNegativeButton("Tetap di sini", null)
+            .setPositiveButton("Buang perubahan") { _, _ ->
+                loadVpsForm()
+                onProceed()
+            }
+            .show()
+    }
+
+    private fun focusFirstMissingServerField() {
+        val saved = store.loadVpsProfile()
+        val isUdp = binding.swUdpMode.isChecked
+        when {
+            binding.etVpsIp.text.isNullOrBlank() -> binding.etVpsIp.requestFocus()
+            !isUdp && !saved.hasSavedPassword(false) && binding.etSshPassword.text.isNullOrEmpty() ->
+                binding.etSshPassword.requestFocus()
+            else -> binding.etVpsIp.requestFocus()
+        }
+    }
+
+    private fun connectProxy(profile: VpsProfile) {
+        if (isConnectingProxy) return
+        if (isVpsFormDirty) {
+            if (!saveServerSettings()) return
+        }
+        val activeProfile = store.loadVpsProfile()
+        isConnectingProxy = true
+        binding.btnPrimaryConnAction.isEnabled = false
+        binding.btnPrimaryConnAction.text = getString(R.string.action_connecting)
+        binding.btnCheckConnection.isEnabled = false
+
+        lifecycleScope.launch {
+            val res = SshSocksProxy.connect(activeProfile)
+            isConnectingProxy = false
+            binding.btnPrimaryConnAction.isEnabled = true
+            binding.btnCheckConnection.isEnabled = true
+            showToast(res.message)
+            refreshUi()
+        }
+    }
+
+    private fun runConnectionCheck() {
+        if (isCheckingConnection || isConnectingProxy) return
+        isCheckingConnection = true
+        binding.btnCheckConnection.isEnabled = false
+        binding.tvConnHeroStatus.text = getString(R.string.status_checking)
+        binding.tvOverviewConnStatus.text = getString(R.string.status_checking)
+
+        lifecycleScope.launch {
+            val res = SshSocksProxy.checkIps()
+            isCheckingConnection = false
+            binding.btnCheckConnection.isEnabled = true
+            showToast(res.summary)
+            refreshUi()
+        }
+    }
+
+    // ==================== TAB 4: LISENSI ACTIONS ====================
+
+    private fun setupLicenseActions() {
+        binding.btnToggleManageDevice.setOnClickListener {
+            isManageExpanded = !isManageExpanded
+            applyCollapsibleStates(animate = true)
         }
 
         binding.btnDeactivateLicense.setOnClickListener {
+            if (isDeactivatingLicense) return@setOnClickListener
+            val deviceName = licenseClient.getDeviceName()
             AlertDialog.Builder(this)
-                .setTitle("Lepas Lisensi?")
-                .setMessage("Lisensi akan dilepas dari HP ini agar bisa dipakai di perangkat lain.")
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Lepas Lisensi") { _, _ ->
+                .setTitle("Lepas lisensi dari perangkat ini?")
+                .setMessage(
+                    "Perangkat $deviceName akan kehilangan akses Arva Nexmus sampai Anda mengaktifkan ulang dengan kunci lisensi. Slot perangkat ini akan dikosongkan."
+                )
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton("Lepas lisensi") { _, _ ->
+                    isDeactivatingLicense = true
+                    binding.btnDeactivateLicense.isEnabled = false
                     SshSocksProxy.disconnect()
                     lifecycleScope.launch {
                         val res = licenseClient.deactivate()
-                        Toast.makeText(this@MainActivity, res.message, Toast.LENGTH_SHORT).show()
+                        isDeactivatingLicense = false
+                        showToast(res.message)
                         startActivity(Intent(this@MainActivity, ActivationActivity::class.java))
                         finish()
                     }
@@ -167,261 +724,696 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadVpsForm() {
-        val p = store.loadVpsProfile()
-        val isUdp = p.connectionMode == "socks5udp"
-        binding.swUdpMode.isChecked = isUdp
-        binding.etVpsIp.setText(p.vpsIp)
-        binding.etSshPort.setText((if (isUdp) p.udpPort else p.sshPort).toString())
-        binding.etSshUser.setText(if (isUdp) p.udpUser else p.sshUser)
-        binding.etSshPassword.setText(if (isUdp) p.udpPassword else p.sshPassword)
-        binding.etLocalPort.setText(p.localPort.toString())
-
-        binding.swUdpMode.setOnCheckedChangeListener { _, checked ->
-            val cur = store.loadVpsProfile()
-            binding.etSshPort.setText((if (checked) cur.udpPort else cur.sshPort).toString())
-            binding.etSshUser.setText(if (checked) cur.udpUser else cur.sshUser)
-            binding.etSshPassword.setText(if (checked) cur.udpPassword else cur.sshPassword)
-        }
+    private fun applyCollapsibleStates(animate: Boolean) {
+        applyCollapsible(binding.boxServerSettings, binding.ivChevronServer, isServerExpanded, animate)
+        applyCollapsible(binding.boxTechDetails, binding.ivChevronTech, isTechExpanded, animate)
+        applyCollapsible(binding.boxManageDevice, binding.ivChevronManage, isManageExpanded, animate)
     }
 
-    private fun readVpsForm(): VpsProfile {
-        val prev = store.loadVpsProfile()
-        val isUdp = binding.swUdpMode.isChecked
-        val ip = binding.etVpsIp.text?.toString()?.trim().orEmpty()
-        val portNum = binding.etSshPort.text?.toString()?.toIntOrNull() ?: if (isUdp) 10808 else 22
-        val userStr = binding.etSshUser.text?.toString()?.trim().orEmpty()
-        val passStr = binding.etSshPassword.text?.toString().orEmpty()
-        val localPort = binding.etLocalPort.text?.toString()?.toIntOrNull() ?: 1080
-        return if (isUdp) {
-            prev.copy(
-                connectionMode = "socks5udp",
-                vpsIp = ip,
-                udpPort = portNum,
-                udpUser = userStr.ifEmpty { "arva" },
-                udpPassword = passStr,
-                localPort = localPort
-            )
+    private fun applyCollapsible(content: View, chevron: ImageView, expanded: Boolean, animate: Boolean) {
+        content.visibility = if (expanded) View.VISIBLE else View.GONE
+        val targetRot = if (expanded) 180f else 0f
+        if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            chevron.animate().rotation(targetRot).setDuration(180L).start()
         } else {
-            prev.copy(
-                connectionMode = "ssh",
-                vpsIp = ip,
-                sshPort = portNum,
-                sshUser = userStr.ifEmpty { "root" },
-                sshPassword = passStr,
-                localPort = localPort
-            )
+            chevron.rotation = targetRot
         }
     }
+
+    // ==================== REFRESH ALL UI SURFACES ====================
 
     private fun refreshUi() {
         val accounts = store.listAccounts()
-        val connected = SshSocksProxy.isConnected()
-
-        binding.tvKpiTotal.text = accounts.size.toString()
-        binding.tvKpiConn.text = if (connected) "Terhubung" else "Offline"
-        binding.tvHeaderProxyStatus.text = if (connected) {
-            "Terhubung · VPS ${SshSocksProxy.getActiveVpsIp()}"
-        } else {
-            "Tidak Terhubung"
-        }
-        binding.tvHeaderProxyStatus.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (connected) R.color.brand_emerald else R.color.brand_text_muted_light
-            )
-        )
-
-        binding.btnToggleProxy.text = if (connected) "Putuskan Koneksi" else "Hubungkan"
-        binding.btnToggleProxy.setBackgroundColor(
-            ContextCompat.getColor(this, if (connected) R.color.brand_danger else R.color.brand_primary)
-        )
-        binding.tvProxySummary.text = if (connected) {
-            "Terhubung ke VPS ${SshSocksProxy.getActiveVpsIp()} lewat SOCKS5 lokal :${SshSocksProxy.getActivePort()}."
-        } else {
-            "Tidak Terhubung — atur server VPS lalu ketuk Hubungkan."
-        }
-
-        val lic = licenseClient.getCachedLicense()
-        binding.tvLicenseInfo.text = buildString {
-            appendLine("Kunci Lisensi : ${lic?.key ?: "—"}")
-            appendLine("Pemilik       : ${lic?.ownerName ?: "—"}")
-            appendLine("Kuota         : ${lic?.usedDevices ?: 0} / ${lic?.maxDevices ?: 1} perangkat")
-            appendLine("ID Perangkat  : ${licenseClient.getDeviceId()}")
-            append("Versi Aplikasi: v${BuildConfig.VERSION_NAME}")
-        }
-
-        renderAccounts()
+        updateHeaderForTab(activeTabId, accounts.size)
+        refreshOverviewUi(accounts)
+        renderAccountsLists(accounts)
+        refreshConnectionUi()
+        refreshLicenseUi()
     }
 
-    private fun renderAccounts() {
-        val all = store.listAccounts()
-        renderAccountList(binding.listOverviewAccounts, all.take(5))
+    private fun statusDisplay(status: ConnectionStatus): Triple<String, Int, Boolean> {
+        return when (status) {
+            ConnectionStatus.CONNECTED -> Triple(
+                getString(R.string.status_connected),
+                ContextCompat.getColor(this, R.color.brand_emerald),
+                true
+            )
+            ConnectionStatus.CHECKING -> Triple(
+                getString(R.string.status_checking),
+                ContextCompat.getColor(this, R.color.color_dot_warn),
+                false
+            )
+            ConnectionStatus.FAILED -> Triple(
+                getString(R.string.status_failed),
+                ContextCompat.getColor(this, R.color.color_dot_fail),
+                false
+            )
+            ConnectionStatus.DISCONNECTED -> Triple(
+                getString(R.string.status_disconnected),
+                ContextCompat.getColor(this, R.color.color_dot_off),
+                false
+            )
+            ConnectionStatus.UNCHECKED -> Triple(
+                getString(R.string.status_unchecked),
+                ContextCompat.getColor(this, R.color.color_dot_off),
+                false
+            )
+        }
+    }
 
+    private fun buildConnectionSubtitle(profile: VpsProfile): String {
+        val check = SshSocksProxy.getLastCheckResult()
+        val verifiedCountry = if (SshSocksProxy.isConnected() && check != null && check.verifiedRouted && check.country != "—") {
+            check.country
+        } else null
+        return if (verifiedCountry != null) {
+            "${profile.displayProfileName()} · $verifiedCountry"
+        } else {
+            profile.displayProfileName()
+        }
+    }
+
+    private fun refreshOverviewUi(accounts: List<MuseAccount>) {
+        val profile = store.loadVpsProfile()
+        val status = if (isCheckingConnection || isConnectingProxy) {
+            ConnectionStatus.CHECKING
+        } else {
+            SshSocksProxy.getStatus()
+        }
+        val (statusLabel, dotColor, isConnected) = statusDisplay(status)
+
+        binding.tvOverviewConnStatus.text = statusLabel
+        binding.dotOverviewConn.backgroundTintList = ColorStateList.valueOf(dotColor)
+        binding.tvOverviewConnSub.text = buildConnectionSubtitle(profile)
+        binding.heroGlobeOverview.setConnected(isConnected)
+
+        binding.btnOverviewConnAction.text = when {
+            status == ConnectionStatus.FAILED -> getString(R.string.action_fix_connection)
+            !profile.isComplete() -> getString(R.string.action_complete_settings)
+            else -> getString(R.string.action_connection_detail)
+        }
+
+        // Contextual notice ONLY when license or server configuration genuinely requires attention
+        when {
+            LicenseClient.lastSessionOfflineGrace -> {
+                binding.cardOverviewNotice.visibility = View.VISIBLE
+                binding.tvOverviewNoticeText.text = "Lisensi berjalan dalam mode offline sementara. Ketuk untuk detail."
+                binding.cardOverviewNotice.setOnClickListener { navigateToTab(R.id.nav_license) }
+            }
+            !profile.isComplete() -> {
+                binding.cardOverviewNotice.visibility = View.VISIBLE
+                binding.tvOverviewNoticeText.text = "Pengaturan server belum lengkap. Lengkapi agar dapat terhubung."
+                binding.cardOverviewNotice.setOnClickListener {
+                    navigateToTab(R.id.nav_connection, openServerSettings = true)
+                }
+            }
+            else -> {
+                binding.cardOverviewNotice.visibility = View.GONE
+            }
+        }
+
+        val (_, hasTimestamps) = store.listRecentAccounts(3)
+        binding.tvOverviewAccountsHeading.text = if (hasTimestamps) "Akun terkini" else "Akun saya"
+        binding.tvOverviewAccountCount.text = accounts.size.toString()
+        binding.btnOverviewAllAccounts.visibility = if (accounts.isEmpty()) View.GONE else View.VISIBLE
+
+        val lic = licenseClient.getCachedLicense()
+        binding.tvOverviewLicTitle.text = if (LicenseClient.lastSessionOfflineGrace) "Mode offline" else "Lisensi aktif"
+        binding.tvOverviewLicSub.text = if (lic != null) {
+            "${lic.usedDevices} dari ${lic.maxDevices} perangkat digunakan"
+        } else {
+            "Lihat informasi lisensi"
+        }
+    }
+
+    private fun refreshConnectionUi() {
+        val profile = store.loadVpsProfile()
+        val status = if (isCheckingConnection || isConnectingProxy) {
+            ConnectionStatus.CHECKING
+        } else {
+            SshSocksProxy.getStatus()
+        }
+        val (statusLabel, dotColor, isConnected) = statusDisplay(status)
+
+        binding.tvConnHeroStatus.text = statusLabel
+        binding.dotConnHero.backgroundTintList = ColorStateList.valueOf(dotColor)
+        binding.tvConnHeroSub.text = buildConnectionSubtitle(profile)
+        binding.heroGlobeConnection.setConnected(isConnected)
+
+        val check = SshSocksProxy.getLastCheckResult()
+        binding.tvConnLastChecked.text = if (check != null) {
+            val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            "Diperiksa pukul ${fmt.format(Date(check.checkedAt))}"
+        } else {
+            "Belum diperiksa"
+        }
+
+        // Action hierarchy: Connected -> Putuskan (clear secondary); Disconnected -> Hubungkan or Lengkapi pengaturan
+        if (isConnected) {
+            binding.btnDisconnectProxy.visibility = View.VISIBLE
+            binding.btnPrimaryConnAction.visibility = View.GONE
+        } else {
+            binding.btnDisconnectProxy.visibility = View.GONE
+            binding.btnPrimaryConnAction.visibility = View.VISIBLE
+            binding.btnPrimaryConnAction.text = when {
+                isConnectingProxy -> getString(R.string.action_connecting)
+                profile.isComplete() -> getString(R.string.action_connect)
+                else -> getString(R.string.action_complete_settings)
+            }
+        }
+
+        val lastErr = SshSocksProxy.getLastError()
+        when {
+            status == ConnectionStatus.FAILED && !lastErr.isNullOrBlank() -> {
+                binding.cardCheckResult.visibility = View.VISIBLE
+                binding.tvCheckResultSummary.text = "Gagal terhubung ke server"
+                binding.tvCheckResultSummary.setTextColor(ContextCompat.getColor(this, R.color.color_danger_text))
+                binding.tvCheckResultDetail.text = lastErr
+            }
+            check != null -> {
+                binding.cardCheckResult.visibility = View.VISIBLE
+                binding.tvCheckResultSummary.text = check.summary
+                binding.tvCheckResultSummary.setTextColor(
+                    ContextCompat.getColor(
+                        this,
+                        if (check.verifiedRouted) R.color.color_success_text else R.color.color_text_primary
+                    )
+                )
+                binding.tvCheckResultDetail.text = if (check.country != "—") {
+                    "Lokasi keluar terverifikasi: ${check.country}"
+                } else {
+                    "Buka Detail teknis untuk melihat informasi alamat."
+                }
+            }
+            else -> {
+                binding.cardCheckResult.visibility = View.GONE
+            }
+        }
+
+        // Detail teknis (masked sensitive addresses by default)
+        val isUdp = profile.connectionMode == "socks5udp"
+        binding.tvTechMode.text = if (isUdp) "SOCKS5 TCP+UDP (Suara 2-Arah)" else "SSH SOCKS5 (TCP)"
+        val serverRaw = profile.vpsIp.ifBlank { "—" }
+        binding.tvTechServerAddr.text = if (revealFullIp || serverRaw == "—") {
+            serverRaw
+        } else {
+            SshSocksProxy.maskAddress(serverRaw)
+        }
+        binding.tvTechLocalPort.text = "127.0.0.1:${profile.localPort}"
+        binding.tvTechCountry.text = check?.country?.takeIf { it != "—" } ?: "Belum diperiksa"
+        val proxyIpRaw = check?.proxyIp ?: "—"
+        binding.tvTechProxyIp.text = if (revealFullIp || proxyIpRaw == "—") {
+            proxyIpRaw
+        } else {
+            SshSocksProxy.maskAddress(proxyIpRaw)
+        }
+        binding.btnToggleMaskIp.text = if (revealFullIp) "Samarkan alamat" else "Tampilkan alamat lengkap"
+    }
+
+    private fun refreshLicenseUi() {
+        val lic = licenseClient.getCachedLicense()
+        val offline = LicenseClient.lastSessionOfflineGrace
+
+        binding.tvLicenseStatusTitle.text = if (offline) "Mode offline" else "Lisensi aktif"
+        binding.tvLicenseQuota.text = if (lic != null) {
+            "${lic.usedDevices} dari ${lic.maxDevices} perangkat digunakan"
+        } else {
+            "Perangkat belum aktif"
+        }
+        binding.viewLicenseRail.visibility = if (lic != null) View.VISIBLE else View.GONE
+
+        binding.tvLicOwner.text = lic?.ownerName ?: "—"
+        binding.tvLicDevice.text = licenseClient.getDeviceName()
+        // Security: always mask license key and Device ID (at most last 4 characters)
+        binding.tvLicKeyMasked.text = LicenseClient.maskSecret(lic?.key, visibleTail = 4)
+        binding.tvLicDeviceIdMasked.text = licenseClient.getMaskedDeviceId()
+        binding.tvLicVersion.text = "v${BuildConfig.VERSION_NAME}"
+    }
+
+    // ==================== ACCOUNT CARDS & EMPTY STATES ====================
+
+    private fun renderAccountsLists(preloaded: List<MuseAccount>? = null) {
+        val all = preloaded ?: store.listAccounts()
+
+        // 1. Ringkasan list: 0 accounts -> CTA Tambah akun pertama; 1 account -> prominent card (no extra add); >1 -> max 3 recent
+        val (recent, _) = store.listRecentAccounts(limit = 3)
+        renderOverviewAccounts(recent, totalCount = all.size)
+
+        // 2. Akun tab list: distinguish zero accounts vs empty search result
         val q = searchQuery.lowercase()
         val filtered = if (q.isEmpty()) all else all.filter {
             it.label.lowercase().contains(q) || it.email.lowercase().contains(q)
         }
-        renderAccountList(binding.listAllAccounts, filtered)
+        renderAllAccounts(filtered, totalCount = all.size)
     }
 
-    private fun renderAccountList(container: LinearLayout, list: List<MuseAccount>) {
-        container.removeAllViews()
-        if (list.isEmpty()) {
-            val empty = TextView(this).apply {
-                text = "Belum ada akun. Ketuk \"+ Tambah Akun\" untuk mulai."
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand_text_secondary))
-                textSize = 13f
-                setPadding(8, 16, 8, 16)
-            }
-            container.addView(empty)
+    private fun renderOverviewAccounts(recent: List<MuseAccount>, totalCount: Int) {
+        binding.listOverviewAccounts.removeAllViews()
+        if (totalCount == 0) {
+            binding.listOverviewAccounts.addView(
+                buildEmptyStateCard(
+                    title = "Belum ada akun Muse",
+                    description = "Buat akun pertama agar Anda bisa langsung membuka sesi Muse dari sini.",
+                    ctaLabel = getString(R.string.action_add_first_account),
+                    onCta = { showAccountEditorSheet(editingAccount = null) }
+                )
+            )
             return
         }
+        for (acc in recent) {
+            binding.listOverviewAccounts.addView(buildAccountCardView(acc))
+        }
+    }
 
+    private fun renderAllAccounts(filtered: List<MuseAccount>, totalCount: Int) {
+        binding.listAllAccounts.removeAllViews()
+        if (totalCount == 0) {
+            binding.listAllAccounts.addView(
+                buildEmptyStateCard(
+                    title = "Belum ada akun",
+                    description = "Tambahkan akun Muse pertama Anda. Setiap akun punya sesi dan avatar sendiri.",
+                    ctaLabel = getString(R.string.action_add_first_account),
+                    onCta = { showAccountEditorSheet(editingAccount = null) }
+                )
+            )
+            return
+        }
+        if (filtered.isEmpty()) {
+            binding.listAllAccounts.addView(
+                buildEmptyStateCard(
+                    title = "Akun tidak ditemukan",
+                    description = "Tidak ada akun yang cocok dengan \"$searchQuery\".",
+                    ctaLabel = "Hapus pencarian",
+                    onCta = {
+                        binding.etSearchAccount.setText("")
+                        binding.etSearchAccount.requestFocus()
+                    }
+                )
+            )
+            return
+        }
+        for (acc in filtered) {
+            binding.listAllAccounts.addView(buildAccountCardView(acc))
+        }
+    }
+
+    private fun buildAccountCardView(acc: MuseAccount): View {
+        val cardBinding = ItemAccountCardBinding.inflate(LayoutInflater.from(this))
+        AvatarManager.bindCircularAvatar(cardBinding.ivAccountAvatar, this, acc.avatar)
+
+        val avatarName = AvatarManager.getDisplayName(acc.avatar)
+        cardBinding.btnPickAvatar.contentDescription = "Ganti avatar ${acc.label}, saat ini $avatarName"
+        cardBinding.btnPickAvatar.setOnClickListener { showAvatarPickerSheet(acc) }
+
+        cardBinding.tvAccountName.text = acc.label
+        if (acc.email.isNotBlank()) {
+            cardBinding.tvAccountEmail.text = acc.email
+            cardBinding.tvAccountEmail.setTextColor(ContextCompat.getColor(this, R.color.color_text_secondary))
+            cardBinding.tvAccountEmail.isClickable = false
+        } else {
+            cardBinding.tvAccountEmail.text = "Lengkapi email"
+            cardBinding.tvAccountEmail.setTextColor(ContextCompat.getColor(this, R.color.color_accent_strong))
+            cardBinding.tvAccountEmail.isClickable = true
+            cardBinding.tvAccountEmail.setOnClickListener {
+                showAccountEditorSheet(editingAccount = acc, focusEmail = true)
+            }
+        }
+
+        cardBinding.btnAccountMore.contentDescription = getString(R.string.cd_account_options, acc.label)
+        cardBinding.btnAccountMore.setOnClickListener { showAccountOptionsSheet(acc) }
+
+        cardBinding.btnOpenMuse.setOnClickListener { openMuse(acc, signup = false) }
+        return cardBinding.root
+    }
+
+    private fun buildEmptyStateCard(
+        title: String,
+        description: String,
+        ctaLabel: String,
+        onCta: () -> Unit
+    ): View {
         val dp = resources.displayMetrics.density
-        for (acc in list) {
-            val card = LinearLayout(this).apply {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_surface_card)
+            setPadding((18 * dp).toInt(), (18 * dp).toInt(), (18 * dp).toInt(), (18 * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (12 * dp).toInt() }
+
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 17f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_text_primary))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = description
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_text_secondary))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (6 * dp).toInt() }
+            })
+            addView(MaterialButton(this@MainActivity).apply {
+                text = ctaLabel
+                isAllCaps = false
+                minHeight = (48 * dp).toInt()
+                cornerRadius = (12 * dp).toInt()
+                setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.color_primary))
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_on_primary))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (14 * dp).toInt() }
+                setOnClickListener { onCta() }
+            })
+        }
+    }
+
+    // ==================== BOTTOM SHEETS: AVATAR PICKER, OPTIONS, ADD/EDIT ====================
+
+    private fun showAvatarPickerSheet(acc: MuseAccount) {
+        activeBottomSheet?.dismiss()
+        val sheet = BottomSheetDialog(this)
+        val sb = SheetAvatarPickerBinding.inflate(LayoutInflater.from(this))
+        sheet.setContentView(sb.root)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+
+        var selectedAvatar = acc.avatar.ifBlank { AvatarManager.DEFAULT_AVATAR }
+
+        fun refreshPreview() {
+            AvatarManager.bindCircularAvatar(sb.ivAvatarPreview, this, selectedAvatar)
+            sb.tvAvatarSelectedName.text = AvatarManager.getDisplayName(selectedAvatar)
+            renderAvatarPresetGrid(sb.gridAvatarPresets, selectedAvatar) { chosen ->
+                selectedAvatar = chosen
+                sb.tvAvatarUploadError.visibility = View.GONE
+                refreshPreview()
+            }
+        }
+
+        refreshPreview()
+
+        sb.btnCloseAvatarSheet.setOnClickListener { sheet.dismiss() }
+
+        sb.btnUploadAvatar.setOnClickListener {
+            sb.tvAvatarUploadError.visibility = View.GONE
+            pendingAvatarUploadCallback = { result ->
+                if (result.ok && result.avatarValue != null) {
+                    selectedAvatar = result.avatarValue
+                    sb.tvAvatarUploadError.visibility = View.GONE
+                    refreshPreview()
+                    showToast(result.message)
+                } else {
+                    sb.tvAvatarUploadError.text = result.message
+                    sb.tvAvatarUploadError.visibility = View.VISIBLE
+                }
+            }
+            avatarImagePicker.launch("image/*")
+        }
+
+        sb.btnApplyAvatar.setOnClickListener {
+            val previousAvatar = acc.avatar
+            store.updateAccountAvatar(acc.id, selectedAvatar)
+            if (previousAvatar != selectedAvatar) {
+                AvatarManager.deleteCustomFileIfUnused(this, previousAvatar, store.listAccounts())
+            }
+            sheet.dismiss()
+            refreshUi()
+            showToast("Avatar ${AvatarManager.getDisplayName(selectedAvatar)} digunakan.")
+        }
+
+        sheet.setOnDismissListener {
+            pendingAvatarUploadCallback = null
+            if (activeBottomSheet === sheet) activeBottomSheet = null
+        }
+
+        activeBottomSheet = sheet
+        sheet.show()
+    }
+
+    private fun showAccountOptionsSheet(acc: MuseAccount) {
+        activeBottomSheet?.dismiss()
+        val sheet = BottomSheetDialog(this)
+        val sb = SheetAccountOptionsBinding.inflate(LayoutInflater.from(this))
+        sheet.setContentView(sb.root)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+
+        sb.tvOptionTitle.text = acc.label
+        sb.btnCloseOptionSheet.setOnClickListener { sheet.dismiss() }
+
+        sb.optChangeAvatar.setOnClickListener {
+            sheet.dismiss()
+            showAvatarPickerSheet(acc)
+        }
+        sb.optEditAccount.setOnClickListener {
+            sheet.dismiss()
+            showAccountEditorSheet(editingAccount = acc)
+        }
+        sb.optSignupMuse.setOnClickListener {
+            sheet.dismiss()
+            openMuse(acc, signup = true)
+        }
+        sb.optResetSession.setOnClickListener {
+            sheet.dismiss()
+            AlertDialog.Builder(this)
+                .setTitle("Reset sesi & cookie?")
+                .setMessage("Sesi login browser terisolasi untuk \"${acc.label}\" akan dihapus. Anda perlu login ulang saat membuka Muse.")
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton("Reset sesi") { _, _ ->
+                    resetAccountSession(acc, silent = false)
+                }
+                .show()
+        }
+        sb.optDeleteAccount.setOnClickListener {
+            sheet.dismiss()
+            AlertDialog.Builder(this)
+                .setTitle("Hapus akun \"${acc.label}\"?")
+                .setMessage("Akun beserta sesi browser terisolasinya akan dihapus permanen dari perangkat ini.")
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton("Hapus akun") { _, _ ->
+                    val oldAvatar = acc.avatar
+                    store.deleteAccount(acc.id)
+                    resetAccountSession(acc, silent = true)
+                    AvatarManager.deleteCustomFileIfUnused(this, oldAvatar, store.listAccounts())
+                    showToast("Akun \"${acc.label}\" dihapus.")
+                    refreshUi()
+                }
+                .show()
+        }
+
+        sheet.setOnDismissListener {
+            if (activeBottomSheet === sheet) activeBottomSheet = null
+        }
+
+        activeBottomSheet = sheet
+        sheet.show()
+    }
+
+    private fun showAccountEditorSheet(editingAccount: MuseAccount?, focusEmail: Boolean = false) {
+        activeBottomSheet?.dismiss()
+        val sheet = BottomSheetDialog(this)
+        val sb = SheetAccountEditorBinding.inflate(LayoutInflater.from(this))
+        sheet.setContentView(sb.root)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+
+        val isEdit = editingAccount != null
+        sb.tvEditorTitle.text = if (isEdit) "Edit akun" else "Tambah akun"
+        sb.btnSaveAccount.text = if (isEdit) "Simpan perubahan" else "Simpan akun"
+
+        // First account always defaults to Siera; editing keeps saved avatar
+        var selectedAvatar = editingAccount?.avatar?.ifBlank { AvatarManager.DEFAULT_AVATAR }
+            ?: store.suggestDefaultAvatar()
+
+        if (editingAccount != null) {
+            sb.etAccountName.setText(editingAccount.label)
+            sb.etAccountEmail.setText(editingAccount.email)
+        }
+
+        fun refreshAvatarChoice() {
+            renderAvatarPresetGrid(sb.gridEditorAvatars, selectedAvatar) { chosen ->
+                selectedAvatar = chosen
+                sb.tvEditorAvatarError.visibility = View.GONE
+                refreshAvatarChoice()
+            }
+            if (AvatarManager.isCustomAvatar(selectedAvatar)) {
+                sb.rowCustomAvatarChip.visibility = View.VISIBLE
+                AvatarManager.bindCircularAvatar(sb.ivEditorCustomPreview, this, selectedAvatar)
+            } else {
+                sb.rowCustomAvatarChip.visibility = View.GONE
+            }
+        }
+
+        refreshAvatarChoice()
+
+        sb.btnCloseEditorSheet.setOnClickListener { sheet.dismiss() }
+
+        sb.btnEditorUploadAvatar.setOnClickListener {
+            sb.tvEditorAvatarError.visibility = View.GONE
+            pendingAvatarUploadCallback = { result ->
+                if (result.ok && result.avatarValue != null) {
+                    selectedAvatar = result.avatarValue
+                    sb.tvEditorAvatarError.visibility = View.GONE
+                    refreshAvatarChoice()
+                    showToast(result.message)
+                } else {
+                    sb.tvEditorAvatarError.text = result.message
+                    sb.tvEditorAvatarError.visibility = View.VISIBLE
+                }
+            }
+            avatarImagePicker.launch("image/*")
+        }
+
+        var saving = false
+        sb.btnSaveAccount.setOnClickListener {
+            if (saving) return@setOnClickListener
+            sb.tvNameError.visibility = View.GONE
+            sb.tvEmailError.visibility = View.GONE
+
+            val rawName = sb.etAccountName.text?.toString()?.trim().orEmpty()
+            val rawEmail = sb.etAccountEmail.text?.toString()?.trim().orEmpty()
+
+            if (isEdit && rawName.isEmpty()) {
+                sb.tvNameError.text = "Nama akun wajib diisi."
+                sb.tvNameError.visibility = View.VISIBLE
+                sb.etAccountName.requestFocus()
+                return@setOnClickListener
+            }
+            if (rawEmail.isNotEmpty() && !Patterns.EMAIL_ADDRESS.matcher(rawEmail).matches()) {
+                sb.tvEmailError.text = "Format email belum valid."
+                sb.tvEmailError.visibility = View.VISIBLE
+                sb.etAccountEmail.requestFocus()
+                return@setOnClickListener
+            }
+
+            saving = true
+            sb.btnSaveAccount.isEnabled = false
+            if (editingAccount == null) {
+                val created = store.createAccount(rawName, rawEmail, selectedAvatar)
+                showToast("Akun \"${created.label}\" ditambahkan.")
+            } else {
+                val oldAvatar = editingAccount.avatar
+                store.updateAccount(editingAccount.id, rawName, rawEmail, editingAccount.status, selectedAvatar)
+                if (oldAvatar != selectedAvatar) {
+                    AvatarManager.deleteCustomFileIfUnused(this, oldAvatar, store.listAccounts())
+                }
+                showToast("Perubahan akun disimpan.")
+            }
+            sheet.dismiss()
+            refreshUi()
+        }
+
+        sheet.setOnDismissListener {
+            pendingAvatarUploadCallback = null
+            if (activeBottomSheet === sheet) activeBottomSheet = null
+        }
+
+        activeBottomSheet = sheet
+        sheet.show()
+
+        if (focusEmail) {
+            sb.etAccountEmail.requestFocus()
+        } else {
+            sb.etAccountName.requestFocus()
+        }
+    }
+
+    /**
+     * Renders the 4-column Tech Avatar grid (Siera, Arka, Lyra, Nova) with circular portraits,
+     * active ring tint, and checkmark badge matching Arva-Nexmus-Avatar-Tech.html.
+     */
+    private fun renderAvatarPresetGrid(
+        container: LinearLayout,
+        selectedValue: String,
+        onSelect: (String) -> Unit
+    ) {
+        container.removeAllViews()
+        val dp = resources.displayMetrics.density
+        val accentColor = ContextCompat.getColor(this, R.color.color_accent_strong)
+        val mutedColor = ContextCompat.getColor(this, R.color.color_text_secondary)
+
+        for (preset in AvatarManager.PRESET_NAMES) {
+            val isSelected = selectedValue.equals(preset, ignoreCase = true)
+
+            val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_surface_card)
-                setPadding((14 * dp).toInt(), (14 * dp).toInt(), (14 * dp).toInt(), (14 * dp).toInt())
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (10 * dp).toInt() }
+                gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                isFocusable = true
+                minimumHeight = (88 * dp).toInt()
+                background = ContextCompat.getDrawable(
+                    this@MainActivity,
+                    if (isSelected) R.drawable.bg_avatar_tile_selected else R.drawable.bg_avatar_tile_normal
+                )
+                setPadding((4 * dp).toInt(), (8 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (3 * dp).toInt()
+                    marginEnd = (3 * dp).toInt()
+                }
+                contentDescription = if (isSelected) "$preset, terpilih" else "Pilih karakter $preset"
+                setOnClickListener { onSelect(preset) }
             }
 
-            val title = TextView(this).apply {
-                text = acc.label
-                textSize = 15f
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand_text))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-            val sub = TextView(this).apply {
-                text = acc.email.ifBlank { "Email belum diisi" }
-                textSize = 12.5f
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand_text_secondary))
+            val avatarWrap = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt())
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
 
-            val actions = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (10 * dp).toInt() }
+            val iv = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams((52 * dp).toInt(), (52 * dp).toInt(), Gravity.CENTER)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            AvatarManager.bindCircularAvatar(iv, this, preset)
+            avatarWrap.addView(iv)
+
+            if (isSelected) {
+                val checkWrap = FrameLayout(this).apply {
+                    layoutParams = FrameLayout.LayoutParams((18 * dp).toInt(), (18 * dp).toInt(), Gravity.TOP or Gravity.END)
+                    background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_check_circle)
+                }
+                val checkIcon = ImageView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams((11 * dp).toInt(), (11 * dp).toInt(), Gravity.CENTER)
+                    setImageResource(R.drawable.ic_check)
+                }
+                checkWrap.addView(checkIcon)
+                avatarWrap.addView(checkWrap)
             }
 
-            val btnOpen = MaterialButton(this).apply {
-                text = "Buka Muse"
-                isAllCaps = false
-                textSize = 12f
-                setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.brand_primary))
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand_surface))
-                setOnClickListener { openMuse(acc, signup = false) }
-            }
-
-            val btnSignup = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "Daftar"
-                isAllCaps = false
-                textSize = 12f
+            val label = TextView(this).apply {
+                text = preset
+                textSize = 13f
+                setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (isSelected) accentColor else mutedColor)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = (6 * dp).toInt() }
-                setOnClickListener { openMuse(acc, signup = true) }
+                ).apply { topMargin = (6 * dp).toInt() }
             }
 
-            val btnMore = MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-                text = "Lainnya"
-                isAllCaps = false
-                textSize = 12f
-                setOnClickListener { showAccountOptions(acc) }
-            }
-
-            actions.addView(btnOpen)
-            actions.addView(btnSignup)
-            actions.addView(btnMore)
-
-            card.addView(title)
-            card.addView(sub)
-            card.addView(actions)
-            container.addView(card)
+            tile.addView(avatarWrap)
+            tile.addView(label)
+            container.addView(tile)
         }
     }
 
+    // ==================== MUSE BROWSER & SESSION HELPERS ====================
+
     private fun openMuse(acc: MuseAccount, signup: Boolean) {
+        store.markAccountOpened(acc.id)
         val profile = store.loadVpsProfile()
         val url = if (signup) profile.museSignupUrl else profile.museHomeUrl
         val intent = Intent(this, MuseBrowserActivity::class.java).apply {
             putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_ID, acc.id)
             putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)
+            putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_AVATAR, acc.avatar)
             putExtra(MuseBrowserActivity.EXTRA_TARGET_URL, url)
         }
         startActivity(intent)
-    }
-
-    private fun showAddAccountDialog() {
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = (18 * resources.displayMetrics.density).toInt()
-            setPadding(p, p / 2, p, 0)
-        }
-        val etLabel = EditText(this).apply { hint = "Nama akun (kosong = Muse 01, dst.)" }
-        val etEmail = EditText(this).apply { hint = "Email akun (opsional)" }
-        wrap.addView(etLabel)
-        wrap.addView(etEmail)
-
-        AlertDialog.Builder(this)
-            .setTitle("Tambah Akun Baru")
-            .setView(wrap)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Tambah") { _, _ ->
-                val acc = store.createAccount(etLabel.text.toString(), etEmail.text.toString())
-                Toast.makeText(this, "Akun \"${acc.label}\" dibuat.", Toast.LENGTH_SHORT).show()
-                refreshUi()
-            }
-            .show()
-    }
-
-    private fun showAccountOptions(acc: MuseAccount) {
-        val items = arrayOf("Edit Akun", "Reset Session & Cookie", "Hapus Akun")
-        AlertDialog.Builder(this)
-            .setTitle(acc.label)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showEditAccountDialog(acc)
-                    1 -> resetAccountSession(acc)
-                    2 -> {
-                        store.deleteAccount(acc.id)
-                        resetAccountSession(acc, silent = true)
-                        Toast.makeText(this, "Akun \"${acc.label}\" dihapus.", Toast.LENGTH_SHORT).show()
-                        refreshUi()
-                    }
-                }
-            }
-            .show()
-    }
-
-    private fun showEditAccountDialog(acc: MuseAccount) {
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = (18 * resources.displayMetrics.density).toInt()
-            setPadding(p, p / 2, p, 0)
-        }
-        val etLabel = EditText(this).apply { setText(acc.label); hint = "Nama akun" }
-        val etEmail = EditText(this).apply { setText(acc.email); hint = "Email akun" }
-        wrap.addView(etLabel)
-        wrap.addView(etEmail)
-
-        AlertDialog.Builder(this)
-            .setTitle("Edit Akun")
-            .setView(wrap)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Simpan") { _, _ ->
-                store.updateAccount(acc.id, etLabel.text.toString(), etEmail.text.toString(), acc.status)
-                Toast.makeText(this, "Perubahan disimpan.", Toast.LENGTH_SHORT).show()
-                refreshUi()
-            }
-            .show()
     }
 
     private fun resetAccountSession(acc: MuseAccount, silent: Boolean = false) {
@@ -431,7 +1423,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (!silent) {
-            Toast.makeText(this, "Session & cookie \"${acc.label}\" dibersihkan.", Toast.LENGTH_SHORT).show()
+            showToast("Sesi & cookie \"${acc.label}\" dibersihkan.")
         }
+    }
+
+    private fun showToast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 }

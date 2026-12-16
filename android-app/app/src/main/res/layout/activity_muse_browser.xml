@@ -18,10 +18,11 @@
         android:paddingVertical="6dp">
 
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:id="@+id/ivBrowserAvatar"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:src="@drawable/ic_arva_monogram"
-            android:scaleType="fitCenter"
+            android:scaleType="centerCrop"
             android:contentDescription="@null" />
 
         <LinearLayout

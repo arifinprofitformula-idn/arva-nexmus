@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Semantic Theme Tokens (Dark Mode) -->
+    <color name="color_canvas">#0B1120</color>
+    <color name="color_surface">#111827</color>
+    <color name="color_surface_subtle">#1E293B</color>
+    <color name="color_border">#27354A</color>
+    <color name="color_text_primary">#F8FAFC</color>
+    <color name="color_text_secondary">#CBD5E1</color>
+    <color name="color_primary">#2563EB</color>
+    <color name="color_on_primary">#FFFFFF</color>
+    <color name="color_accent_strong">#78BAFF</color>
+    <color name="color_accent_tint">#1B355C</color>
+    <color name="color_success_text">#00DFB0</color>
+    <color name="color_success_bg">#103B38</color>
+    <color name="color_danger_text">#FCA5A5</color>
+    <color name="color_danger_bg">#450A0A</color>
+    <color name="color_warning_text">#FCD34D</color>
+    <color name="color_warning_bg">#451A03</color>
+    <color name="color_nav_active">#00DFB0</color>
+    <color name="color_nav_indicator">#103B38</color>
+    <color name="color_nav_inactive">#94A3B8</color>
+</resources>

@@ -1,192 +1,446 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/brand_cloud">
+    android:background="@color/color_canvas"
+    android:orientation="vertical">
 
-    <!-- Branded Top Header (extends cleanly under status bar with dynamic top inset) -->
+    <!-- Shared Top Header (Monogram + Arva Nexmus on Ringkasan; contextual title on other tabs; NO raw IP, NO + Akun) -->
     <LinearLayout
         android:id="@+id/headerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="60dp"
-        android:background="@color/brand_navy"
+        android:minHeight="64dp"
+        android:background="@color/color_canvas"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp">
+        android:paddingStart="20dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp">
 
         <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:src="@drawable/ic_arva_monogram"
+            android:id="@+id/ivHeaderMonogram"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@null"
             android:scaleType="fitCenter"
-            android:contentDescription="@null" />
+            android:src="@drawable/ic_arva_monogram" />
 
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="10dp"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvHeaderTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Arva Nexmus"
-                android:textColor="@color/brand_text_light"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvHeaderProxyStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Tidak Terhubung"
-                android:textColor="#94A3B8"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnHeaderQuickAdd"
+        <TextView
+            android:id="@+id/tvHeaderTitle"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:text="+ Akun"
-            android:textAllCaps="false"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textColor="@color/color_text_primary"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvHeaderCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_count_badge"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="0"
+            android:textColor="@color/color_accent_strong"
             android:textSize="12sp"
-            android:backgroundTint="@color/brand_primary"
-            android:textColor="@color/brand_surface" />
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Theme Toggle (48x48dp accessible touch target) -->
+        <ImageButton
+            android:id="@+id/btnThemeToggle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_theme_to_dark"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_theme_moon"
+            app:tint="@color/color_text_secondary" />
     </LinearLayout>
 
-    <!-- Main Scrollable Content -->
-    <ScrollView
+    <!-- 4 Independent Scrollable Tab Containers (preserves exact scroll position per tab) -->
+    <FrameLayout
+        android:id="@+id/tabContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_weight="1">
 
-        <FrameLayout
+        <!-- ==================== TAB 1: RINGKASAN ==================== -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollOverview"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:padding="16dp">
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true">
 
-            <!-- TAB 1: RINGKASAN -->
             <LinearLayout
-                android:id="@+id/tabOverview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="24dp">
 
-                <LinearLayout
+                <!-- Full-Width Midnight Navy Connection Hero Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardOverviewHero"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="12dp">
+                    app:cardBackgroundColor="@android:color/transparent"
+                    app:cardCornerRadius="24dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
 
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <FrameLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_surface_card"
-                        android:orientation="vertical"
-                        android:padding="14dp"
-                        android:layout_marginEnd="6dp">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Total Akun" android:textColor="@color/brand_text_secondary" android:textSize="12sp" />
-                        <TextView android:id="@+id/tvKpiTotal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="@color/brand_text" android:textSize="24sp" android:textStyle="bold" android:layout_marginTop="4dp" />
-                    </LinearLayout>
+                        android:background="@drawable/bg_hero_connection">
 
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_surface_card"
-                        android:orientation="vertical"
-                        android:padding="14dp"
-                        android:layout_marginStart="6dp">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Status VPS" android:textColor="@color/brand_text_secondary" android:textSize="12sp" />
-                        <TextView android:id="@+id/tvKpiConn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Offline" android:textColor="@color/brand_text" android:textSize="18sp" android:textStyle="bold" android:layout_marginTop="8dp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_surface_card"
-                    android:orientation="vertical"
-                    android:padding="16dp"
-                    android:layout_marginBottom="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Aksi Cepat"
-                        android:textColor="@color/brand_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold"
-                        android:layout_marginBottom="10dp" />
+                    <!-- Decorative Dotted Orbital Globe (right side, hidden from TalkBack) -->
+                    <tech.arvakreasidigital.nexmus.OrbitalGlobeView
+                        android:id="@+id/heroGlobeOverview"
+                        android:layout_width="228dp"
+                        android:layout_height="208dp"
+                        android:layout_gravity="end|center_vertical"
+                        android:layout_marginEnd="-34dp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
+                        android:paddingTop="22dp"
+                        android:paddingBottom="14dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/dotOverviewConn"
+                                android:layout_width="9dp"
+                                android:layout_height="9dp"
+                                android:background="@drawable/bg_status_dot" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Koneksi"
+                                android:textColor="#CEDBEC"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvOverviewConnStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:maxWidth="230dp"
+                            android:text="@string/status_unchecked"
+                            android:textColor="#FFFFFF"
+                            android:textSize="28sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvOverviewConnSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:maxWidth="210dp"
+                            android:text="Profil utama"
+                            android:textColor="@color/color_hero_text_muted"
+                            android:textSize="13sp" />
+
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnOverviewAdd"
-                            android:layout_width="0dp"
-                            android:layout_height="44dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            android:text="+ Tambah Akun"
+                            android:id="@+id/btnOverviewConnAction"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="14dp"
+                            android:layout_marginStart="-10dp"
+                            android:text="@string/action_connection_detail"
                             android:textAllCaps="false"
-                            android:backgroundTint="@color/brand_primary"
-                            android:textColor="@color/brand_surface" />
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnOverviewConn"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="44dp"
-                            android:layout_weight="1"
-                            android:layout_marginStart="6dp"
-                            android:text="Atur VPS"
-                            android:textAllCaps="false" />
+                            android:textColor="@color/brand_emerald_soft"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            app:icon="@drawable/ic_arrow_right"
+                            app:iconGravity="textEnd"
+                            app:iconPadding="6dp"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/brand_emerald_soft" />
                     </LinearLayout>
+                    </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Contextual Notice (ONLY shown when server config is incomplete or license is in offline grace) -->
+                <LinearLayout
+                    android:id="@+id/cardOverviewNotice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_notice_warning"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="52dp"
+                    android:orientation="horizontal"
+                    android:padding="14dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_warning"
+                        app:tint="@color/color_warning_text" />
+
+                    <TextView
+                        android:id="@+id/tvOverviewNoticeText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginHorizontal="10dp"
+                        android:textColor="@color/color_warning_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="@color/color_warning_text" />
                 </LinearLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- Section: Akun terkini / Akun saya -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Akun Terkini"
-                    android:textColor="@color/brand_text"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="8dp" />
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvOverviewAccountsHeading"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Akun terkini"
+                        android:textColor="@color/color_text_primary"
+                        android:textSize="19sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvOverviewAccountCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_count_badge"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:text="0"
+                        android:textColor="@color/color_accent_strong"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOverviewAllAccounts"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_marginEnd="-10dp"
+                        android:text="@string/action_all_accounts"
+                        android:textAllCaps="false"
+                        android:textColor="@color/color_accent_strong"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:icon="@drawable/ic_chevron_right"
+                        app:iconGravity="textEnd"
+                        app:iconPadding="4dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/color_accent_strong" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/listOverviewAccounts"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
-            </LinearLayout>
 
-            <!-- TAB 2: KELOLA AKUN -->
+                <!-- Relevant Shortcut: Compact License Strip -->
+                <LinearLayout
+                    android:id="@+id/btnOverviewLicenseStrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <FrameLayout
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_badge_icon_ok"
+                        android:importantForAccessibility="noHideDescendants">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_nav_license"
+                            app:tint="@color/color_success_text" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginHorizontal="12dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvOverviewLicTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Lisensi aktif"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvOverviewLicSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="@color/color_text_secondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="@color/color_text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <!-- ==================== TAB 2: AKUN ==================== -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollAccounts"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:visibility="gone">
+
             <LinearLayout
-                android:id="@+id/tabAccounts"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="24dp">
 
-                <EditText
-                    android:id="@+id/etSearchAccount"
+                <!-- Single Add Account Button on Akun Screen -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAccountsAdd"
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:background="@drawable/bg_surface_card"
-                    android:hint="Cari nama atau email akun..."
-                    android:paddingHorizontal="14dp"
-                    android:singleLine="true"
-                    android:layout_marginBottom="12dp" />
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/action_add_account"
+                    android:textAllCaps="false"
+                    android:textColor="@color/color_on_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/color_primary"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/ic_plus"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="18dp"
+                    app:iconTint="@color/color_on_primary" />
+
+                <!-- Search Field with Icon & Clear Button -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_search_field"
+                    android:gravity="center_vertical"
+                    android:minHeight="50dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="4dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_search"
+                        app:tint="@color/color_text_secondary" />
+
+                    <EditText
+                        android:id="@+id/etSearchAccount"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:background="@android:color/transparent"
+                        android:hint="Cari nama atau email"
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:paddingHorizontal="10dp"
+                        android:singleLine="true"
+                        android:textColor="@color/color_text_primary"
+                        android:textColorHint="@color/color_text_secondary"
+                        android:textSize="15sp" />
+
+                    <ImageButton
+                        android:id="@+id/btnClearSearch"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/cd_clear_search"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_close"
+                        android:visibility="gone"
+                        app:tint="@color/color_text_secondary" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/listAllAccounts"
@@ -194,180 +448,821 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
             </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
-            <!-- TAB 3: KONEKSI VPS -->
+        <!-- ==================== TAB 3: KONEKSI ==================== -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollConnection"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:visibility="gone">
+
             <LinearLayout
-                android:id="@+id/tabConnection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="28dp">
 
-                <LinearLayout
+                <!-- Midnight Navy Connection Hero Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardConnectionHero"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_surface_card"
-                    android:orientation="vertical"
-                    android:padding="16dp"
-                    android:layout_marginBottom="12dp">
+                    app:cardBackgroundColor="@android:color/transparent"
+                    app:cardCornerRadius="24dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Koneksi Proxy VPS (SSH SOCKS5)"
-                        android:textColor="@color/brand_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvProxySummary"
+                    <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Tidak Terhubung — atur server VPS lalu ketuk Hubungkan."
-                        android:textColor="@color/brand_text_secondary"
-                        android:textSize="13sp"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp" />
+                        android:background="@drawable/bg_hero_connection">
+
+                    <tech.arvakreasidigital.nexmus.OrbitalGlobeView
+                        android:id="@+id/heroGlobeConnection"
+                        android:layout_width="228dp"
+                        android:layout_height="208dp"
+                        android:layout_gravity="end|center_vertical"
+                        android:layout_marginEnd="-34dp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
+                        android:paddingTop="22dp"
+                        android:paddingBottom="14dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/dotConnHero"
+                                android:layout_width="9dp"
+                                android:layout_height="9dp"
+                                android:background="@drawable/bg_status_dot" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Koneksi"
+                                android:textColor="#CEDBEC"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvConnHeroStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:maxWidth="230dp"
+                            android:text="@string/status_unchecked"
+                            android:textColor="#FFFFFF"
+                            android:textSize="28sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvConnHeroSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:maxWidth="210dp"
+                            android:text="Profil utama"
+                            android:textColor="@color/color_hero_text_muted"
+                            android:textSize="13sp" />
+
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnToggleProxy"
-                            android:layout_width="0dp"
-                            android:layout_height="46dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            android:text="Hubungkan"
+                            android:id="@+id/btnCheckConnection"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="14dp"
+                            android:layout_marginStart="-10dp"
+                            android:text="@string/action_check_connection"
                             android:textAllCaps="false"
-                            android:backgroundTint="@color/brand_primary"
-                            android:textColor="@color/brand_surface" />
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCheckIp"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="46dp"
-                            android:layout_weight="1"
-                            android:layout_marginStart="6dp"
-                            android:text="Periksa Koneksi"
-                            android:textAllCaps="false" />
+                            android:textColor="@color/brand_emerald_soft"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            app:icon="@drawable/ic_refresh"
+                            app:iconGravity="textStart"
+                            app:iconPadding="8dp"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/brand_emerald_soft" />
                     </LinearLayout>
+                    </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                    <TextView
-                        android:id="@+id/tvIpResult"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:visibility="gone"
-                        android:layout_marginTop="12dp"
-                        android:padding="12dp"
-                        android:background="@color/brand_muted_bg"
-                        android:fontFamily="monospace"
-                        android:textSize="12sp"
-                        android:textColor="@color/brand_text" />
-                </LinearLayout>
-
+                <!-- Last Check Metadata & Connect/Disconnect Controls -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_surface_card"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/tvConnLastChecked"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Belum diperiksa"
+                        android:textColor="@color/color_text_secondary"
+                        android:textSize="13sp" />
+
+                    <!-- Clear Secondary Action when Connected: Putuskan -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDisconnectProxy"
+                        style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Pengaturan Server"
-                        android:textColor="@color/brand_text"
-                        android:textSize="15sp"
+                        android:minHeight="48dp"
+                        android:text="@string/action_disconnect"
+                        android:textAllCaps="false"
+                        android:textColor="@color/color_danger_text"
+                        android:textSize="14sp"
                         android:textStyle="bold"
-                        android:layout_marginBottom="10dp" />
+                        android:visibility="gone" />
+                </LinearLayout>
 
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/swUdpMode"
+                <!-- Primary Action when Disconnected: Hubungkan OR Lengkapi pengaturan -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPrimaryConnAction"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/action_connect"
+                    android:textAllCaps="false"
+                    android:textColor="@color/color_on_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/color_primary"
+                    app:cornerRadius="12dp" />
+
+                <!-- Check Result / Error Box (placed right below check controls) -->
+                <LinearLayout
+                    android:id="@+id/cardCheckResult"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvCheckResultSummary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Mode Suara 2-Arah (SOCKS5 TCP+UDP)"
-                        android:textSize="13.5sp"
-                        android:layout_marginBottom="8dp" />
+                        android:textColor="@color/color_text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
 
-                    <EditText android:id="@+id/etVpsIp" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Alamat Server (IP VPS), mis. 43.128.109.56" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etSshPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port SSH (default 22) / Port Relay UDP (10808)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etSshUser" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Username SSH / Username Relay (arva)" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etSshPassword" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Password SSH / Password Relay" android:inputType="textPassword" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etLocalPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port Lokal SOCKS5 (default 1080)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="12dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSaveVps"
+                    <TextView
+                        android:id="@+id/tvCheckResultDetail"
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:text="Simpan Pengaturan"
-                        android:textAllCaps="false"
-                        android:backgroundTint="@color/brand_primary"
-                        android:textColor="@color/brand_surface" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="@color/color_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Collapsible Section 1: Pengaturan server -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="4dp">
+
+                    <LinearLayout
+                        android:id="@+id/btnToggleServerSettings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="54dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Pengaturan server"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/ivChevronServer"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_chevron_down"
+                            app:tint="@color/color_text_secondary" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/boxServerSettings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingBottom="14dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Nama profil"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etProfileName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Contoh: Profil utama"
+                            android:inputType="textCapSentences"
+                            android:maxLength="32"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:singleLine="true"
+                            android:textColor="@color/color_text_primary"
+                            android:textColorHint="@color/color_text_secondary"
+                            android:textSize="15sp" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/swUdpMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="12dp"
+                            android:text="Mode Suara 2-Arah (SOCKS5 TCP+UDP)"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Alamat server (IP VPS)"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etVpsIp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Masukkan alamat IP server"
+                            android:inputType="textNoSuggestions"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:singleLine="true"
+                            android:textColor="@color/color_text_primary"
+                            android:textColorHint="@color/color_text_secondary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvErrVpsIp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/color_danger_text"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvLabelServerPort"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Port SSH"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etSshPort"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Default 22"
+                            android:inputType="number"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:singleLine="true"
+                            android:textColor="@color/color_text_primary"
+                            android:textColorHint="@color/color_text_secondary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvErrServerPort"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/color_danger_text"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvLabelServerUser"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Username SSH"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etSshUser"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Default root"
+                            android:inputType="textNoSuggestions"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:singleLine="true"
+                            android:textColor="@color/color_text_primary"
+                            android:textColorHint="@color/color_text_secondary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvLabelServerPassword"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Password SSH"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <!-- NEVER prefilled with stored secret; blank preserves existing saved password -->
+                        <EditText
+                            android:id="@+id/etSshPassword"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Masukkan password server"
+                            android:inputType="textPassword"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:singleLine="true"
+                            android:textColor="@color/color_text_primary"
+                            android:textColorHint="@color/color_text_secondary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvPasswordHelper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/color_text_secondary"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvErrServerPassword"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/color_danger_text"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Port lokal SOCKS5"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etLocalPort"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Default 1080"
+                            android:inputType="number"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:singleLine="true"
+                            android:textColor="@color/color_text_primary"
+                            android:textColorHint="@color/color_text_secondary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvErrLocalPort"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/color_danger_text"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
+                        <!-- Shown ONLY when form has unsaved edits -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSaveVps"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="50dp"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/action_save_changes"
+                            android:textAllCaps="false"
+                            android:textColor="@color/color_on_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            app:backgroundTint="@color/color_primary"
+                            app:cornerRadius="12dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Collapsible Section 2: Detail teknis (masked sensitive addresses by default) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="4dp">
+
+                    <LinearLayout
+                        android:id="@+id/btnToggleTechDetails"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="54dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Detail teknis"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/ivChevronTech"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_chevron_down"
+                            app:tint="@color/color_text_secondary" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/boxTechDetails"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingBottom="14dp"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="10dp"
+                            android:orientation="horizontal">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Mode koneksi" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                            <TextView android:id="@+id/tvTechMode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="10dp"
+                            android:orientation="horizontal">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Alamat server" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                            <TextView android:id="@+id/tvTechServerAddr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="10dp"
+                            android:orientation="horizontal">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Port lokal" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                            <TextView android:id="@+id/tvTechLocalPort" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="10dp"
+                            android:orientation="horizontal">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Lokasi terverifikasi" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                            <TextView android:id="@+id/tvTechCountry" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Belum diperiksa" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="10dp"
+                            android:orientation="horizontal">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="IP rute server" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                            <TextView android:id="@+id/tvTechProxyIp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="—" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnToggleMaskIp"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginStart="-10dp"
+                            android:text="Tampilkan alamat lengkap"
+                            android:textAllCaps="false"
+                            android:textColor="@color/color_accent_strong"
+                            android:textSize="13sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
-            <!-- TAB 4: LISENSI -->
+        <!-- ==================== TAB 4: LISENSI ==================== -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollLicense"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:visibility="gone">
+
             <LinearLayout
-                android:id="@+id/tabLicense"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:paddingHorizontal="20dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="28dp">
+
+                <!-- Midnight Navy Membership Card with Subtle Monogram Watermark -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@android:color/transparent"
+                    app:cardCornerRadius="22dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_license_card">
+
+                    <ImageView
+                        android:layout_width="160dp"
+                        android:layout_height="160dp"
+                        android:layout_gravity="end|top"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginEnd="-26dp"
+                        android:alpha="0.18"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_arva_monogram" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="22dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_nav_license"
+                                app:tint="@color/brand_emerald" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="@string/app_name"
+                                android:textColor="#CEDBEC"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvLicenseStatusTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="Lisensi aktif"
+                            android:textColor="#FFFFFF"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvLicenseQuota"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="#D3E0F5"
+                            android:textSize="14sp" />
+
+                        <View
+                            android:id="@+id/viewLicenseRail"
+                            android:layout_width="match_parent"
+                            android:layout_height="5dp"
+                            android:layout_marginTop="18dp"
+                            android:background="@drawable/bg_rail_emerald" />
+                    </LinearLayout>
+                    </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Detail Lisensi (masked key & device ID by default) -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="Detail lisensi"
+                    android:textColor="@color/color_text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_surface_card"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="6dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Lisensi Perangkat Aktif"
-                        android:textColor="@color/brand_text"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:layout_marginBottom="10dp" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="12dp" android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Pemilik" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvLicOwner" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAlignment="textEnd" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
 
-                    <TextView
-                        android:id="@+id/tvLicenseInfo"
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="12dp" android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Perangkat" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvLicDevice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAlignment="textEnd" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="12dp" android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Kunci lisensi" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvLicKeyMasked" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:textAlignment="textEnd" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="12dp" android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="ID perangkat" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvLicDeviceIdMasked" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:textAlignment="textEnd" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="12dp" android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Versi aplikasi" android:textColor="@color/color_text_secondary" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvLicVersion" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAlignment="textEnd" android:textColor="@color/color_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Collapsible Section: Kelola perangkat (non-dominant red text action) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="4dp">
+
+                    <LinearLayout
+                        android:id="@+id/btnToggleManageDevice"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/brand_text_secondary"
-                        android:textSize="13sp"
-                        android:lineSpacingExtra="5dp"
-                        android:layout_marginBottom="16dp" />
+                        android:minHeight="54dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnDeactivateLicense"
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Kelola perangkat"
+                            android:textColor="@color/color_text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/ivChevronManage"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_chevron_down"
+                            app:tint="@color/color_text_secondary" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/boxManageDevice"
                         android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:text="Lepas Lisensi dari Perangkat Ini"
-                        android:textAllCaps="false"
-                        android:backgroundTint="@color/brand_danger"
-                        android:textColor="@color/brand_surface" />
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingBottom="10dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Melepas lisensi akan mengosongkan slot perangkat ini agar lisensi dapat dipakai di perangkat lain."
+                            android:textColor="@color/color_text_secondary"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnDeactivateLicense"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginStart="-10dp"
+                            android:text="Lepas lisensi dari perangkat ini"
+                            android:textAllCaps="false"
+                            android:textColor="@color/color_danger_text"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-
-        </FrameLayout>
-    </ScrollView>
+        </androidx.core.widget.NestedScrollView>
+    </FrameLayout>
 
     <View
+        android:id="@+id/bottomNavDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/brand_border" />
+        android:background="@color/color_border" />
 
-    <!-- Bottom Navigation -->
+    <!-- Bottom Navigation (Ringkasan, Akun, Koneksi, Lisensi — clean blue/mint indicator, never purple) -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/brand_surface"
-        app:labelVisibilityMode="labeled"
+        android:background="@color/color_surface"
+        app:elevation="0dp"
+        app:itemActiveIndicatorStyle="@style/Widget.ArvaNexmus.BottomNavIndicator"
         app:itemIconTint="@color/bottom_nav_tint"
+        app:itemTextAppearanceActive="@style/TextAppearance.ArvaNexmus.NavActive"
+        app:itemTextAppearanceInactive="@style/TextAppearance.ArvaNexmus.NavInactive"
         app:itemTextColor="@color/bottom_nav_tint"
+        app:labelVisibilityMode="labeled"
         app:menu="@menu/bottom_nav" />
 </LinearLayout>

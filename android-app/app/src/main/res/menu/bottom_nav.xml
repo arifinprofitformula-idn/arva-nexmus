@@ -2,18 +2,18 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/nav_overview"
-        android:icon="@android:drawable/ic_menu_compass"
-        android:title="Ringkasan" />
+        android:icon="@drawable/ic_nav_overview"
+        android:title="@string/nav_overview" />
     <item
         android:id="@+id/nav_accounts"
-        android:icon="@android:drawable/ic_menu_myplaces"
-        android:title="Akun" />
+        android:icon="@drawable/ic_nav_accounts"
+        android:title="@string/nav_accounts" />
     <item
         android:id="@+id/nav_connection"
-        android:icon="@android:drawable/ic_menu_share"
-        android:title="Koneksi" />
+        android:icon="@drawable/ic_nav_connection"
+        android:title="@string/nav_connection" />
     <item
         android:id="@+id/nav_license"
-        android:icon="@android:drawable/ic_menu_info_details"
-        android:title="Lisensi" />
+        android:icon="@drawable/ic_nav_license"
+        android:title="@string/nav_license" />
 </menu>

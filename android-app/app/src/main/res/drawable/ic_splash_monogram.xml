@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Full 288dp transparent canvas so Android 12+ SplashScreen circular mask (160dp safe zone) never clips monogram edges -->
+    <item
+        android:width="288dp"
+        android:height="288dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <item
+        android:width="136dp"
+        android:height="136dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_arva_monogram" />
+</layer-list>

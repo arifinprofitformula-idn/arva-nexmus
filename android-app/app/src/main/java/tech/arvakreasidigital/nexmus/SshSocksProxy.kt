@@ -27,6 +27,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
+enum class ConnectionStatus {
+    UNCHECKED,
+    CHECKING,
+    CONNECTED,
+    DISCONNECTED,
+    FAILED
+}
+
 data class ProxyConnectResult(
     val ok: Boolean,
     val message: String
@@ -36,8 +44,9 @@ data class IpCheckResult(
     val localIp: String,
     val proxyIp: String,
     val country: String,
-    val safe: Boolean,
-    val summary: String
+    val verifiedRouted: Boolean,
+    val summary: String,
+    val checkedAt: Long = System.currentTimeMillis()
 )
 
 object SshSocksProxy {
@@ -49,26 +58,67 @@ object SshSocksProxy {
     private var activeMode: String = "ssh"
     private var activeProfile: VpsProfile? = null
     private val running = AtomicBoolean(false)
+    private val checking = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool()
 
+    @Volatile
+    private var status: ConnectionStatus = ConnectionStatus.UNCHECKED
+
+    @Volatile
+    private var lastError: String? = null
+
+    @Volatile
+    private var lastCheckResult: IpCheckResult? = null
+
     fun isConnected(): Boolean = running.get() && (activeMode == "socks5udp" || sshSession?.isConnected == true)
+    fun isChecking(): Boolean = checking.get()
     fun getActivePort(): Int = activePort
     fun getActiveVpsIp(): String = activeVpsIp
     fun getActiveMode(): String = activeMode
+    fun getLastError(): String? = lastError
+    fun getLastCheckResult(): IpCheckResult? = lastCheckResult
+
+    fun getStatus(): ConnectionStatus {
+        if (checking.get()) return ConnectionStatus.CHECKING
+        if (isConnected()) return ConnectionStatus.CONNECTED
+        if (status == ConnectionStatus.CONNECTED) {
+            status = ConnectionStatus.DISCONNECTED
+        }
+        return status
+    }
+
+    fun maskAddress(raw: String?): String {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value == "—") return "—"
+        val parts = value.split(".")
+        if (parts.size == 4 && parts.all { it.isNotEmpty() && it.length <= 3 }) {
+            return "•••.•••.•••.${parts[3]}"
+        }
+        if (value.length <= 4) return "••••"
+        return "••••${value.takeLast(4)}"
+    }
 
     suspend fun connect(profile: VpsProfile): ProxyConnectResult = withContext(Dispatchers.IO) {
         if (profile.vpsIp.isBlank()) {
-            return@withContext ProxyConnectResult(false, "Alamat Server (IP VPS) wajib diisi.")
+            status = ConnectionStatus.FAILED
+            lastError = "Alamat server wajib diisi."
+            return@withContext ProxyConnectResult(false, lastError!!)
         }
 
-        disconnect()
+        disconnectInternal(nextStatus = ConnectionStatus.CHECKING)
+        checking.set(true)
 
         if (profile.connectionMode == "socks5udp") {
-            return@withContext connectSocks5Udp(profile)
+            val res = connectSocks5Udp(profile)
+            checking.set(false)
+            return@withContext res
         }
 
         if (profile.sshPassword.isBlank()) {
-            return@withContext ProxyConnectResult(false, "Password SSH wajib diisi.")
+            checking.set(false)
+            status = ConnectionStatus.FAILED
+            lastError = "Password SSH wajib diisi."
+            return@withContext ProxyConnectResult(false, lastError!!)
         }
 
         try {
@@ -94,14 +144,20 @@ object SshSocksProxy {
             activeMode = "ssh"
             activeProfile = profile
             running.set(true)
+            status = ConnectionStatus.CONNECTED
+            lastError = null
+            lastCheckResult = null
+            checking.set(false)
 
             executor.submit { acceptLoop(ss) }
             applyWebViewProxy(bindPort)
 
-            ProxyConnectResult(true, "Terhubung ke VPS ${profile.vpsIp} (SSH TCP :$bindPort).")
+            ProxyConnectResult(true, "Terhubung ke ${profile.displayProfileName()}.")
         } catch (e: Exception) {
-            disconnect()
-            val msg = e.message?.take(140) ?: "Gagal terhubung ke server SSH."
+            checking.set(false)
+            val msg = e.message?.take(140) ?: "Tidak dapat terhubung ke server SSH."
+            disconnectInternal(nextStatus = ConnectionStatus.FAILED)
+            lastError = msg
             ProxyConnectResult(false, "Koneksi gagal: $msg")
         }
     }
@@ -121,15 +177,19 @@ object SshSocksProxy {
             activeMode = "socks5udp"
             activeProfile = profile
             running.set(true)
+            status = ConnectionStatus.CONNECTED
+            lastError = null
+            lastCheckResult = null
 
             executor.submit { acceptLoop(ss) }
             applyWebViewProxy(bindPort)
 
-            return ProxyConnectResult(true, "Terhubung (TCP+UDP Suara 2-Arah) ke VPS ${profile.vpsIp}:${profile.udpPort}.")
+            return ProxyConnectResult(true, "Terhubung ke ${profile.displayProfileName()} (TCP+UDP).")
         } catch (e: Exception) {
-            disconnect()
-            val msg = e.message?.take(140) ?: "Gagal terhubung ke Relay UDP VPS."
-            return ProxyConnectResult(false, "Koneksi Relay UDP gagal: $msg")
+            val msg = e.message?.take(140) ?: "Tidak dapat terhubung ke Relay UDP."
+            disconnectInternal(nextStatus = ConnectionStatus.FAILED)
+            lastError = msg
+            return ProxyConnectResult(false, "Koneksi gagal: $msg")
         }
     }
 
@@ -172,10 +232,10 @@ object SshSocksProxy {
             out.write(authBuf)
             out.flush()
             inp.readUnsignedByte() // auth ver
-            val status = inp.readUnsignedByte()
-            if (status != 0x00) {
+            val statusByte = inp.readUnsignedByte()
+            if (statusByte != 0x00) {
                 sock.close()
-                throw IllegalStateException("Username atau Password Relay VPS salah.")
+                throw IllegalStateException("Username atau password relay tidak cocok.")
             }
         }
 
@@ -203,7 +263,7 @@ object SshSocksProxy {
         val atyp = inp.readUnsignedByte()
         if (rep != 0x00) {
             sock.close()
-            throw IllegalStateException("Relay VPS menolak permintaan (kode $rep).")
+            throw IllegalStateException("Server menolak permintaan (kode $rep).")
         }
         val bndHost = when (atyp) {
             0x01 -> {
@@ -227,6 +287,12 @@ object SshSocksProxy {
     }
 
     fun disconnect() {
+        disconnectInternal(nextStatus = ConnectionStatus.DISCONNECTED)
+        lastError = null
+        lastCheckResult = null
+    }
+
+    private fun disconnectInternal(nextStatus: ConnectionStatus) {
         running.set(false)
         runCatching { serverSocket?.close() }
         serverSocket = null
@@ -234,6 +300,7 @@ object SshSocksProxy {
         sshSession = null
         activeVpsIp = ""
         activeProfile = null
+        status = nextStatus
         clearWebViewProxy()
     }
 
@@ -377,7 +444,6 @@ object SshSocksProxy {
                     }
                 }
 
-                // Keep control TCP socket open until client disconnects
                 while (input.read() != -1 && running.get()) { /* wait */ }
                 return
             }
@@ -437,26 +503,37 @@ object SshSocksProxy {
     }
 
     suspend fun checkIps(): IpCheckResult = withContext(Dispatchers.IO) {
-        val localIp = fetchText("https://api.ipify.org?format=text", null) ?: "—"
-        if (!isConnected()) {
-            return@withContext IpCheckResult(
-                localIp = localIp,
-                proxyIp = "—",
-                country = "—",
-                safe = false,
-                summary = "Belum terhubung ke VPS. Klik Hubungkan terlebih dahulu."
-            )
+        checking.set(true)
+        try {
+            val localIp = fetchText("https://api.ipify.org?format=text", null) ?: "—"
+            if (!isConnected()) {
+                val res = IpCheckResult(
+                    localIp = localIp,
+                    proxyIp = "—",
+                    country = "—",
+                    verifiedRouted = false,
+                    summary = "Koneksi server belum aktif. Hubungkan terlebih dahulu untuk memeriksa rute."
+                )
+                status = if (status == ConnectionStatus.FAILED) ConnectionStatus.FAILED else ConnectionStatus.DISCONNECTED
+                lastCheckResult = res
+                return@withContext res
+            }
+            val socks = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", activePort))
+            val proxyIp = fetchText("https://api.ipify.org?format=text", socks) ?: "—"
+            val country = fetchCountry(socks) ?: "—"
+            val routed = proxyIp != "—" && (localIp == "—" || localIp != proxyIp)
+            val summary = when {
+                proxyIp == "—" -> "Pemeriksaan gagal menjangkau rute melalui server."
+                !routed -> "Peringatan: alamat keluar sama dengan jaringan lokal."
+                country != "—" -> "Terverifikasi keluar melalui server ($country)."
+                else -> "Terverifikasi keluar melalui server."
+            }
+            val res = IpCheckResult(localIp, proxyIp, country, routed, summary)
+            lastCheckResult = res
+            res
+        } finally {
+            checking.set(false)
         }
-        val socks = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", activePort))
-        val proxyIp = fetchText("https://api.ipify.org?format=text", socks) ?: "—"
-        val country = fetchCountry(socks) ?: "—"
-        val safe = proxyIp != "—" && localIp != proxyIp
-        val summary = when {
-            proxyIp == "—" -> "Gagal memeriksa IP melalui tunnel VPS."
-            !safe -> "Peringatan: IP keluar sama dengan IP HP."
-            else -> "AMAN — Keluar lewat VPS ($country), bukan IP HP."
-        }
-        IpCheckResult(localIp, proxyIp, country, safe, summary)
     }
 
     private fun fetchText(urlStr: String, proxy: Proxy?): String? {
@@ -486,7 +563,7 @@ object SshSocksProxy {
                 val j = JSONObject(body)
                 val code = j.optString("country_code", "")
                 val name = j.optString("country", "")
-                if (code.isNotEmpty()) "$code ($name)" else name.ifEmpty { null }
+                if (code.isNotEmpty() && name.isNotEmpty()) "$code ($name)" else name.ifEmpty { null }
             } finally {
                 conn.disconnect()
             }

@@ -31,6 +31,7 @@ class MuseBrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_ACCOUNT_ID = "account_id"
         const val EXTRA_ACCOUNT_LABEL = "account_label"
+        const val EXTRA_ACCOUNT_AVATAR = "account_avatar"
         const val EXTRA_TARGET_URL = "target_url"
 
         private val ALLOWED_SUFFIXES = listOf(
@@ -95,11 +96,13 @@ class MuseBrowserActivity : AppCompatActivity() {
 
         val accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID) ?: "default"
         val accountLabel = intent.getStringExtra(EXTRA_ACCOUNT_LABEL) ?: "Muse"
+        val accountAvatar = intent.getStringExtra(EXTRA_ACCOUNT_AVATAR) ?: AvatarManager.DEFAULT_AVATAR
         val targetUrl = intent.getStringExtra(EXTRA_TARGET_URL) ?: "https://muse.ai/"
 
+        AvatarManager.bindCircularAvatar(binding.ivBrowserAvatar, this, accountAvatar)
         binding.tvBrowserTitle.text = accountLabel
         binding.tvBrowserSubtitle.text = if (SshSocksProxy.isConnected()) {
-            "Terisolasi · VPS ${SshSocksProxy.getActiveVpsIp()}"
+            "Terisolasi · Server ${SshSocksProxy.maskAddress(SshSocksProxy.getActiveVpsIp())}"
         } else {
             "Terisolasi · Koneksi Lokal"
         }

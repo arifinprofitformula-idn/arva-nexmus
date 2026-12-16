@@ -1,11 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Single native launch splash theme using AndroidX SplashScreen API -->
+    <style name="Theme.ArvaNexmus.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_monogram</item>
+        <item name="postSplashScreenTheme">@style/Theme.ArvaNexmus</item>
+    </style>
+
+    <!-- Main DayNight Material 3 theme -->
     <style name="Theme.ArvaNexmus" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand_primary</item>
-        <item name="colorOnPrimary">@color/brand_surface</item>
+        <item name="colorPrimary">@color/color_primary</item>
+        <item name="colorOnPrimary">@color/color_on_primary</item>
         <item name="colorSecondary">@color/brand_emerald</item>
-        <item name="android:statusBarColor">@color/brand_navy</item>
-        <item name="android:navigationBarColor">@color/brand_navy</item>
-        <item name="android:windowBackground">@color/brand_cloud</item>
+        <item name="colorSurface">@color/color_surface</item>
+        <item name="colorOnSurface">@color/color_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/color_text_secondary</item>
+        <item name="colorOutline">@color/color_border</item>
+        <item name="android:windowBackground">@color/color_canvas</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.ArvaNexmus.BottomSheet</item>
+    </style>
+
+    <!-- Bottom Navigation active indicator: clean light-blue tint (Light) / emerald tint (Dark), never purple -->
+    <style name="Widget.ArvaNexmus.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/color_nav_indicator</item>
+        <item name="android:width">56dp</item>
+        <item name="android:height">32dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.ArvaNexmus.Pill14</item>
+    </style>
+
+    <style name="ShapeAppearance.ArvaNexmus.Pill14" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">14dp</item>
+    </style>
+
+    <style name="TextAppearance.ArvaNexmus.NavActive" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="TextAppearance.ArvaNexmus.NavInactive" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textStyle">normal</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- Bottom Sheet Dialog Theme -->
+    <style name="ThemeOverlay.ArvaNexmus.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.ArvaNexmus.BottomSheet</item>
+    </style>
+
+    <style name="Widget.ArvaNexmus.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/color_surface</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.ArvaNexmus.SheetTop</item>
+    </style>
+
+    <style name="ShapeAppearance.ArvaNexmus.SheetTop" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">24dp</item>
+        <item name="cornerSizeTopRight">24dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
     </style>
 </resources>
