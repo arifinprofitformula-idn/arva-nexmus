@@ -39,6 +39,10 @@ function sha256Hex(raw) {
 function defaultPortalConfig() {
   return {
     googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+    demoVideos: {
+      desktopUrl: "",
+      mobileUrl: "",
+    },
     paymentInfo: {
       bankName: "BCA / QRIS Arva Kreasi Digital",
       accountNumber: "Hubungi admin / lengkapi di Pengaturan Admin",
@@ -157,11 +161,23 @@ function getPaymentInfo() {
   };
 }
 
+function getDemoVideos() {
+  const store = loadStore();
+  return {
+    desktopUrl: String(store.portalConfig?.demoVideos?.desktopUrl || "").trim(),
+    mobileUrl: String(store.portalConfig?.demoVideos?.mobileUrl || "").trim(),
+  };
+}
+
 function getAdminPortalConfig() {
   const store = loadStore();
   const cfg = store.portalConfig || defaultPortalConfig();
   return {
     googleClientId: getEffectiveGoogleClientId(store),
+    demoVideos: {
+      desktopUrl: String(cfg.demoVideos?.desktopUrl || "").trim(),
+      mobileUrl: String(cfg.demoVideos?.mobileUrl || "").trim(),
+    },
     paymentInfo: {
       ...defaultPortalConfig().paymentInfo,
       ...(cfg.paymentInfo || {}),
@@ -181,6 +197,12 @@ function updateAdminPortalConfig(patch = {}) {
   const cur = store.portalConfig || defaultPortalConfig();
   if (typeof patch.googleClientId === "string") {
     cur.googleClientId = patch.googleClientId.trim();
+  }
+  if (patch.demoVideos && typeof patch.demoVideos === "object") {
+    cur.demoVideos = {
+      desktopUrl: String(patch.demoVideos.desktopUrl ?? cur.demoVideos?.desktopUrl ?? "").trim().slice(0, 500),
+      mobileUrl: String(patch.demoVideos.mobileUrl ?? cur.demoVideos?.mobileUrl ?? "").trim().slice(0, 500),
+    };
   }
   if (patch.paymentInfo && typeof patch.paymentInfo === "object") {
     cur.paymentInfo = {
@@ -694,6 +716,7 @@ module.exports = {
   getPrimaryAdmin,
   getAuthSettings,
   getPaymentInfo,
+  getDemoVideos,
   getAdminPortalConfig,
   updateAdminPortalConfig,
   setAllowSelfRegister,

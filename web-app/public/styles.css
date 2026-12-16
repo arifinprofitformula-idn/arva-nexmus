@@ -2432,3 +2432,440 @@ body.no-scroll {
     width: 100% !important;
   }
 }
+
+
+/* ==================== SIMPLE LMS — VIDEO TUTORIAL & BONUS MEMBER ==================== */
+.lms-header-card {
+  margin-bottom: 18px;
+}
+.lms-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.lms-progress-box {
+  min-width: 240px;
+  flex: 0 1 300px;
+}
+.lms-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+}
+.lms-progress-meta strong {
+  color: var(--text-primary);
+}
+.lms-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.lms-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00DFB0, #2563EB);
+  transition: width 240ms ease;
+}
+
+/* Catalog Grid */
+.lms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 18px;
+}
+.lms-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+.lms-card.is-unlocked {
+  cursor: pointer;
+}
+.lms-card.is-unlocked:hover {
+  transform: translateY(-3px);
+  border-color: var(--primary);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.10);
+}
+.lms-card.is-locked {
+  opacity: 0.85;
+}
+
+.lms-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(0, 223, 176, 0.24), transparent 55%),
+    radial-gradient(circle at 85% 80%, rgba(59, 130, 246, 0.30), transparent 55%),
+    #0B1120;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #F8FAFC;
+}
+.lms-thumb-top,
+.lms-thumb-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  z-index: 2;
+}
+.lms-thumb-bottom {
+  color: #CBD5E1;
+}
+.lms-mod-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-weight: 600;
+}
+.lms-dur-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  color: #E2E8F0;
+}
+.lms-done-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 223, 176, 0.22);
+  color: #6EE7B7;
+  font-weight: 700;
+}
+.lms-play-circle {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.92);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  margin: auto;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.40);
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+.lms-card.is-unlocked:hover .lms-play-circle {
+  transform: scale(1.08);
+  background: #00DFB0;
+  color: #0B1120;
+}
+.lms-play-circle.is-locked {
+  background: rgba(15, 23, 42, 0.72);
+  color: #94A3B8;
+}
+
+.lms-card-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.lms-card-body h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.lms-card-body p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  flex: 1;
+}
+.lms-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.lms-watch-cta {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* Full LMS Video Theater View */
+.lms-player-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.lms-player-counter {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.lms-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+.lms-workspace.is-theater {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lms-stage-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lms-video-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0B1120;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 44px rgba(11, 17, 32, 0.22);
+}
+.lms-video-iframe,
+.lms-video-el {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #000000;
+}
+.lms-video-empty {
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #F8FAFC;
+  gap: 10px;
+}
+.lms-empty-play-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(0, 223, 176, 0.14);
+  color: #00DFB0;
+  display: grid;
+  place-items: center;
+}
+.lms-video-empty h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.lms-video-empty p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13.5px;
+  color: #CBD5E1;
+  line-height: 1.55;
+}
+
+.lms-lesson-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lms-lesson-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.lms-lesson-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.lms-lesson-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.3;
+}
+.lms-lesson-desc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.lms-lesson-summary {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+/* Curriculum Playlist */
+.lms-playlist-col {
+  padding: 16px;
+}
+.lms-playlist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.lms-playlist-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-family: var(--font-display);
+}
+.lms-playlist-head span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.lms-playlist-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lms-pl-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.lms-pl-item:hover {
+  border-color: var(--border);
+}
+.lms-pl-item.is-active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: var(--primary);
+}
+.lms-pl-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.lms-pl-item.is-done .lms-pl-num {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: transparent;
+}
+.lms-pl-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lms-pl-text strong {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.lms-pl-text small {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1024px) {
+  .lms-workspace {
+    grid-template-columns: 1fr;
+  }
+  .lms-theater-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .lms-grid {
+    grid-template-columns: 1fr;
+  }
+  .lms-video-stage {
+    border-radius: 12px;
+  }
+  .lms-lesson-title {
+    font-size: 18px;
+  }
+}
+
+/* Custom / Auto YouTube Thumbnail on LMS Cards */
+.lms-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  transition: transform 240ms ease;
+}
+.lms-card.is-unlocked:hover .lms-thumb-img {
+  transform: scale(1.04);
+}
+.lms-thumb-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 17, 32, 0.55) 0%, rgba(11, 17, 32, 0.18) 45%, rgba(11, 17, 32, 0.72) 100%);
+  z-index: 1;
+}
+.lms-play-circle {
+  position: relative;
+  z-index: 2;
+}
+
+/* YouTube Embed Containment (blocks outbound title/logo clicks while keeping controls & fullscreen active) */
+.lms-yt-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.lms-yt-shield-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 58px;
+  z-index: 4;
+  background: transparent;
+}
+.lms-yt-shield-logo {
+  position: absolute;
+  bottom: 0;
+  right: 48px; /* Leaves native Fullscreen button on far right 100% clickable */
+  width: 112px;
+  height: 44px;
+  z-index: 4;
+  background: transparent;
+}

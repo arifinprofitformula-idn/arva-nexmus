@@ -1140,16 +1140,78 @@
             </div>
           </section>
 
-          <!-- ==================== MEMBER PAGE 3: BONUS EKSLUSIF ==================== -->
+          <!-- ==================== MEMBER PAGE 3: SIMPLE LMS — VIDEO BONUS ==================== -->
           <section class="page" id="page-bonuses" data-page="bonuses">
-            <div class="card">
-              <div class="card-header">
+            <!-- LMS Progress Header -->
+            <div class="card lms-header-card">
+              <div class="lms-header-top">
                 <div>
-                  <h2>7 Bonus Eksklusif Member Arva Nexmus</h2>
-                  <p class="card-subtitle" id="bonusAccessNotice">Memeriksa status lisensi Anda…</p>
+                  <span class="badge badge-success" style="margin-bottom:6px;">ARVA NEXMUS ACADEMY</span>
+                  <h2 style="margin:0;">Video Tutorial &amp; Bonus Member</h2>
+                  <p class="card-subtitle" id="bonusAccessNotice" style="margin-top:4px;">Memeriksa status lisensi Anda…</p>
+                </div>
+                <div class="lms-progress-box">
+                  <div class="lms-progress-meta">
+                    <span>Progres Belajar</span>
+                    <strong id="lmsProgressText">0 / 7 Selesai (0%)</strong>
+                  </div>
+                  <div class="lms-progress-track">
+                    <div class="lms-progress-fill" id="lmsProgressFill" style="width:0%;"></div>
+                  </div>
                 </div>
               </div>
-              <div id="memberBonusesGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(270px, 1fr)); gap:14px;"></div>
+            </div>
+
+            <!-- VIEW A: LMS MODULE CATALOG (CARDS) -->
+            <div id="lmsCatalogView">
+              <div id="memberBonusesGrid" class="lms-grid"></div>
+            </div>
+
+            <!-- VIEW B: FULL LMS VIDEO THEATER PLAYER -->
+            <div id="lmsPlayerView" class="hidden">
+              <div class="lms-player-toolbar">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnLmsBackToGrid">
+                  &larr; Kembali ke Daftar Modul
+                </button>
+                <span class="lms-player-counter" id="lmsPlayerCounter">Modul 1 dari 7</span>
+                <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btnLmsAdminEditCurrent">Edit Video</button>
+                  <button type="button" class="btn btn-secondary btn-sm lms-theater-toggle" id="btnLmsTheaterMode">Mode Penuh</button>
+                </div>
+              </div>
+
+              <div class="lms-workspace" id="lmsWorkspace">
+                <!-- Left / Main: Full 16:9 Video Stage + Controls + Notes -->
+                <div class="lms-stage-col">
+                  <div class="lms-video-stage" id="lmsVideoStage"></div>
+
+                  <div class="card lms-lesson-card">
+                    <div class="lms-lesson-actions">
+                      <button type="button" class="btn btn-secondary btn-sm" id="btnLmsPrev">&larr; Sebelumnya</button>
+                      <button type="button" class="btn btn-primary btn-sm" id="btnLmsToggleComplete">Tandai Selesai</button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="btnLmsNext">Berikutnya &rarr;</button>
+                      <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm hidden" id="btnLmsResource" style="margin-left:auto;">Materi Pendukung</a>
+                    </div>
+
+                    <div class="lms-lesson-meta">
+                      <span class="badge badge-neutral" id="lmsLessonCategory">Materi</span>
+                      <span class="lms-lesson-duration" id="lmsLessonDuration">10 menit</span>
+                    </div>
+                    <h2 id="lmsLessonTitle" class="lms-lesson-title">Judul Modul</h2>
+                    <p id="lmsLessonDesc" class="lms-lesson-desc"></p>
+                    <div id="lmsLessonSummary" class="lms-lesson-summary"></div>
+                  </div>
+                </div>
+
+                <!-- Right / Bottom: Curriculum Playlist -->
+                <aside class="card lms-playlist-col" aria-label="Daftar modul video">
+                  <div class="lms-playlist-head">
+                    <h3>Daftar Materi (7 Video)</h3>
+                    <span id="lmsPlaylistDone">0/7</span>
+                  </div>
+                  <div id="lmsPlaylistItems" class="lms-playlist-items"></div>
+                </aside>
+              </div>
             </div>
           </section>
 
@@ -1197,6 +1259,14 @@
                 <div class="field">
                   <label for="cfgResendKey">Resend API Key (Opsional, untuk kirim Email Reset)</label>
                   <input id="cfgResendKey" class="input" type="password" placeholder="re_xxxxxxxx (kosongkan jika tidak diubah)" />
+                </div>
+                <div class="field">
+                  <label for="cfgDemoDesktop">Link Video Demo Halaman Depan (Versi Laptop 16:9)</label>
+                  <input id="cfgDemoDesktop" class="input" type="url" placeholder="https://www.youtube.com/watch?v=... atau .mp4" />
+                </div>
+                <div class="field">
+                  <label for="cfgDemoMobile">Link Video Demo Halaman Depan (Versi HP 9:16, Opsional)</label>
+                  <input id="cfgDemoMobile" class="input" type="url" placeholder="https://youtube.com/shorts/... atau .mp4" />
                 </div>
               </div>
               <div class="field" style="margin-top:12px;">
@@ -1392,6 +1462,65 @@
     </div>
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- ==================== SLIDE-OVER DRAWER: EDIT VIDEO BONUS (ADMIN) ==================== -->
+    <div class="slide-drawer-backdrop hidden" id="adminBonusDrawerBackdrop" aria-hidden="true">
+      <div class="slide-drawer" role="dialog" aria-modal="true" aria-labelledby="adminBonusDrawerTitle">
+        <div class="slide-drawer-header">
+          <h3 id="adminBonusDrawerTitle">Atur Video Tutorial Bonus</h3>
+          <button type="button" class="icon-btn" id="btnCloseBonusDrawer" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <form id="adminBonusForm" style="display:flex; flex-direction:column; flex:1; min-height:0;" autocomplete="off">
+          <input type="hidden" id="bonusEditId" />
+          <div class="slide-drawer-body">
+            <div class="field">
+              <label for="bonusEditTitle">Judul Video / Modul</label>
+              <input id="bonusEditTitle" class="input" type="text" required />
+            </div>
+            <div class="field">
+              <label for="bonusEditVideoUrl">Link Video (YouTube / Google Drive / Vimeo / Loom / MP4)</label>
+              <input id="bonusEditVideoUrl" class="input" type="url" placeholder="https://www.youtube.com/watch?v=... atau link Google Drive / .mp4" />
+              <small style="color:var(--text-secondary); font-size:12px;">Mendukung link YouTube, YouTube Unlisted, Google Drive, Vimeo, Loom, atau file .mp4 langsung.</small>
+            </div>
+            <div class="field">
+              <label for="bonusEditThumbUrl">Link Thumbnail Khusus (Opsional)</label>
+              <input id="bonusEditThumbUrl" class="input" type="url" placeholder="https://... (kosongkan = otomatis ambil thumbnail YouTube)" />
+              <small style="color:var(--text-secondary); font-size:12px;">Isi URL gambar JPG/PNG/WebP jika ingin cover khusus. Jika kosong &amp; video dari YouTube, thumbnail otomatis diambil dari YouTube.</small>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="field">
+                <label for="bonusEditCategory">Kategori</label>
+                <input id="bonusEditCategory" class="input" type="text" placeholder="Dasar / Produksi AI" />
+              </div>
+              <div class="field">
+                <label for="bonusEditDuration">Durasi</label>
+                <input id="bonusEditDuration" class="input" type="text" placeholder="12 menit" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="bonusEditDesc">Deskripsi Singkat (tampil di kartu)</label>
+              <textarea id="bonusEditDesc" class="input textarea" rows="2"></textarea>
+            </div>
+            <div class="field">
+              <label for="bonusEditSummary">Ringkasan Materi (tampil di bawah video)</label>
+              <textarea id="bonusEditSummary" class="input textarea" rows="3"></textarea>
+            </div>
+            <div class="field">
+              <label for="bonusEditResourceUrl">Link Materi Pendukung / PDF / Template (Opsional)</label>
+              <input id="bonusEditResourceUrl" class="input" type="url" placeholder="https://..." />
+            </div>
+          </div>
+          <div class="slide-drawer-footer">
+            <button type="button" class="btn btn-secondary" id="btnCancelBonusDrawer">Batal</button>
+            <button type="submit" class="btn btn-primary" id="btnSaveBonusDrawer">Simpan Video</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <script src="/qr.js"></script>
     <script src="/app.js"></script>

@@ -329,6 +329,7 @@ app.get("/api/catalog", (_req, res) => {
     ok: true,
     catalog: orderStore.getCatalog(),
     paymentInfo: auth.getPaymentInfo(),
+    demoVideos: auth.getDemoVideos(),
   });
 });
 
@@ -476,6 +477,7 @@ app.get("/api/member/dashboard", (req, res) => {
     hasActiveLicense,
     licenses,
     orders,
+    lmsCompletedIds: orderStore.getUserLmsProgress(uid),
     catalog: orderStore.getCatalog(),
     paymentInfo: auth.getPaymentInfo(),
     releases: loadDesktopReleases(),
@@ -517,7 +519,18 @@ app.post("/api/member/orders/:id/confirm", (req, res) => {
   res.json(result);
 });
 
+app.post("/api/member/bonuses/:id/toggle-complete", (req, res) => {
+  const result = orderStore.toggleUserLmsProgress(req.user.userId, req.params.id);
+  res.json(result);
+});
+
 // ==================== ADMIN ORDERS & PORTAL CONFIG APIs ====================
+
+app.post("/api/admin/bonuses/:id", requireAdmin, (req, res) => {
+  const result = orderStore.updateBonusModule(req.params.id, req.body || {});
+  if (!result.ok) return res.status(404).json(result);
+  res.json(result);
+});
 
 app.get("/api/admin/orders", requireAdmin, (_req, res) => {
   res.json({ ok: true, orders: orderStore.listAllOrders() });

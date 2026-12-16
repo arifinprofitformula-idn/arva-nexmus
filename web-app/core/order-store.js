@@ -6,6 +6,95 @@ const { APP_DIR, ensureAppDir } = require("./proxy-core");
 const licenseStore = require("./license-store");
 
 const ORDERS_FILE = path.join(APP_DIR, "orders.json");
+const BONUSES_FILE = path.join(APP_DIR, "bonuses.json");
+const LMS_PROGRESS_FILE = path.join(APP_DIR, "lms-progress.json");
+
+const DEFAULT_BONUSES = [
+  {
+    id: "b1",
+    number: 1,
+    category: "Dasar",
+    duration: "10 menit",
+    title: "Panduan praktis penggunaan Arva Nexmus",
+    desc: "Langkah cepat aktivasi lisensi, pengaturan koneksi VPS, hingga pembukaan sesi multi-akun terisolasi.",
+    summary: "Pelajari instalasi di Windows & Android, aktivasi kunci lisensi, serta verifikasi bukti egress 3-lapis sebelum mulai bekerja.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+  {
+    id: "b2",
+    number: 2,
+    category: "Operasional",
+    duration: "12 menit",
+    title: "Tips ternak akun muse mudah",
+    desc: "Strategi penataan workspace, penamaan akun, dan pengelolaan sesi harian secara rapi dan konsisten.",
+    summary: "Cara mengelompokkan akun berdasarkan status, menjaga sesi tetap rapi, dan memanfaatkan fitur multi-jendela secara efisien.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+  {
+    id: "b3",
+    number: 3,
+    category: "Operasional",
+    duration: "9 menit",
+    title: "Tips dan trik unlimited akun email",
+    desc: "Panduan pengelolaan alias dan struktur email domain pribadi agar mudah dipetakan per akun.",
+    summary: "Mengatur catch-all / alias email di domain pribadi agar setiap akun memiliki alamat email unik yang mudah dipantau.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+  {
+    id: "b4",
+    number: 4,
+    category: "Registrasi",
+    duration: "11 menit",
+    title: "Tips dan trik verifikasi registrasi akun",
+    desc: "Checklist persiapan profil, koneksi server, dan tahapan verifikasi yang rapi saat pendaftaran.",
+    summary: "Langkah pengecekan koneksi sebelum registrasi dan cara menangani tahapan konfirmasi dengan tertib.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+  {
+    id: "b5",
+    number: 5,
+    category: "Produksi AI",
+    duration: "15 menit",
+    title: "Formula auto generate video",
+    desc: "Kerangka workflow produksi konten video berulang dengan template dan alur kerja terstruktur.",
+    summary: "Menyusun skrip, aset visual, dan proses produksi video otomatis yang cepat dan konsisten kualitasnya.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+  {
+    id: "b6",
+    number: 6,
+    category: "Produksi AI",
+    duration: "14 menit",
+    title: "Formula auto generate audio + AI Voice Creator",
+    desc: "Panduan pembuatan narasi audio dan pengisi suara AI untuk kebutuhan konten harian.",
+    summary: "Memilih karakter suara AI yang natural, mengatur intonasi, serta sinkronisasi audio dengan konten video.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+  {
+    id: "b7",
+    number: 7,
+    category: "Monetisasi",
+    duration: "18 menit",
+    title: "Mesin cuan organik otomatis 24 jam",
+    desc: "Blueprint distribusi konten organik terjadwal untuk membangun aset digital jangka panjang.",
+    summary: "Menyusun jadwal publikasi lintas kanal, analisis performa konten, dan sistem distribusi yang berjalan konsisten.",
+    videoUrl: "",
+    thumbnailUrl: "",
+    resourceUrl: "",
+  },
+];
 
 const CATALOG = {
   currency: "IDR",
@@ -15,50 +104,7 @@ const CATALOG = {
   planTitle: "Lisensi Arva Nexmus — Lifetime",
   planDescription:
     "Pembelian per lisensi sekali bayar (Lifetime). Sudah termasuk aplikasi Desktop Windows Portable tanpa batas jendela. Tambahkan opsi Smartphone Android (.apk) hanya +Rp 50.000.",
-  bonuses: [
-    {
-      id: "b1",
-      number: 1,
-      title: "Panduan praktis penggunaan Arva Nexmus",
-      desc: "Langkah cepat aktivasi lisensi, pengaturan koneksi VPS, hingga pembukaan sesi multi-akun terisolasi.",
-    },
-    {
-      id: "b2",
-      number: 2,
-      title: "Tips ternak akun muse mudah",
-      desc: "Strategi penataan workspace, penamaan akun, dan pengelolaan sesi harian secara rapi dan konsisten.",
-    },
-    {
-      id: "b3",
-      number: 3,
-      title: "Tips dan trik unlimited akun email",
-      desc: "Panduan pengelolaan alias dan struktur email domain pribadi agar mudah dipetakan per akun.",
-    },
-    {
-      id: "b4",
-      number: 4,
-      title: "Tips dan trik verifikasi registrasi akun",
-      desc: "Checklist persiapan profil, koneksi server, dan tahapan verifikasi yang rapi saat pendaftaran.",
-    },
-    {
-      id: "b5",
-      number: 5,
-      title: "Formula auto generate video",
-      desc: "Kerangka workflow produksi konten video berulang dengan template dan alur kerja terstruktur.",
-    },
-    {
-      id: "b6",
-      number: 6,
-      title: "Formula auto generate audio + AI Voice Creator",
-      desc: "Panduan pembuatan narasi audio dan pengisi suara AI untuk kebutuhan konten harian.",
-    },
-    {
-      id: "b7",
-      number: 7,
-      title: "Mesin cuan organik otomatis 24 jam",
-      desc: "Blueprint distribusi konten organik terjadwal untuk membangun aset digital jangka panjang.",
-    },
-  ],
+  bonuses: DEFAULT_BONUSES,
 };
 
 function loadStore() {
@@ -77,8 +123,82 @@ function saveStore(store) {
   fs.writeFileSync(ORDERS_FILE, JSON.stringify(store, null, 2), "utf8");
 }
 
+function loadBonuses() {
+  ensureAppDir();
+  if (!fs.existsSync(BONUSES_FILE)) return DEFAULT_BONUSES.map((b) => ({ ...b }));
+  try {
+    const parsed = JSON.parse(fs.readFileSync(BONUSES_FILE, "utf8"));
+    if (Array.isArray(parsed) && parsed.length) return parsed;
+  } catch {
+    /* fallback */
+  }
+  return DEFAULT_BONUSES.map((b) => ({ ...b }));
+}
+
+function saveBonuses(list) {
+  ensureAppDir();
+  fs.writeFileSync(BONUSES_FILE, JSON.stringify(list, null, 2), "utf8");
+}
+
+function updateBonusModule(id, patch = {}) {
+  const list = loadBonuses();
+  const idx = list.findIndex((b) => b.id === id);
+  if (idx === -1) return { ok: false, message: "Modul bonus tidak ditemukan." };
+  const cur = list[idx];
+  list[idx] = {
+    ...cur,
+    title: typeof patch.title === "string" && patch.title.trim() ? patch.title.trim().slice(0, 140) : cur.title,
+    desc: typeof patch.desc === "string" ? patch.desc.trim().slice(0, 300) : cur.desc,
+    summary: typeof patch.summary === "string" ? patch.summary.trim().slice(0, 800) : cur.summary || "",
+    category: typeof patch.category === "string" && patch.category.trim() ? patch.category.trim().slice(0, 40) : cur.category || "Materi",
+    duration: typeof patch.duration === "string" ? patch.duration.trim().slice(0, 30) : cur.duration || "",
+    videoUrl: typeof patch.videoUrl === "string" ? patch.videoUrl.trim().slice(0, 500) : cur.videoUrl || "",
+    thumbnailUrl: typeof patch.thumbnailUrl === "string" ? patch.thumbnailUrl.trim().slice(0, 500) : cur.thumbnailUrl || "",
+    resourceUrl: typeof patch.resourceUrl === "string" ? patch.resourceUrl.trim().slice(0, 500) : cur.resourceUrl || "",
+  };
+  saveBonuses(list);
+  return { ok: true, bonus: list[idx], bonuses: list, message: "Video & detail modul berhasil disimpan." };
+}
+
+function loadLmsProgressMap() {
+  ensureAppDir();
+  if (!fs.existsSync(LMS_PROGRESS_FILE)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(LMS_PROGRESS_FILE, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getUserLmsProgress(userId) {
+  if (!userId) return [];
+  const map = loadLmsProgressMap();
+  return Array.isArray(map[userId]) ? map[userId] : [];
+}
+
+function toggleUserLmsProgress(userId, moduleId) {
+  const map = loadLmsProgressMap();
+  const set = new Set(Array.isArray(map[userId]) ? map[userId] : []);
+  let completed;
+  if (set.has(moduleId)) {
+    set.delete(moduleId);
+    completed = false;
+  } else {
+    set.add(moduleId);
+    completed = true;
+  }
+  map[userId] = [...set];
+  ensureAppDir();
+  fs.writeFileSync(LMS_PROGRESS_FILE, JSON.stringify(map, null, 2), "utf8");
+  return { ok: true, completed, completedIds: map[userId] };
+}
+
 function getCatalog() {
-  return CATALOG;
+  return {
+    ...CATALOG,
+    bonuses: loadBonuses(),
+  };
 }
 
 function makeOrderCode() {
@@ -199,6 +319,10 @@ function rejectOrder(orderId, reason = "") {
 
 module.exports = {
   getCatalog,
+  loadBonuses,
+  updateBonusModule,
+  getUserLmsProgress,
+  toggleUserLmsProgress,
   listAllOrders,
   listOrdersByUser,
   createOrder,

@@ -5,6 +5,8 @@
     dashboard: null,
     adminOrders: [],
     initializedDefaultTab: false,
+    activeBonusId: null,
+    lmsTheater: false,
   };
 
   function esc(s) {
@@ -264,30 +266,266 @@
       }
     }
 
-    // 5. Render 7 Bonuses Page
+    // 5. Render Simple LMS (Catalog Cards + Active Video Player)
+    renderLms(d);
+
+    updateOrderCalculator();
+  }
+
+  function extractYouTubeId(url) {
+    const m = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/.exec(
+      String(url || "").trim()
+    );
+    return m ? m[1] : "";
+  }
+
+  function resolveBonusThumbnail(bonus) {
+    const custom = String(bonus?.thumbnailUrl || "").trim();
+    if (/^https?:\/\/|^\//i.test(custom)) return custom;
+    const ytId = extractYouTubeId(bonus?.videoUrl || "");
+    if (ytId) return `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+    return "";
+  }
+
+  function buildVideoEmbedHtml(rawUrl, title) {
+    const url = String(rawUrl || "").trim();
+    if (!url) {
+      return `
+        <div class="lms-video-empty">
+          <div class="lms-empty-play-icon">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="6 3 20 12 6 21 6 3" />
+            </svg>
+          </div>
+          <h3>Video tutorial segera hadir</h3>
+          <p>Admin belum menautkan URL video untuk modul <strong>${esc(title)}</strong>. Jika Anda Admin, klik <strong>Edit Video</strong> di atas untuk menempelkan link YouTube, Google Drive, Vimeo, atau MP4.</p>
+        </div>`;
+    }
+
+    // Direct MP4 / WebM
+    if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
+      return `<video class="lms-video-el" controls playsinline controlsList="nodownload" preload="metadata" src="${esc(url)}"></video>`;
+    }
+
+    // YouTube (privacy-enhanced + top/watermark click shields so users stay inside LMS)
+    const ytId = extractYouTubeId(url);
+    if (ytId) {
+      return `
+        <div class="lms-yt-wrap">
+          <iframe
+            class="lms-video-iframe"
+            src="https://www.youtube-nocookie.com/embed/${ytId}?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&fs=1"
+            title="${esc(title)}"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowfullscreen
+          ></iframe>
+          <div class="lms-yt-shield-top" aria-hidden="true"></div>
+          <div class="lms-yt-shield-logo" aria-hidden="true"></div>
+        </div>`;
+    }
+
+    // Google Drive (/file/d/<ID>/...)
+    const gdMatch = /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(url);
+    if (gdMatch) {
+      return `<iframe class="lms-video-iframe" src="https://drive.google.com/file/d/${gdMatch[1]}/preview" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+    }
+
+    // Vimeo
+    const vmMatch = /vimeo\.com\/(?:video\/)?(\d+)/.exec(url);
+    if (vmMatch) {
+      return `<iframe class="lms-video-iframe" src="https://player.vimeo.com/video/${vmMatch[1]}" title="${esc(title)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+    }
+
+    // Loom
+    const lmMatch = /loom\.com\/(?:share|embed)\/([a-zA-Z0-9]+)/.exec(url);
+    if (lmMatch) {
+      return `<iframe class="lms-video-iframe" src="https://www.loom.com/embed/${lmMatch[1]}" title="${esc(title)}" allow="fullscreen" allowfullscreen></iframe>`;
+    }
+
+    // Generic HTTPS iframe fallback
+    if (/^https:\/\//i.test(url)) {
+      return `<iframe class="lms-video-iframe" src="${esc(url)}" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+    }
+
+    return `<div class="lms-video-empty"><p>Format tautan video tidak dikenali.</p></div>`;
+  }
+
+  function renderLms(d) {
+    const isAdmin = d.user?.role === "admin";
     const hasAccess = Boolean(d.hasActiveLicense || isAdmin);
+    const bonuses = d.catalog?.bonuses || [];
+    const completedSet = new Set(d.lmsCompletedIds || []);
+    const doneCount = bonuses.filter((b) => completedSet.has(b.id)).length;
+    const pct = bonuses.length ? Math.round((doneCount / bonuses.length) * 100) : 0;
+
     if ($("bonusAccessNotice")) {
       $("bonusAccessNotice").textContent = hasAccess
-        ? "Seluruh 7 modul bonus eksklusif terbuka untuk akun Anda."
-        : "Bonus eksklusif terkunci — aktifkan minimal 1 lisensi Lifetime Arva Nexmus untuk membuka seluruh 7 modul.";
+        ? "Klik salah satu kartu modul di bawah untuk memutar video tutorial secara penuh di laptop maupun smartphone."
+        : "Materi video terkunci — aktifkan minimal 1 lisensi Lifetime Arva Nexmus untuk membuka seluruh 7 video tutorial.";
     }
-    if ($("memberBonusesGrid")) {
-      $("memberBonusesGrid").innerHTML = bonuses
-        .map(
-          (b) => `
-          <article style="border:1px solid var(--border); border-radius:12px; padding:16px; background:var(--surface); opacity:${hasAccess ? "1" : "0.72"};">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <span class="badge ${hasAccess ? "badge-success" : "badge-neutral"}">Bonus #${b.number}</span>
-              <span style="font-size:12px; color:var(--text-secondary);">${hasAccess ? "Terbuka" : "Terkunci"}</span>
-            </div>
-            <h3 style="margin:0 0 6px; font-size:15px;">${esc(b.title)}</h3>
-            <p style="margin:0; font-size:13px; color:var(--text-secondary); line-height:1.55;">${esc(b.desc)}</p>
-          </article>`
-        )
+    if ($("lmsProgressText")) $("lmsProgressText").textContent = `${doneCount} / ${bonuses.length} Selesai (${pct}%)`;
+    if ($("lmsProgressFill")) $("lmsProgressFill").style.width = `${pct}%`;
+    if ($("lmsPlaylistDone")) $("lmsPlaylistDone").textContent = `${doneCount}/${bonuses.length}`;
+
+    // 1. Render Catalog Grid
+    const grid = $("memberBonusesGrid");
+    if (grid) {
+      grid.innerHTML = bonuses
+        .map((b) => {
+          const isDone = completedSet.has(b.id);
+          const hasVideo = Boolean(b.videoUrl);
+          const thumbUrl = resolveBonusThumbnail(b);
+          return `
+            <article class="lms-card ${hasAccess ? "is-unlocked" : "is-locked"}" data-open-bonus="${esc(b.id)}" tabindex="${hasAccess ? "0" : "-1"}" role="button" aria-label="Buka video ${esc(b.title)}">
+              <div class="lms-thumb ${thumbUrl ? "has-image" : ""}">
+                ${thumbUrl ? `<img class="lms-thumb-img" src="${esc(thumbUrl)}" alt="" loading="lazy" />` : ""}
+                <div class="lms-thumb-overlay" aria-hidden="true"></div>
+                <div class="lms-thumb-top">
+                  <span class="lms-mod-pill">Modul ${String(b.number).padStart(2, "0")}</span>
+                  ${
+                    isDone
+                      ? `<span class="lms-done-pill">✓ Selesai</span>`
+                      : `<span class="lms-dur-pill">${esc(b.duration || "Video")}</span>`
+                  }
+                </div>
+                <div class="lms-play-circle ${hasAccess ? "" : "is-locked"}">
+                  ${
+                    hasAccess
+                      ? `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4" /></svg>`
+                      : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
+                  }
+                </div>
+                <div class="lms-thumb-bottom">
+                  <span>${esc(b.category || "Materi")}</span>
+                  <span>${hasVideo ? "Video Siap" : "Segera Hadir"}</span>
+                </div>
+              </div>
+
+              <div class="lms-card-body">
+                <h3>${esc(b.title)}</h3>
+                <p>${esc(b.desc)}</p>
+                <div class="lms-card-foot">
+                  ${
+                    hasAccess
+                      ? `<span class="lms-watch-cta">${isDone ? "Tonton Ulang &rarr;" : "Tonton Video &rarr;"}</span>`
+                      : `<button type="button" class="btn btn-primary btn-sm" data-nav="buy-license" onclick="event.stopPropagation()">Buka dengan Lisensi</button>`
+                  }
+                  ${
+                    isAdmin
+                      ? `<button type="button" class="btn btn-secondary btn-sm btn-admin-edit-bonus" data-id="${esc(b.id)}">Edit Video</button>`
+                      : ""
+                  }
+                </div>
+              </div>
+            </article>`;
+        })
         .join("");
     }
 
-    updateOrderCalculator();
+    // 2. Render Active Video Player if open
+    const showingPlayer = Boolean(portalState.activeBonusId && hasAccess);
+    $("lmsCatalogView")?.classList.toggle("hidden", showingPlayer);
+    $("lmsPlayerView")?.classList.toggle("hidden", !showingPlayer);
+
+    if (showingPlayer) {
+      const idx = bonuses.findIndex((b) => b.id === portalState.activeBonusId);
+      const current = bonuses[idx >= 0 ? idx : 0];
+      if (!current) return;
+
+      const isDone = completedSet.has(current.id);
+      if ($("lmsPlayerCounter")) $("lmsPlayerCounter").textContent = `Modul ${idx + 1} dari ${bonuses.length}`;
+      if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = buildVideoEmbedHtml(current.videoUrl, current.title);
+      if ($("lmsLessonCategory")) $("lmsLessonCategory").textContent = current.category || "Materi";
+      if ($("lmsLessonDuration")) $("lmsLessonDuration").textContent = current.duration || "Video Tutorial";
+      if ($("lmsLessonTitle")) $("lmsLessonTitle").textContent = `${current.number}. ${current.title}`;
+      if ($("lmsLessonDesc")) $("lmsLessonDesc").textContent = current.desc || "";
+      if ($("lmsLessonSummary")) {
+        $("lmsLessonSummary").textContent = current.summary || "";
+        $("lmsLessonSummary").classList.toggle("hidden", !current.summary);
+      }
+
+      const prevBtn = $("btnLmsPrev");
+      const nextBtn = $("btnLmsNext");
+      if (prevBtn) prevBtn.disabled = idx <= 0;
+      if (nextBtn) nextBtn.disabled = idx >= bonuses.length - 1;
+
+      const compBtn = $("btnLmsToggleComplete");
+      if (compBtn) {
+        compBtn.textContent = isDone ? "✓ Sudah Selesai" : "Tandai Selesai";
+        compBtn.classList.toggle("btn-secondary", isDone);
+        compBtn.classList.toggle("btn-primary", !isDone);
+      }
+
+      const resBtn = $("btnLmsResource");
+      if (resBtn) {
+        resBtn.classList.toggle("hidden", !current.resourceUrl);
+        if (current.resourceUrl) resBtn.href = current.resourceUrl;
+      }
+
+      const editCurrBtn = $("btnLmsAdminEditCurrent");
+      if (editCurrBtn) {
+        editCurrBtn.classList.toggle("hidden", !isAdmin);
+        editCurrBtn.dataset.id = current.id;
+      }
+
+      $("lmsWorkspace")?.classList.toggle("is-theater", Boolean(portalState.lmsTheater));
+      if ($("btnLmsTheaterMode")) {
+        $("btnLmsTheaterMode").textContent = portalState.lmsTheater ? "Tampilkan Daftar" : "Mode Penuh";
+      }
+
+      // Render Right / Bottom Playlist
+      const pl = $("lmsPlaylistItems");
+      if (pl) {
+        pl.innerHTML = bonuses
+          .map((b) => {
+            const active = b.id === current.id;
+            const done = completedSet.has(b.id);
+            return `
+              <button type="button" class="lms-pl-item ${active ? "is-active" : ""} ${done ? "is-done" : ""}" data-select-bonus="${esc(b.id)}">
+                <span class="lms-pl-num">${done ? "✓" : String(b.number).padStart(2, "0")}</span>
+                <span class="lms-pl-text">
+                  <strong>${esc(b.title)}</strong>
+                  <small>${esc(b.category || "Materi")} · ${esc(b.duration || "Video")}</small>
+                </span>
+              </button>`;
+          })
+          .join("");
+      }
+    }
+  }
+
+  function openBonusLesson(bonusId) {
+    const d = portalState.dashboard;
+    if (!d) return;
+    const hasAccess = Boolean(d.hasActiveLicense || d.user?.role === "admin");
+    if (!hasAccess) {
+      notify("Aktifkan minimal 1 lisensi Lifetime terlebih dahulu untuk membuka video tutorial.");
+      return;
+    }
+    portalState.activeBonusId = bonusId;
+    renderLms(d);
+    document.querySelector(".content")?.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openBonusEditDrawer(bonusId) {
+    const bonuses = portalState.dashboard?.catalog?.bonuses || [];
+    const item = bonuses.find((b) => b.id === bonusId);
+    if (!item) return;
+    $("bonusEditId").value = item.id;
+    $("bonusEditTitle").value = item.title || "";
+    $("bonusEditVideoUrl").value = item.videoUrl || "";
+    if ($("bonusEditThumbUrl")) $("bonusEditThumbUrl").value = item.thumbnailUrl || "";
+    $("bonusEditCategory").value = item.category || "";
+    $("bonusEditDuration").value = item.duration || "";
+    $("bonusEditDesc").value = item.desc || "";
+    $("bonusEditSummary").value = item.summary || "";
+    $("bonusEditResourceUrl").value = item.resourceUrl || "";
+    $("adminBonusDrawerBackdrop").classList.remove("hidden");
+  }
+
+  function closeBonusEditDrawer() {
+    $("adminBonusDrawerBackdrop")?.classList.add("hidden");
   }
 
   async function loadMemberDashboard() {
@@ -361,6 +599,8 @@
       if ($("cfgAccountHolder")) $("cfgAccountHolder").value = cfg.paymentInfo?.accountHolder || "";
       if ($("cfgWhatsapp")) $("cfgWhatsapp").value = cfg.paymentInfo?.whatsappNumber || "";
       if ($("cfgPayInstructions")) $("cfgPayInstructions").value = cfg.paymentInfo?.instructions || "";
+      if ($("cfgDemoDesktop")) $("cfgDemoDesktop").value = cfg.demoVideos?.desktopUrl || "";
+      if ($("cfgDemoMobile")) $("cfgDemoMobile").value = cfg.demoVideos?.mobileUrl || "";
     } catch {
       /* ignore */
     }
@@ -394,6 +634,88 @@
 
     $("btnRefreshAdminOrders")?.addEventListener("click", () => void loadAdminOrders());
 
+    // LMS Player & Admin Video Editor Controls
+    $("btnLmsBackToGrid")?.addEventListener("click", () => {
+      portalState.activeBonusId = null;
+      if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = ""; // Stop video playback cleanly
+      if (portalState.dashboard) renderLms(portalState.dashboard);
+    });
+
+    $("btnLmsTheaterMode")?.addEventListener("click", () => {
+      portalState.lmsTheater = !portalState.lmsTheater;
+      if (portalState.dashboard) renderLms(portalState.dashboard);
+    });
+
+    $("btnLmsPrev")?.addEventListener("click", () => {
+      const list = portalState.dashboard?.catalog?.bonuses || [];
+      const idx = list.findIndex((b) => b.id === portalState.activeBonusId);
+      if (idx > 0) openBonusLesson(list[idx - 1].id);
+    });
+
+    $("btnLmsNext")?.addEventListener("click", () => {
+      const list = portalState.dashboard?.catalog?.bonuses || [];
+      const idx = list.findIndex((b) => b.id === portalState.activeBonusId);
+      if (idx >= 0 && idx < list.length - 1) openBonusLesson(list[idx + 1].id);
+    });
+
+    $("btnLmsToggleComplete")?.addEventListener("click", async () => {
+      if (!portalState.activeBonusId) return;
+      try {
+        const res = await apiJson(`/api/member/bonuses/${encodeURIComponent(portalState.activeBonusId)}/toggle-complete`, {
+          method: "POST",
+        });
+        if (portalState.dashboard) {
+          portalState.dashboard.lmsCompletedIds = res.completedIds || [];
+          renderLms(portalState.dashboard);
+        }
+        notify(res.completed ? "Modul ditandai selesai." : "Tanda selesai dibatalkan.");
+      } catch (err) {
+        notify(err.message);
+      }
+    });
+
+    $("btnLmsAdminEditCurrent")?.addEventListener("click", (e) => {
+      const id = e.currentTarget.dataset.id || portalState.activeBonusId;
+      if (id) openBonusEditDrawer(id);
+    });
+
+    $("btnCloseBonusDrawer")?.addEventListener("click", closeBonusEditDrawer);
+    $("btnCancelBonusDrawer")?.addEventListener("click", closeBonusEditDrawer);
+    $("adminBonusDrawerBackdrop")?.addEventListener("click", (e) => {
+      if (e.target === $("adminBonusDrawerBackdrop")) closeBonusEditDrawer();
+    });
+
+    $("adminBonusForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = $("bonusEditId").value;
+      const btn = $("btnSaveBonusDrawer");
+      btn.disabled = true;
+      btn.textContent = "Menyimpan…";
+      try {
+        const res = await apiJson(`/api/admin/bonuses/${encodeURIComponent(id)}`, {
+          method: "POST",
+          body: JSON.stringify({
+            title: $("bonusEditTitle").value.trim(),
+            videoUrl: $("bonusEditVideoUrl").value.trim(),
+            thumbnailUrl: $("bonusEditThumbUrl")?.value.trim() || "",
+            category: $("bonusEditCategory").value.trim(),
+            duration: $("bonusEditDuration").value.trim(),
+            desc: $("bonusEditDesc").value.trim(),
+            summary: $("bonusEditSummary").value.trim(),
+            resourceUrl: $("bonusEditResourceUrl").value.trim(),
+          }),
+        });
+        notify(res.message || "Video modul berhasil disimpan.");
+        closeBonusEditDrawer();
+        await loadMemberDashboard();
+      } catch (err) {
+        notify(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan Video";
+      }
+    });
+
     $("adminPortalConfigForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -411,6 +733,10 @@
             emailConfig: {
               resendApiKey: $("cfgResendKey").value.trim(),
             },
+            demoVideos: {
+              desktopUrl: $("cfgDemoDesktop")?.value.trim() || "",
+              mobileUrl: $("cfgDemoMobile")?.value.trim() || "",
+            },
           }),
         });
         $("cfgResendKey").value = "";
@@ -422,6 +748,25 @@
     });
 
     document.addEventListener("click", async (e) => {
+      const editBonusBtn = e.target.closest(".btn-admin-edit-bonus");
+      if (editBonusBtn) {
+        e.stopPropagation();
+        openBonusEditDrawer(editBonusBtn.dataset.id);
+        return;
+      }
+
+      const openBonusCard = e.target.closest("[data-open-bonus]");
+      if (openBonusCard && !e.target.closest("button, a")) {
+        openBonusLesson(openBonusCard.dataset.openBonus);
+        return;
+      }
+
+      const selectPl = e.target.closest("[data-select-bonus]");
+      if (selectPl) {
+        openBonusLesson(selectPl.dataset.selectBonus);
+        return;
+      }
+
       const copyBtn = e.target.closest(".btn-copy-lic-key");
       if (copyBtn) {
         try {
