@@ -773,7 +773,7 @@
               <div class="card-header">
                 <div>
                   <h3>Alamat Akses dari Ponsel</h3>
-                  <p class="card-desc">Pastikan ponsel dan komputer berada di jaringan Wi-Fi yang sama, lalu buka alamat berikut di browser ponsel</p>
+                  <p class="card-desc" id="lanUrlDesc">Buka alamat berikut di browser ponsel Anda untuk mengakses dan memasang aplikasi</p>
                 </div>
               </div>
               <div id="lanUrlList" class="lan-url-list"></div>
@@ -891,6 +891,10 @@
                 </div>
                 <dl class="info-dl">
                   <div>
+                    <dt>Pengguna Aktif</dt>
+                    <dd id="sysCurrentUser">—</dd>
+                  </div>
+                  <div>
                     <dt>Nama Perangkat</dt>
                     <dd id="sysHostname">—</dd>
                   </div>
@@ -909,6 +913,60 @@
                 </dl>
               </article>
             </div>
+
+            <!-- Admin-only User Management Card -->
+            <article class="card hidden" id="adminUsersCard">
+              <div class="card-header">
+                <div>
+                  <h2>Kelola Pengguna (Administrator)</h2>
+                  <p class="card-desc">Setiap pengguna memiliki workspace dan daftar akun yang terisolasi sepenuhnya</p>
+                </div>
+                <div class="segmented" role="group" aria-label="Pendaftaran mandiri">
+                  <button type="button" class="seg-btn" id="btnRegOpen" data-self-reg="true">Daftar Mandiri: Buka</button>
+                  <button type="button" class="seg-btn" id="btnRegClosed" data-self-reg="false">Tutup</button>
+                </div>
+              </div>
+
+              <form id="adminAddUserForm" class="form-grid form-grid-3" style="margin-bottom:20px;" autocomplete="off">
+                <div class="field">
+                  <label for="newUserName">Nama Lengkap</label>
+                  <input id="newUserName" class="input" type="text" placeholder="Contoh: Rina Putri" required />
+                </div>
+                <div class="field">
+                  <label for="newUserUsername">Username</label>
+                  <input id="newUserUsername" class="input" type="text" placeholder="rina.putri" minlength="3" required />
+                </div>
+                <div class="field">
+                  <label for="newUserPassword">Password Awal</label>
+                  <input id="newUserPassword" class="input" type="password" placeholder="Min. 6 karakter" minlength="6" required />
+                </div>
+                <div class="field">
+                  <label for="newUserRole">Peran</label>
+                  <select id="newUserRole" class="input select">
+                    <option value="user">Pengguna Biasa</option>
+                    <option value="admin">Administrator</option>
+                  </select>
+                </div>
+                <div class="field" style="justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary" id="btnAdminAddUser">+ Tambah Pengguna</button>
+                </div>
+              </form>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Nama</th>
+                      <th>Username</th>
+                      <th>Peran</th>
+                      <th>Terdaftar</th>
+                      <th class="text-right">Tindakan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminUsersTableBody"></tbody>
+                </table>
+              </div>
+            </article>
           </section>
         </main>
       </div>

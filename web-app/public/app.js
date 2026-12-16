@@ -182,6 +182,9 @@ function navigate(page) {
   if (page === "activity") {
     void loadActivity();
   }
+  if (page === "settings" && state.data?.currentUser?.role === "admin") {
+    void loadAdminUsers();
+  }
 }
 
 // --- Custom Modals (Prompt & Confirm) ---
@@ -495,9 +498,20 @@ function readConnectionForm() {
 }
 
 function renderInstallAndSettings(data) {
-  const urls = data.serverInfo?.lanUrls?.length
-    ? data.serverInfo.lanUrls
-    : [window.location.origin];
+  const host = window.location.hostname;
+  const isLocalHost = host === "localhost" || host === "127.0.0.1";
+  const urls =
+    isLocalHost && data.serverInfo?.lanUrls?.length
+      ? data.serverInfo.lanUrls
+      : [window.location.origin];
+
+  const descEl = $("lanUrlDesc");
+  if (descEl) {
+    descEl.textContent = isLocalHost
+      ? "Pastikan ponsel dan komputer berada di jaringan Wi-Fi yang sama, lalu buka alamat berikut di browser ponsel"
+      : "Buka alamat resmi berikut di browser ponsel Anda untuk mengakses dan memasang Arva Nexmus";
+  }
+
   const container = $("lanUrlList");
   container.innerHTML = urls
     .map(
@@ -511,6 +525,57 @@ function renderInstallAndSettings(data) {
 
   $("sysHostname").textContent = data.serverInfo?.hostname || "—";
   $("sysPort").textContent = data.serverInfo?.port ? String(data.serverInfo.port) : "—";
+
+  const curUser = data.currentUser;
+  const userEl = $("sysCurrentUser");
+  if (userEl && curUser) {
+    userEl.textContent = `${curUser.name} (@${curUser.username}) · ${curUser.role === "admin" ? "Administrator" : "Pengguna"}`;
+  }
+
+  const adminCard = $("adminUsersCard");
+  if (adminCard) {
+    const isAdmin = curUser?.role === "admin";
+    adminCard.classList.toggle("hidden", !isAdmin);
+    if (isAdmin && state.page === "settings") {
+      void loadAdminUsers();
+    }
+  }
+}
+
+async function loadAdminUsers() {
+  try {
+    const res = await api("/api/admin/users");
+    renderAdminUsers(res.users || [], Boolean(res.allowSelfRegister));
+  } catch {
+    /* ignore if non-admin */
+  }
+}
+
+function renderAdminUsers(users, allowSelfRegister) {
+  $("btnRegOpen")?.classList.toggle("active", allowSelfRegister);
+  $("btnRegClosed")?.classList.toggle("active", !allowSelfRegister);
+
+  const tbody = $("adminUsersTableBody");
+  if (!tbody) return;
+  const meId = state.data?.currentUser?.id;
+  tbody.innerHTML = users
+    .map(
+      (u) => `
+      <tr>
+        <td><div class="cell-primary">${escapeHtml(u.name || u.username)}</div></td>
+        <td class="cell-muted">@${escapeHtml(u.username)}</td>
+        <td><span class="badge ${u.role === "admin" ? "badge-success" : "badge-neutral"}">${u.role === "admin" ? "Admin" : "Pengguna"}</span></td>
+        <td class="cell-muted">${escapeHtml(formatDate(u.createdAt))}</td>
+        <td class="text-right">
+          ${
+            u.id === meId
+              ? `<span class="cell-muted">Anda</span>`
+              : `<button type="button" class="btn btn-danger-ghost btn-xs btn-del-user" data-userid="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}">Hapus</button>`
+          }
+        </td>
+      </tr>`
+    )
+    .join("");
 }
 
 function renderActivityList(items) {
@@ -623,6 +688,27 @@ function bindEvents() {
           renderOverview(state.data);
           renderAccounts();
           toast(`Akun "${acc.label}" telah dihapus.`, "info");
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
+
+    const delUserBtn = e.target.closest(".btn-del-user");
+    if (delUserBtn) {
+      const uid = delUserBtn.dataset.userid;
+      const uname = delUserBtn.dataset.username;
+      openConfirmModal({
+        title: "Hapus Pengguna?",
+        desc: `Pengguna "@${uname}" beserta seluruh data workspace miliknya akan dihapus permanen.`,
+        okLabel: "Hapus Pengguna",
+      }).then(async (confirmed) => {
+        if (!confirmed) return;
+        try {
+          const res = await api(`/api/admin/users/${uid}`, { method: "DELETE" });
+          toast(res.message || "Pengguna dihapus.", "info");
+          void loadAdminUsers();
         } catch (err) {
           toast(err.message, "error");
         }
@@ -938,6 +1024,53 @@ function bindEvents() {
       toast(`Gagal membaca file backup: ${err.message}`, "error");
     }
   });
+
+  // Admin: toggle self registration & add user
+  document.querySelectorAll("[data-self-reg]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const allow = btn.dataset.selfReg === "true";
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "POST",
+          body: JSON.stringify({ allowSelfRegister: allow }),
+        });
+        toast(res.message, "success");
+        void loadAdminUsers();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
+  const adminAddForm = $("adminAddUserForm");
+  if (adminAddForm) {
+    adminAddForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnAdminAddUser");
+      btn.disabled = true;
+      try {
+        const res = await api("/api/admin/users", {
+          method: "POST",
+          body: JSON.stringify({
+            name: $("newUserName").value.trim(),
+            username: $("newUserUsername").value.trim().toLowerCase(),
+            password: $("newUserPassword").value,
+            role: $("newUserRole").value,
+          }),
+        });
+        $("newUserName").value = "";
+        $("newUserUsername").value = "";
+        $("newUserPassword").value = "";
+        $("newUserRole").value = "user";
+        toast(res.message || "Pengguna ditambahkan.", "success");
+        void loadAdminUsers();
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 
   // Hash navigation
   window.addEventListener("hashchange", () => {

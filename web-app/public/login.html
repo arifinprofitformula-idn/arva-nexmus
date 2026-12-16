@@ -105,6 +105,9 @@
         </form>
 
         <div class="auth-footer-links">
+          <div id="registerLinkWrap" style="margin-bottom:8px;">
+            Belum punya akun? <a href="/register"><strong>Daftar sekarang</strong></a>
+          </div>
           <a href="/">&larr; Kembali ke halaman utama</a>
         </div>
       </section>
@@ -131,6 +134,15 @@
         document.getElementById("btnTogglePass").addEventListener("click", () => {
           passInput.type = passInput.type === "password" ? "text" : "password";
         });
+
+        fetch("/api/auth/public-config")
+          .then((r) => r.json())
+          .then((cfg) => {
+            if (cfg && cfg.allowSelfRegister === false) {
+              document.getElementById("registerLinkWrap").classList.add("hidden");
+            }
+          })
+          .catch(() => {});
 
         const form = document.getElementById("loginForm");
         const errBox = document.getElementById("loginError");

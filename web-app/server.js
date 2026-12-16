@@ -6,9 +6,8 @@ const express = require("express");
 dns.setDefaultResultOrder("ipv4first");
 
 const proxy = require("./core/proxy-core");
-const accounts = require("./core/accounts-store");
-const activity = require("./core/activity-store");
 const auth = require("./core/auth-store");
+const userData = require("./core/user-data");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
@@ -17,8 +16,15 @@ const HOST = process.env.HOST || "0.0.0.0";
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "2mb" }));
 
-// Ensure auth config exists on startup
-auth.loadAuthConfig();
+// Initialize multi-user store & migrate legacy single-user data to primary admin
+auth.loadStore();
+const primaryAdmin = auth.getPrimaryAdmin();
+if (primaryAdmin) {
+  userData.migrateLegacyDataToAdmin(primaryAdmin.id);
+}
+
+/** Track which user owns the currently active SSH tunnel (prevents cross-user exposure). */
+let activeTunnelOwnerId = null;
 
 // Static PWA & frontend assets (index disabled so "/" serves landing.html)
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -45,6 +51,17 @@ function requireAuth(req, res, next) {
   next();
 }
 
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({ ok: false, message: "Akses ditolak. Khusus Administrator." });
+  }
+  next();
+}
+
+function isTunnelOwnedBy(userId) {
+  return proxy.isConnected() && activeTunnelOwnerId === userId;
+}
+
 function getLanUrls(port) {
   const ifaces = os.networkInterfaces();
   const urls = [];
@@ -62,7 +79,6 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Never expose raw passwords or passphrases to the frontend client. */
 function sanitizeProfile(profile) {
   if (!profile) return null;
   const { sshPassword, keyPassphrase, ...safe } = profile;
@@ -73,7 +89,6 @@ function sanitizeProfile(profile) {
   };
 }
 
-/** Avoid leaking sensitive stack traces or credential strings in error responses. */
 function safeErrorMessage(err, fallback = "Terjadi kesalahan pada server.") {
   const raw = String(err?.message || err || "").trim();
   if (!raw) return fallback;
@@ -83,14 +98,13 @@ function safeErrorMessage(err, fallback = "Terjadi kesalahan pada server.") {
   return raw.slice(0, 220);
 }
 
-async function buildEgressProof() {
-  const profile = proxy.loadProfile();
+async function buildEgressProof(userId) {
+  const profile = userData.loadMergedProfile(userId);
   const local = await proxy.getPublicIpDirect();
   const formVpsIp = (profile.vpsIp || "").trim();
-  const tunnel = proxy.getActiveProfile();
-  const tunnelVpsIp = (tunnel.vpsIp || "").trim();
+  const ownedOn = isTunnelOwnedBy(userId);
 
-  if (!proxy.isConnected()) {
+  if (!ownedOn) {
     return {
       proxyOn: false,
       verdict: "off",
@@ -101,12 +115,14 @@ async function buildEgressProof() {
       ],
       local,
       viaProxy: "—",
-      tunnelVpsIp: tunnelVpsIp || "—",
+      tunnelVpsIp: "—",
       formVpsIp: formVpsIp || "—",
       formTunnelWarn: false,
     };
   }
 
+  const tunnel = proxy.getActiveProfile();
+  const tunnelVpsIp = (tunnel.vpsIp || "").trim();
   const viaProxy = await proxy.getPublicIpViaProxy();
   const geo = await proxy.getGeoViaProxy();
   const formTunnelWarn = !!(formVpsIp && tunnelVpsIp && formVpsIp !== tunnelVpsIp);
@@ -138,16 +154,8 @@ async function buildEgressProof() {
     lines.push(
       why
         ? `Keterangan: ${safeErrorMessage(why)}`
-        : "Keterangan: Gagal memeriksa IP melalui server. Coba Putuskan lalu Hubungkan kembali."
+        : "Keterangan: Gagal memeriksa IP melalui server. Coba Putuskan Koneksi lalu Hubungkan kembali."
     );
-  }
-
-  if (verdict === "ok") {
-    lines.push("Kesimpulan: Koneksi aktif dan diarahkan melalui server tujuan dengan baik.");
-  } else if (verdict === "leak") {
-    lines.push("Kesimpulan: Putuskan koneksi lalu klik Hubungkan kembali.");
-  } else if (formTunnelWarn) {
-    lines.push(`Konfigurasi berubah. Simpan lalu Putuskan & Hubungkan ulang (aktif: ${tunnelVpsIp}).`);
   }
 
   return {
@@ -164,17 +172,24 @@ async function buildEgressProof() {
   };
 }
 
-function getFullState() {
-  const profile = proxy.loadProfile();
+function getFullState(session) {
+  const userId = session.userId;
+  const profile = userData.loadMergedProfile(userId);
   return {
+    currentUser: {
+      id: session.userId,
+      username: session.username,
+      name: session.name,
+      role: session.role,
+    },
     profile: sanitizeProfile(profile),
-    proxyOn: proxy.isConnected(),
-    proxyError: proxy.getLastError() ? safeErrorMessage(proxy.getLastError()) : "",
-    accounts: accounts.listAccounts(),
-    vpsProfiles: proxy.listVpsProfiles(),
-    activeVpsProfileId: proxy.getActiveVpsProfileId(),
-    vpsHeader: proxy.getVpsHeaderInfo(),
-    activityCount: activity.getAll().length,
+    proxyOn: isTunnelOwnedBy(userId),
+    proxyError: isTunnelOwnedBy(userId) && proxy.getLastError() ? safeErrorMessage(proxy.getLastError()) : "",
+    accounts: userData.listAccounts(userId),
+    vpsProfiles: userData.listVpsProfiles(userId),
+    activeVpsProfileId: userData.getActiveVpsProfileId(userId),
+    vpsHeader: userData.getVpsHeaderInfo(userId),
+    activityCount: userData.getActivities(userId).length,
     serverInfo: {
       port: PORT,
       lanUrls: getLanUrls(PORT),
@@ -184,38 +199,75 @@ function getFullState() {
   };
 }
 
-// --- Public & Auth Routes ---
+// ==================== PUBLIC & AUTH ROUTES ====================
 
 app.get("/", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "landing.html"));
 });
 
 app.get("/login", (req, res) => {
-  if (auth.getSession(req)) {
-    return res.redirect("/app");
-  }
+  if (auth.getSession(req)) return res.redirect("/app");
   res.sendFile(path.join(PUBLIC_DIR, "login.html"));
 });
 
+app.get("/register", (req, res) => {
+  if (auth.getSession(req)) return res.redirect("/app");
+  res.sendFile(path.join(PUBLIC_DIR, "register.html"));
+});
+
 app.get(["/app", "/app/*"], (req, res) => {
-  if (!auth.getSession(req)) {
-    return res.redirect("/login");
-  }
+  if (!auth.getSession(req)) return res.redirect("/login");
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
 });
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, status: "running", proxyOn: proxy.isConnected() });
+  res.json({ ok: true, status: "running" });
+});
+
+app.get("/api/auth/public-config", (_req, res) => {
+  res.json({ ok: true, ...auth.getAuthSettings() });
 });
 
 app.get("/api/auth/me", (req, res) => {
   const sess = auth.getSession(req);
-  res.json({ ok: true, authenticated: Boolean(sess), username: sess?.username || null });
+  res.json({
+    ok: true,
+    authenticated: Boolean(sess),
+    user: sess
+      ? { id: sess.userId, username: sess.username, name: sess.name, role: sess.role }
+      : null,
+  });
+});
+
+app.post("/api/auth/register", (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!auth.checkRateLimit(`reg:${ip}`, 10)) {
+    return res.status(429).json({
+      ok: false,
+      message: "Terlalu banyak percobaan pendaftaran. Coba lagi beberapa menit lagi.",
+    });
+  }
+  const settings = auth.getAuthSettings();
+  if (!settings.allowSelfRegister) {
+    return res.status(403).json({
+      ok: false,
+      message: "Pendaftaran mandiri sedang ditutup oleh administrator.",
+    });
+  }
+
+  const { name, username, password } = req.body || {};
+  const result = auth.registerUser({ name, username, password, role: "user" });
+  if (!result.ok) return res.status(400).json(result);
+
+  const sid = auth.createSession(result.user);
+  auth.setSessionCookie(req, res, sid);
+  userData.recordActivity(result.user.id, "system", "Akun workspace dibuat", `Pengguna: ${result.user.username}`, "success");
+  res.json({ ok: true, user: result.user, redirect: "/app" });
 });
 
 app.post("/api/auth/login", (req, res) => {
   const ip = req.ip || req.socket?.remoteAddress || "unknown";
-  if (!auth.checkRateLimit(ip)) {
+  if (!auth.checkRateLimit(`login:${ip}`, 15)) {
     return res.status(429).json({
       ok: false,
       message: "Terlalu banyak percobaan login. Silakan coba lagi beberapa menit lagi.",
@@ -223,13 +275,12 @@ app.post("/api/auth/login", (req, res) => {
   }
   const { username, password } = req.body || {};
   const result = auth.authenticate(username, password);
-  if (!result.ok) {
-    return res.status(401).json(result);
-  }
-  const sid = auth.createSession(result.username);
+  if (!result.ok) return res.status(401).json(result);
+
+  const sid = auth.createSession(result.user);
   auth.setSessionCookie(req, res, sid);
-  activity.record("system", "Login berhasil", `Pengguna: ${result.username}`, "success");
-  res.json({ ok: true, username: result.username, redirect: "/app" });
+  userData.recordActivity(result.user.id, "system", "Login berhasil", `Pengguna: ${result.user.username}`, "success");
+  res.json({ ok: true, user: result.user, redirect: "/app" });
 });
 
 app.post("/api/auth/logout", (req, res) => {
@@ -237,36 +288,39 @@ app.post("/api/auth/logout", (req, res) => {
   auth.destroySession(req);
   auth.clearSessionCookie(res);
   if (sess) {
-    activity.record("system", "Logout", `Pengguna: ${sess.username}`, "info");
+    userData.recordActivity(sess.userId, "system", "Logout", `Pengguna: ${sess.username}`, "info");
   }
   res.json({ ok: true, redirect: "/login" });
 });
 
-app.post("/api/auth/password", requireAuth, (req, res) => {
+// ==================== PROTECTED WORKSPACE APIs ====================
+
+app.use("/api", requireAuth);
+
+app.post("/api/auth/password", (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
-  const result = auth.updatePassword(currentPassword, newPassword);
+  const result = auth.updatePassword(req.user.userId, currentPassword, newPassword);
   if (!result.ok) return res.status(400).json(result);
-  activity.record("system", "Password login diperbarui", `Pengguna: ${req.user.username}`, "success");
+  userData.recordActivity(req.user.userId, "system", "Password login diperbarui", `Pengguna: ${req.user.username}`, "success");
   res.json(result);
 });
 
-// Protect all workspace APIs below
-app.use("/api", requireAuth);
-
-app.get("/api/state", (_req, res) => {
-  res.json(getFullState());
+app.get("/api/state", (req, res) => {
+  res.json(getFullState(req.user));
 });
 
-app.get("/api/activity", (_req, res) => {
-  res.json({ ok: true, items: activity.getAll() });
+app.get("/api/activity", (req, res) => {
+  res.json({ ok: true, items: userData.getActivities(req.user.userId) });
 });
+
+// --- Connection / VPS Profiles (Scoped to req.user.userId) ---
 
 app.post("/api/proxy/profile", async (req, res) => {
   try {
-    const current = proxy.loadProfile();
+    const uid = req.user.userId;
+    const current = userData.loadMergedProfile(uid);
     const body = req.body || {};
 
-    // Preserve existing credentials unless a new non-empty value or explicit clear flag is sent
     const nextPassword =
       body.clearSshPassword === true
         ? ""
@@ -292,80 +346,88 @@ app.post("/api/proxy/profile", async (req, res) => {
     delete merged.hasSshPassword;
     delete merged.hasKeyPassphrase;
 
-    let message = "Konfigurasi koneksi berhasil disimpan.";
-    if (proxy.isConnected() && proxy.tunnelTargetChanged(current, merged)) {
+    let message = "Perubahan berhasil disimpan.";
+    if (isTunnelOwnedBy(uid) && proxy.tunnelTargetChanged(current, merged)) {
       await proxy.disconnect({ waitMs: 2000 });
+      activeTunnelOwnerId = null;
       message = "Alamat server berubah sehingga koneksi diputus. Klik Hubungkan untuk menyambung ulang.";
     }
-    proxy.saveProfile(merged);
-    activity.record(
+    userData.saveMergedProfile(uid, merged);
+    userData.recordActivity(
+      uid,
       "connection",
       "Konfigurasi koneksi disimpan",
       `Profil: ${merged.vpsProfileName || "Profil utama"} (${merged.vpsIp || "Belum diisi"})`,
       "info"
     );
-    res.json({ ok: true, message, state: getFullState() });
+    res.json({ ok: true, message, state: getFullState(req.user) });
   } catch (e) {
     res.status(500).json({ ok: false, message: safeErrorMessage(e) });
   }
 });
 
-app.post("/api/proxy/start", async (_req, res) => {
+app.post("/api/proxy/start", async (req, res) => {
   try {
-    const profile = proxy.loadProfile();
-    proxy.saveProfile(profile);
+    const uid = req.user.userId;
+    if (proxy.isConnected() && activeTunnelOwnerId && activeTunnelOwnerId !== uid) {
+      return res.status(409).json({
+        ok: false,
+        message: "Koneksi server sedang digunakan oleh sesi pengguna lain. Coba lagi setelah koneksi tersebut diputuskan.",
+        state: getFullState(req.user),
+      });
+    }
+    const profile = userData.loadMergedProfile(uid);
     const result = await proxy.connect(profile);
-    activity.record(
+    if (result.ok) {
+      activeTunnelOwnerId = uid;
+    }
+    userData.recordActivity(
+      uid,
       "connection",
       result.ok ? "Koneksi berhasil terhubung" : "Gagal menghubungkan ke server",
-      result.ok
-        ? `Terhubung ke ${profile.vpsIp || "server"}`
-        : safeErrorMessage(result.message),
+      result.ok ? `Terhubung ke ${profile.vpsIp || "server"}` : safeErrorMessage(result.message),
       result.ok ? "success" : "error"
     );
     res.json({
       ...result,
       message: result.ok
         ? "Berhasil terhubung ke server."
-        : safeErrorMessage(result.message, "Gagal terhubung ke server."),
-      state: getFullState(),
+        : safeErrorMessage(result.message, "Koneksi belum berhasil. Periksa pengaturan Anda dan coba lagi."),
+      state: getFullState(req.user),
     });
   } catch (e) {
-    const msg = safeErrorMessage(e, "Gagal terhubung ke server.");
-    activity.record("connection", "Gagal menghubungkan ke server", msg, "error");
-    res.status(500).json({ ok: false, message: msg, state: getFullState() });
+    const msg = safeErrorMessage(e, "Koneksi belum berhasil. Periksa pengaturan Anda dan coba lagi.");
+    userData.recordActivity(req.user.userId, "connection", "Gagal menghubungkan ke server", msg, "error");
+    res.status(500).json({ ok: false, message: msg, state: getFullState(req.user) });
   }
 });
 
-app.post("/api/proxy/stop", async (_req, res) => {
+app.post("/api/proxy/stop", async (req, res) => {
   try {
-    const result = await Promise.race([
-      proxy.disconnect({ waitMs: 2000 }),
-      sleep(2200).then(() => ({ ok: true, message: "Koneksi diputuskan." })),
-    ]);
-    activity.record("connection", "Koneksi diputuskan", "Tunnel server dihentikan oleh pengguna.", "info");
-    res.json({ ...result, message: "Koneksi berhasil diputuskan.", state: getFullState() });
+    const uid = req.user.userId;
+    if (isTunnelOwnedBy(uid)) {
+      await Promise.race([
+        proxy.disconnect({ waitMs: 2000 }),
+        sleep(2200),
+      ]);
+      activeTunnelOwnerId = null;
+      userData.recordActivity(uid, "connection", "Koneksi diputuskan", "Tunnel server dihentikan oleh pengguna.", "info");
+    }
+    res.json({ ok: true, message: "Koneksi berhasil diputuskan.", state: getFullState(req.user) });
   } catch (e) {
-    res.status(500).json({ ok: false, message: safeErrorMessage(e), state: getFullState() });
+    res.status(500).json({ ok: false, message: safeErrorMessage(e), state: getFullState(req.user) });
   }
 });
 
-app.get("/api/proxy/check-ip", async (_req, res) => {
+app.get("/api/proxy/check-ip", async (req, res) => {
   try {
-    const proof = await buildEgressProof();
+    const uid = req.user.userId;
+    const proof = await buildEgressProof(uid);
     if (proof.proxyOn && proof.viaProxy !== "—" && proof.geo) {
-      proxy.saveLastGeo(proof.geo, proof.viaProxy);
+      userData.saveLastGeo(uid, proof.geo, proof.viaProxy);
     }
-    let hint = "";
-    if (proof.proxyOn && proof.geo) {
-      hint = proxy.museWaitlistHint(proof.geo);
-    }
-    if (proof.verdict === "leak") {
-      hint = proof.title;
-    } else if (proof.formTunnelWarn) {
-      hint = proof.lines[proof.lines.length - 1] || hint;
-    }
-    activity.record(
+    userData.recordActivity(
+      uid,
       "connection",
       "Pemeriksaan koneksi dijalankan",
       proof.proxyOn
@@ -378,10 +440,9 @@ app.get("/api/proxy/check-ip", async (_req, res) => {
       local: proof.local,
       viaProxy: proof.viaProxy,
       proxyOn: proof.proxyOn,
-      hint,
       geo: proof.geo,
       egressProof: proof,
-      vpsHeader: proxy.getVpsHeaderInfo(),
+      vpsHeader: userData.getVpsHeaderInfo(uid),
     });
   } catch (e) {
     res.status(500).json({ ok: false, message: safeErrorMessage(e) });
@@ -390,16 +451,18 @@ app.get("/api/proxy/check-ip", async (_req, res) => {
 
 app.post("/api/vps-profiles", async (req, res) => {
   try {
-    if (proxy.isConnected()) {
+    const uid = req.user.userId;
+    if (isTunnelOwnedBy(uid)) {
       await proxy.disconnect({ waitMs: 2000 });
+      activeTunnelOwnerId = null;
     }
-    const entry = proxy.createVpsProfile(req.body?.name);
-    activity.record("connection", "Profil koneksi dibuat", `Nama profil: ${entry.name}`, "success");
+    const entry = userData.createVpsProfile(uid, req.body?.name);
+    userData.recordActivity(uid, "connection", "Profil koneksi dibuat", `Nama profil: ${entry.name}`, "success");
     res.json({
       ok: true,
       message: `Profil "${entry.name}" berhasil dibuat.`,
       entry,
-      state: getFullState(),
+      state: getFullState(req.user),
     });
   } catch (e) {
     res.status(500).json({ ok: false, message: safeErrorMessage(e) });
@@ -408,9 +471,10 @@ app.post("/api/vps-profiles", async (req, res) => {
 
 app.post("/api/vps-profiles/active", async (req, res) => {
   try {
+    const uid = req.user.userId;
     const { id, formPatch } = req.body || {};
     if (formPatch && typeof formPatch === "object") {
-      const current = proxy.loadProfile();
+      const current = userData.loadMergedProfile(uid);
       const nextPassword =
         typeof formPatch.sshPassword === "string" && formPatch.sshPassword.length > 0
           ? formPatch.sshPassword
@@ -419,7 +483,7 @@ app.post("/api/vps-profiles/active", async (req, res) => {
         typeof formPatch.keyPassphrase === "string" && formPatch.keyPassphrase.length > 0
           ? formPatch.keyPassphrase
           : current.keyPassphrase;
-      proxy.saveProfile({
+      userData.saveMergedProfile(uid, {
         ...current,
         ...formPatch,
         sshPassword: nextPassword,
@@ -427,54 +491,57 @@ app.post("/api/vps-profiles/active", async (req, res) => {
       });
     }
     let message = "Profil koneksi aktif diperbarui.";
-    if (proxy.isConnected()) {
+    if (isTunnelOwnedBy(uid)) {
       await proxy.disconnect({ waitMs: 2000 });
+      activeTunnelOwnerId = null;
       message = "Profil diganti. Klik Hubungkan untuk menyambung ke server ini.";
     }
-    if (!proxy.setActiveVpsProfileId(id)) {
+    if (!userData.setActiveVpsProfileId(uid, id)) {
       return res.status(404).json({ ok: false, message: "Profil tidak ditemukan." });
     }
-    const info = proxy.getVpsHeaderInfo();
-    activity.record("connection", "Profil koneksi diganti", `Aktif: ${info.name}`, "info");
-    res.json({ ok: true, message, state: getFullState() });
+    const info = userData.getVpsHeaderInfo(uid);
+    userData.recordActivity(uid, "connection", "Profil koneksi diganti", `Aktif: ${info.name}`, "info");
+    res.json({ ok: true, message, state: getFullState(req.user) });
   } catch (e) {
     res.status(500).json({ ok: false, message: safeErrorMessage(e) });
   }
 });
 
 app.delete("/api/vps-profiles/:id", (req, res) => {
-  if (proxy.isConnected()) {
+  const uid = req.user.userId;
+  if (isTunnelOwnedBy(uid)) {
     return res.status(400).json({ ok: false, message: "Putuskan koneksi terlebih dahulu sebelum menghapus profil." });
   }
-  const result = proxy.deleteVpsProfile(req.params.id);
+  const result = userData.deleteVpsProfile(uid, req.params.id);
   if (!result.ok) return res.status(400).json(result);
-  activity.record("connection", "Profil koneksi dihapus", "Satu profil server telah dihapus.", "warning");
-  res.json({ ok: true, message: "Profil koneksi berhasil dihapus.", state: getFullState() });
+  userData.recordActivity(uid, "connection", "Profil koneksi dihapus", "Satu profil server telah dihapus.", "warning");
+  res.json({ ok: true, message: "Profil koneksi berhasil dihapus.", state: getFullState(req.user) });
 });
 
-// --- Accounts CRUD ---
+// --- Accounts CRUD (Strictly Isolated per req.user.userId) ---
 
-app.get("/api/accounts", (_req, res) => {
-  res.json({ ok: true, accounts: accounts.listAccounts() });
+app.get("/api/accounts", (req, res) => {
+  res.json({ ok: true, accounts: userData.listAccounts(req.user.userId) });
 });
 
 app.post("/api/accounts", (req, res) => {
   try {
+    const uid = req.user.userId;
     const { label, email, status, notes } = req.body || {};
-    const acc = accounts.createAccount(label);
+    const acc = userData.createAccount(uid, label);
     if (email !== undefined || status !== undefined || notes !== undefined) {
-      accounts.updateAccount(acc.id, {
+      userData.updateAccount(uid, acc.id, {
         ...(email !== undefined ? { email: String(email).trim() } : {}),
         ...(status !== undefined ? { status } : {}),
         ...(notes !== undefined ? { notes: String(notes).trim() } : {}),
       });
     }
-    const finalAcc = accounts.findAccount(acc.id);
-    activity.record("account", "Akun ditambahkan", `Label: ${finalAcc.label}`, "success");
+    const finalAcc = userData.findAccount(uid, acc.id);
+    userData.recordActivity(uid, "account", "Akun ditambahkan", `Label: ${finalAcc.label}`, "success");
     res.json({
       ok: true,
       account: finalAcc,
-      accounts: accounts.listAccounts(),
+      accounts: userData.listAccounts(uid),
     });
   } catch (e) {
     res.status(500).json({ ok: false, message: safeErrorMessage(e) });
@@ -482,6 +549,7 @@ app.post("/api/accounts", (req, res) => {
 });
 
 app.patch("/api/accounts/:id", (req, res) => {
+  const uid = req.user.userId;
   const { label, email, status, notes } = req.body || {};
   const patch = {};
   if (label !== undefined && String(label).trim()) patch.label = String(label).trim();
@@ -489,46 +557,50 @@ app.patch("/api/accounts/:id", (req, res) => {
   if (status !== undefined) patch.status = status;
   if (notes !== undefined) patch.notes = String(notes).trim();
 
-  const updated = accounts.updateAccount(req.params.id, patch);
+  const updated = userData.updateAccount(uid, req.params.id, patch);
   if (!updated) {
     return res.status(404).json({ ok: false, message: "Akun tidak ditemukan." });
   }
-  activity.record("account", "Data akun diperbarui", `Label: ${updated.label} (${updated.status})`, "info");
-  res.json({ ok: true, account: updated, accounts: accounts.listAccounts() });
+  userData.recordActivity(uid, "account", "Data akun diperbarui", `Label: ${updated.label} (${updated.status})`, "info");
+  res.json({ ok: true, account: updated, accounts: userData.listAccounts(uid) });
 });
 
 app.delete("/api/accounts/:id", (req, res) => {
-  const removed = accounts.deleteAccount(req.params.id);
+  const uid = req.user.userId;
+  const removed = userData.deleteAccount(uid, req.params.id);
   if (!removed) {
     return res.status(404).json({ ok: false, message: "Akun tidak ditemukan." });
   }
-  activity.record("account", "Akun dihapus", `Label: ${removed.label}`, "warning");
-  res.json({ ok: true, accounts: accounts.listAccounts() });
+  userData.recordActivity(uid, "account", "Akun dihapus", `Label: ${removed.label}`, "warning");
+  res.json({ ok: true, accounts: userData.listAccounts(uid) });
 });
 
-// --- Backup Export & Restore (Non-sensitive only by default) ---
+// --- Backup Export & Restore (Scoped to req.user.userId, no credentials) ---
 
-app.get("/api/backup", (_req, res) => {
+app.get("/api/backup", (req, res) => {
+  const uid = req.user.userId;
   const payload = {
     exportedAt: new Date().toISOString(),
     app: "arva-nexmus",
-    version: "1.0",
+    version: "1.1",
+    owner: req.user.username,
     includesCredentials: false,
-    accounts: accounts.listAccounts().map((a) => ({
+    accounts: userData.listAccounts(uid).map((a) => ({
       label: a.label,
       email: a.email || "",
       status: a.status || "draft",
       notes: a.notes || "",
     })),
-    vpsProfiles: proxy.listVpsProfiles().map((p) => ({
+    vpsProfiles: userData.listVpsProfiles(uid).map((p) => ({
       name: p.name,
       vpsIp: p.vpsIp || "",
       localPort: p.localPort,
     })),
   };
-  activity.record(
+  userData.recordActivity(
+    uid,
     "backup",
-    "Backup data diekspor",
+    "Cadangan data diekspor",
     `${payload.accounts.length} akun & ${payload.vpsProfiles.length} profil (tanpa kredensial sensitif).`,
     "success"
   );
@@ -537,6 +609,7 @@ app.get("/api/backup", (_req, res) => {
 
 app.post("/api/backup/restore", (req, res) => {
   try {
+    const uid = req.user.userId;
     const incoming = req.body;
     if (!incoming || !Array.isArray(incoming.accounts)) {
       return res.status(400).json({
@@ -545,11 +618,10 @@ app.post("/api/backup/restore", (req, res) => {
       });
     }
 
-    const existing = accounts.listAccounts();
+    const existing = userData.listAccounts(uid);
     const existingKeys = new Set(
       existing.map((a) => `${(a.label || "").toLowerCase()}|${(a.email || "").toLowerCase()}`)
     );
-
     const allowedStatuses = new Set(["draft", "registering", "ready", "blocked"]);
     let importedCount = 0;
 
@@ -562,16 +634,17 @@ app.post("/api/backup/restore", (req, res) => {
       const key = `${label.toLowerCase()}|${email.toLowerCase()}`;
       if (existingKeys.has(key)) continue;
 
-      const created = accounts.createAccount(label);
-      accounts.updateAccount(created.id, { email, status, notes });
+      const created = userData.createAccount(uid, label);
+      userData.updateAccount(uid, created.id, { email, status, notes });
       existingKeys.add(key);
       importedCount += 1;
     }
 
-    activity.record(
+    userData.recordActivity(
+      uid,
       "backup",
       "Pemulihan data selesai",
-      `${importedCount} akun baru berhasil dipulihkan dari file backup.`,
+      `${importedCount} akun baru berhasil dipulihkan dari file cadangan.`,
       "success"
     );
 
@@ -582,21 +655,86 @@ app.post("/api/backup/restore", (req, res) => {
         importedCount > 0
           ? `${importedCount} akun baru berhasil dipulihkan.`
           : "Tidak ada akun baru untuk ditambahkan (semua data sudah ada).",
-      state: getFullState(),
+      state: getFullState(req.user),
     });
   } catch (e) {
-    res.status(500).json({ ok: false, message: safeErrorMessage(e, "Gagal memulihkan data backup.") });
+    res.status(500).json({ ok: false, message: safeErrorMessage(e, "Gagal memulihkan data cadangan.") });
   }
 });
 
-// Fallback: unknown pages redirect to landing
+// ==================== ADMIN ROUTES ====================
+
+app.get("/api/admin/users", requireAdmin, (_req, res) => {
+  res.json({
+    ok: true,
+    users: auth.listUsers(),
+    ...auth.getAuthSettings(),
+  });
+});
+
+app.post("/api/admin/users", requireAdmin, (req, res) => {
+  const { name, username, password, role } = req.body || {};
+  const result = auth.registerUser({ name, username, password, role: role === "admin" ? "admin" : "user" });
+  if (!result.ok) return res.status(400).json(result);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pengguna baru ditambahkan",
+    `Username: ${result.user.username} (${result.user.role})`,
+    "success"
+  );
+  res.json({
+    ok: true,
+    user: result.user,
+    users: auth.listUsers(),
+    message: `Pengguna "${result.user.username}" berhasil ditambahkan.`,
+  });
+});
+
+app.delete("/api/admin/users/:id", requireAdmin, (req, res) => {
+  const result = auth.deleteUser(req.params.id, req.user.userId);
+  if (!result.ok) return res.status(400).json(result);
+  userData.removeUserData(req.params.id);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pengguna dihapus",
+    `Username: ${result.removed.username}`,
+    "warning"
+  );
+  res.json({
+    ok: true,
+    users: auth.listUsers(),
+    message: `Pengguna "${result.removed.username}" dan datanya telah dihapus.`,
+  });
+});
+
+app.post("/api/admin/settings", requireAdmin, (req, res) => {
+  const { allowSelfRegister } = req.body || {};
+  const result = auth.setAllowSelfRegister(Boolean(allowSelfRegister));
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pengaturan pendaftaran diperbarui",
+    result.allowSelfRegister ? "Pendaftaran mandiri dibuka." : "Pendaftaran mandiri ditutup.",
+    "info"
+  );
+  res.json({
+    ...result,
+    message: result.allowSelfRegister
+      ? "Pendaftaran mandiri (/register) sekarang dibuka."
+      : "Pendaftaran mandiri (/register) sekarang ditutup.",
+  });
+});
+
+// Fallback
 app.get("*", (_req, res) => {
   res.redirect("/");
 });
 
 const server = app.listen(PORT, HOST, () => {
   console.log("\n==================================================");
-  console.log("  ARVA NEXMUS — by Arva Kreasi Digital");
+  console.log("  ARVA NEXMUS — by Arva Kreasi Digital (Multi-User)");
   console.log("==================================================");
   console.log(`  Lokal (PC) : http://localhost:${PORT}`);
   const lanUrls = getLanUrls(PORT);
