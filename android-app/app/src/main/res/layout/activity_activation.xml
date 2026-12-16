@@ -227,6 +227,36 @@
                 android:indeterminateTint="@color/brand_emerald"
                 android:visibility="gone" />
 
+            <!-- Portal Member / Beli Lisensi Button -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:text="Belum punya kunci lisensi atau ingin cek akun member?"
+                android:textColor="@color/brand_text_muted_light"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenPortal"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginTop="8dp"
+                android:text="Masuk Portal / Beli Lisensi"
+                android:textAllCaps="false"
+                android:textColor="@color/brand_emerald_soft"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_external"
+                app:iconGravity="textEnd"
+                app:iconPadding="8dp"
+                app:iconSize="16dp"
+                app:iconTint="@color/brand_emerald_soft"
+                app:strokeColor="@color/brand_border_dark" />
+
             <!-- Collapsible Device Details (masked ID by default) -->
             <TextView
                 android:id="@+id/tvToggleDeviceDetails"

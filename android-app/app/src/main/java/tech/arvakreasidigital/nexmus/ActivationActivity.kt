@@ -9,6 +9,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.animation.AccelerateInterpolator
@@ -178,6 +179,14 @@ class ActivationActivity : AppCompatActivity() {
         }
 
         binding.btnActivate.setOnClickListener { submitActivation() }
+        binding.btnOpenPortal.setOnClickListener {
+            val portalUrl = "${licenseClient.getServerUrl()}/login"
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portalUrl)))
+            }.onFailure {
+                Toast.makeText(this, "Tidak dapat membuka browser. Kunjungi $portalUrl", Toast.LENGTH_LONG).show()
+            }
+        }
         binding.etLicenseKey.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
                 submitActivation()
