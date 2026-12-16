@@ -1080,14 +1080,23 @@
       </div>
     </div>
 
-    <!-- ==================== FULL-SCREEN IN-APP REMOTE BROWSER OVERLAY ==================== -->
-    <div id="remoteBrowserOverlay" class="hidden" style="position:fixed; inset:0; z-index:400; background:#0B1120;">
-      <iframe
-        id="remoteBrowserFrame"
-        title="Arva Nexmus Remote Browser"
-        style="width:100%; height:100%; border:none; display:block;"
-        allow="clipboard-read; clipboard-write"
-      ></iframe>
+    <!-- ==================== MULTI-BROWSER STUDIO OVERLAY ==================== -->
+    <div id="remoteBrowserOverlay" class="mb-overlay hidden">
+      <div class="mb-topbar">
+        <div class="mb-topbar-left">
+          <button type="button" class="mb-btn" id="btnMbBack">&larr; Workspace</button>
+          <div class="mb-tabs" id="mbTabs"></div>
+          <select id="mbAddAccountSelect" class="mb-select" aria-label="Buka akun lain">
+            <option value="">+ Buka akun lain...</option>
+          </select>
+        </div>
+        <div class="mb-topbar-right">
+          <button type="button" class="mb-btn" id="btnMbLayoutToggle" title="Tampilkan beberapa HP berdampingan">
+            Tampilan: 1 Layar
+          </button>
+        </div>
+      </div>
+      <div class="mb-stage" id="mbStage"></div>
     </div>
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>

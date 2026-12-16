@@ -4,7 +4,7 @@ const net = require("net");
 const { spawn, execSync } = require("child_process");
 const { APP_DIR, ensureAppDir } = require("./proxy-core");
 
-const MAX_GLOBAL_SESSIONS = Math.max(1, Math.min(6, Number(process.env.MAX_BROWSER_SESSIONS) || 2));
+const MAX_GLOBAL_SESSIONS = Math.max(1, Math.min(8, Number(process.env.MAX_BROWSER_SESSIONS) || 4));
 const IDLE_TIMEOUT_MS = Math.max(2, Number(process.env.BROWSER_IDLE_MINUTES) || 15) * 60 * 1000;
 const BASE_DISPLAY = 50;
 const BASE_VNC_PORT = 5950;
@@ -269,17 +269,7 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
     // Wait briefly for X display socket
     await new Promise((r) => setTimeout(r, 450));
 
-    // 2. Optional lightweight window manager (openbox) so Chromium fills viewport cleanly
-    const openboxBin = findBinary(["openbox"]);
-    if (openboxBin) {
-      const wm = spawn(openboxBin, [], {
-        env: { ...process.env, DISPLAY: displayStr },
-        stdio: "ignore",
-      });
-      procs.push(wm);
-    }
-
-    // 3. Start x11vnc bound STRICTLY to 127.0.0.1 (never exposed publicly!)
+    // 2. Start x11vnc bound STRICTLY to 127.0.0.1 (skip openbox so no X11 titlebar appears)
     const vnc = spawn(
       envCheck.x11vnc,
       [
@@ -296,11 +286,10 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
     );
     procs.push(vnc);
 
-    // 4. Launch isolated Chromium with per-account user-data-dir & anti-leak flags (matching portable app)
+    // 3. Launch isolated Chromium with per-account user-data-dir & anti-leak flags
     const chromeArgs = [
       `--user-data-dir=${profileDir}`,
       "--no-sandbox",
-      "--disable-setuid-sandbox",
       "--disable-dev-shm-usage",
       "--disable-gpu",
       "--disable-ipv6",
@@ -312,7 +301,8 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
       "--disable-sync",
       "--disable-translate",
       "--disable-features=TranslateUI",
-      "--start-maximized",
+      "--test-type",
+      "--force-device-scale-factor=1",
       `--window-size=${width},${height}`,
       "--window-position=0,0",
       `--user-agent=${userAgent}`,

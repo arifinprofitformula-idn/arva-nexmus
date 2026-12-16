@@ -30,21 +30,21 @@
         flex-direction: column;
       }
       .rb-toolbar {
-        height: 54px;
-        padding: 0 14px;
-        background: #0b1120;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        height: 48px;
+        padding: 0 12px;
+        background: #0f172a;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
         flex-shrink: 0;
       }
       .rb-left,
       .rb-right {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         min-width: 0;
       }
       .rb-title {
@@ -54,13 +54,13 @@
       }
       .rb-title strong {
         font-family: "Space Grotesk", sans-serif;
-        font-size: 14px;
+        font-size: 13px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .rb-title span {
-        font-size: 11px;
+        font-size: 10px;
         color: #94a3b8;
         white-space: nowrap;
         overflow: hidden;
@@ -69,10 +69,10 @@
       .rb-pill {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
+        gap: 5px;
+        padding: 3px 8px;
         border-radius: 999px;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 600;
         background: rgba(148, 163, 184, 0.16);
         color: #cbd5e1;
@@ -87,19 +87,19 @@
         color: #fca5a5;
       }
       .rb-btn {
-        height: 34px;
-        padding: 0 12px;
-        border-radius: 8px;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 7px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.06);
         color: #f8fafc;
         font-family: inherit;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
         text-decoration: none;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         cursor: pointer;
         white-space: nowrap;
       }
@@ -114,30 +114,97 @@
       .rb-btn.danger:hover {
         background: rgba(220, 38, 38, 0.35);
       }
+
+      /* Stage container */
       .rb-stage {
         position: relative;
         flex: 1;
         min-height: 0;
         width: 100%;
-        background: #020617;
+        background: radial-gradient(600px 400px at 50% 20%, rgba(59, 130, 246, 0.12), #070b14 70%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 14px;
         overflow: hidden;
       }
+
+      /* Smartphone Bezel Frame (Active in Mobile viewport mode on desktop) */
+      .device-frame {
+        position: relative;
+        height: 100%;
+        max-height: 860px;
+        aspect-ratio: 412 / 860;
+        max-width: 100%;
+        border-radius: 34px;
+        padding: 10px;
+        background: #111827;
+        border: 2px solid rgba(148, 163, 184, 0.28);
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+      }
+      .device-notch {
+        width: 84px;
+        height: 14px;
+        border-radius: 999px;
+        background: #020617;
+        margin: 0 auto 8px;
+        flex-shrink: 0;
+      }
+      .device-screen {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        border-radius: 24px;
+        overflow: hidden;
+        background: #ffffff;
+        position: relative;
+      }
+
+      /* Desktop mode removes phone bezel and fills stage */
+      body.mode-desktop .rb-stage {
+        padding: 0;
+      }
+      body.mode-desktop .device-frame {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        aspect-ratio: auto;
+        border-radius: 0;
+        padding: 0;
+        border: none;
+        box-shadow: none;
+      }
+      body.mode-desktop .device-notch {
+        display: none;
+      }
+      body.mode-desktop .device-screen {
+        border-radius: 0;
+      }
+
+      /* Embedded in Multi-Browser Studio hides redundant Back button */
+      body.is-embed #btnBackWorkspace {
+        display: none;
+      }
+
       #vncScreen {
         width: 100%;
         height: 100%;
       }
+
       .rb-overlay {
         position: absolute;
         inset: 0;
         z-index: 20;
-        background: rgba(11, 17, 32, 0.9);
+        background: rgba(11, 17, 32, 0.92);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         text-align: center;
-        padding: 24px;
-        gap: 12px;
+        padding: 20px;
+        gap: 10px;
       }
       .rb-overlay.hidden {
         display: none;
@@ -145,24 +212,39 @@
       .rb-overlay h2 {
         margin: 0;
         font-family: "Space Grotesk", sans-serif;
-        font-size: 20px;
+        font-size: 17px;
       }
       .rb-overlay p {
         margin: 0;
-        max-width: 460px;
-        font-size: 14px;
+        max-width: 360px;
+        font-size: 13px;
         color: #cbd5e1;
-        line-height: 1.55;
+        line-height: 1.5;
       }
-      @media (max-width: 720px) {
+
+      /* On actual mobile phone screens, fill edge-to-edge without outer bezel */
+      @media (max-width: 600px) {
         .rb-hide-mobile {
           display: none;
         }
-        .rb-toolbar {
-          padding: 0 10px;
+        .rb-stage {
+          padding: 0;
         }
-        .rb-btn {
-          padding: 0 10px;
+        .device-frame {
+          width: 100%;
+          height: 100%;
+          max-height: none;
+          aspect-ratio: auto;
+          border-radius: 0;
+          padding: 0;
+          border: none;
+          box-shadow: none;
+        }
+        .device-notch {
+          display: none;
+        }
+        .device-screen {
+          border-radius: 0;
         }
       }
     </style>
@@ -172,29 +254,30 @@
       <div class="rb-left">
         <button type="button" class="rb-btn" id="btnBackWorkspace">&larr; Workspace</button>
         <div class="rb-title">
-          <strong id="rbAccountName">Memuat sesi browser...</strong>
-          <span id="rbSessionMeta">Arva Nexmus Cloud Browser</span>
+          <strong id="rbAccountName">Memuat...</strong>
+          <span id="rbSessionMeta">Cloud Browser Terisolasi</span>
         </div>
-        <span class="rb-pill" id="rbStatusPill">Menghubungkan...</span>
+        <span class="rb-pill" id="rbStatusPill">Menghubungkan</span>
       </div>
 
       <div class="rb-right">
-        <button type="button" class="rb-btn" id="btnToggleViewport" title="Ganti ukuran layar Mobile / Desktop">Mode: Mobile</button>
+        <button type="button" class="rb-btn" id="btnToggleViewport" title="Ganti ukuran layar Mobile / Desktop">Mobile</button>
         <button type="button" class="rb-btn rb-hide-mobile" id="btnCopyEmail">Salin Email</button>
-        <button type="button" class="rb-btn" id="btnPasteToRemote" title="Kirim teks ke clipboard browser remote">Kirim Teks</button>
-        <button type="button" class="rb-btn rb-hide-mobile" id="btnReconnect">Hubungkan Ulang</button>
-        <button type="button" class="rb-btn danger" id="btnCloseSession">Tutup Sesi</button>
+        <button type="button" class="rb-btn" id="btnPasteToRemote">Kirim Teks</button>
+        <button type="button" class="rb-btn danger" id="btnCloseSession" title="Tutup sesi Chromium ini">Tutup</button>
       </div>
     </header>
 
     <main class="rb-stage">
-      <div id="vncScreen"></div>
-      <div class="rb-overlay" id="rbOverlay">
-        <h2 id="rbOverlayTitle">Menyiapkan Browser Terisolasi...</h2>
-        <p id="rbOverlayDesc">Sedang menyalakan profil Chromium terpisah untuk akun Anda di server.</p>
-        <div style="display:flex; gap:10px; margin-top:6px;">
-          <button type="button" class="rb-btn" id="btnRetryOverlay">Coba Lagi</button>
-          <a href="/app#accounts" class="rb-btn">Kembali ke Kelola Akun</a>
+      <div class="device-frame">
+        <div class="device-notch" aria-hidden="true"></div>
+        <div class="device-screen">
+          <div id="vncScreen"></div>
+          <div class="rb-overlay" id="rbOverlay">
+            <h2 id="rbOverlayTitle">Menyiapkan Browser...</h2>
+            <p id="rbOverlayDesc">Menyalakan profil terpisah untuk akun ini.</p>
+            <button type="button" class="rb-btn" id="btnRetryOverlay">Coba Lagi</button>
+          </div>
         </div>
       </div>
     </main>
@@ -204,7 +287,9 @@
       const params = new URLSearchParams(window.location.search);
       const mode = params.get("mode") === "signup" ? "signup" : "home";
       let viewport = params.get("viewport") === "desktop" ? "desktop" : "mobile";
-      const viewportBtn = document.getElementById("btnToggleViewport");
+      const isEmbed = params.get("embed") === "1";
+
+      if (isEmbed) document.body.classList.add("is-embed");
 
       const screenEl = document.getElementById("vncScreen");
       const overlay = document.getElementById("rbOverlay");
@@ -213,9 +298,16 @@
       const statusPill = document.getElementById("rbStatusPill");
       const accNameEl = document.getElementById("rbAccountName");
       const metaEl = document.getElementById("rbSessionMeta");
+      const viewportBtn = document.getElementById("btnToggleViewport");
 
       let rfb = null;
       let accountEmail = "";
+
+      function syncViewportUI() {
+        document.body.classList.toggle("mode-desktop", viewport === "desktop");
+        viewportBtn.textContent = viewport === "mobile" ? "HP" : "PC";
+      }
+      syncViewportUI();
 
       function setStatus(text, cls = "") {
         statusPill.textContent = text;
@@ -243,8 +335,9 @@
       }
 
       async function startAndConnect() {
-        setStatus("Menyiapkan...", "");
-        showOverlay("Menyiapkan Browser Terisolasi...", "Menghubungkan profil Chromium terpisah untuk akun Anda.");
+        syncViewportUI();
+        setStatus("Menyiapkan", "");
+        showOverlay("Menyiapkan Browser...", "Menyalakan profil terpisah untuk akun Anda.");
 
         try {
           const res = await fetch(`/api/browser/${encodeURIComponent(accountId)}/open`, {
@@ -253,7 +346,7 @@
             body: JSON.stringify({ mode, viewport }),
           });
           if (res.status === 401) {
-            window.location.href = "/login";
+            window.top.location.href = "/login";
             return;
           }
           const data = await res.json();
@@ -265,8 +358,8 @@
           accNameEl.textContent = data.account?.label || "Akun";
           metaEl.textContent =
             data.session?.proxyRules && data.session.proxyRules !== "direct"
-              ? `Terisolasi · ${data.session.proxyRules}`
-              : "Terisolasi · Koneksi langsung VPS";
+              ? `Proxy · ${data.session.proxyRules}`
+              : "Terisolasi · VPS";
 
           const RFB = await loadRFB();
           if (rfb) {
@@ -283,7 +376,7 @@
           rfb.showDotCursor = true;
 
           rfb.addEventListener("connect", () => {
-            setStatus("Terhubung", "connected");
+            setStatus("Aktif", "connected");
             hideOverlay();
             if (accountEmail) {
               try {
@@ -295,10 +388,10 @@
           rfb.addEventListener("disconnect", (e) => {
             setStatus("Terputus", "error");
             showOverlay(
-              "Koneksi Browser Terputus",
+              "Sesi Terputus",
               e.detail?.clean
                 ? "Sesi browser telah ditutup."
-                : "Koneksi WebSocket ke browser terputus. Klik Coba Lagi untuk menyambung ulang."
+                : "Koneksi terputus. Klik Coba Lagi untuk menyambung."
             );
           });
         } catch (err) {
@@ -306,6 +399,11 @@
           showOverlay("Browser Belum Dapat Dibuka", err.message || String(err));
         }
       }
+
+      viewportBtn.addEventListener("click", () => {
+        viewport = viewport === "mobile" ? "desktop" : "mobile";
+        startAndConnect();
+      });
 
       document.getElementById("btnCopyEmail").addEventListener("click", async () => {
         if (!accountEmail) return alert("Email akun ini masih kosong.");
@@ -317,27 +415,19 @@
             rfb.clipboardPasteFrom(accountEmail);
           } catch {}
         }
-        setStatus("Email disalin", "connected");
-        setTimeout(() => setStatus("Terhubung", "connected"), 1500);
+        setStatus("Disalin", "connected");
+        setTimeout(() => setStatus("Aktif", "connected"), 1400);
       });
 
       document.getElementById("btnPasteToRemote").addEventListener("click", () => {
-        const text = prompt("Ketik atau tempel teks untuk dikirim ke clipboard browser remote:", accountEmail || "");
+        const text = prompt("Kirim teks ke clipboard browser:", accountEmail || "");
         if (text && rfb) {
           try {
             rfb.clipboardPasteFrom(text);
-            alert("Teks dikirim ke clipboard browser remote! Tekan Ctrl+V di dalam browser.");
           } catch {}
         }
       });
 
-      viewportBtn.addEventListener("click", () => {
-        viewport = viewport === "mobile" ? "desktop" : "mobile";
-        viewportBtn.textContent = viewport === "mobile" ? "Mode: Mobile" : "Mode: Desktop";
-        startAndConnect();
-      });
-
-      document.getElementById("btnReconnect").addEventListener("click", startAndConnect);
       document.getElementById("btnRetryOverlay").addEventListener("click", startAndConnect);
 
       document.getElementById("btnBackWorkspace").addEventListener("click", () => {
@@ -349,12 +439,15 @@
       });
 
       document.getElementById("btnCloseSession").addEventListener("click", async () => {
-        if (!confirm("Tutup sesi browser akun ini untuk membebaskan RAM server?")) return;
+        if (!confirm("Tutup sesi browser akun ini?")) return;
         try {
           await fetch(`/api/browser/${encodeURIComponent(accountId)}/close`, { method: "POST" });
         } finally {
           if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ type: "arva-close-browser-overlay", refresh: true }, window.location.origin);
+            window.parent.postMessage(
+              { type: "arva-session-closed", accountId },
+              window.location.origin
+            );
           } else {
             window.location.href = "/app#accounts";
           }

@@ -1502,20 +1502,101 @@ function initPWA() {
   });
 }
 
-function openInAppRemoteBrowser(accountId, mode = "home") {
-  const overlay = $("remoteBrowserOverlay");
-  const frame = $("remoteBrowserFrame");
-  if (!overlay || !frame) return;
-  frame.src = `/browser/${encodeURIComponent(accountId)}?mode=${encodeURIComponent(mode)}`;
-  overlay.classList.remove("hidden");
-  document.body.classList.add("no-scroll");
+// ==================== MULTI-BROWSER STUDIO MANAGER ====================
+const mbState = {
+  openTabs: [], // [{ accountId, label, mode }]
+  activeId: null,
+  gridMode: false,
+};
+
+function renderMultiBrowserUI() {
+  const tabsEl = $("mbTabs");
+  const stageEl = $("mbStage");
+  const selEl = $("mbAddAccountSelect");
+  const layoutBtn = $("btnMbLayoutToggle");
+
+  if (!tabsEl || !stageEl) return;
+
+  // Render tab buttons
+  tabsEl.innerHTML = mbState.openTabs
+    .map(
+      (t) => `
+      <div class="mb-tab ${t.accountId === mbState.activeId ? "active" : ""}" data-mb-activate="${escapeHtml(t.accountId)}">
+        <span>● ${escapeHtml(t.label)}</span>
+        <button type="button" class="mb-tab-close" data-mb-close="${escapeHtml(t.accountId)}" title="Tutup tab">&times;</button>
+      </div>`
+    )
+    .join("");
+
+  // Toggle grid mode class
+  stageEl.classList.toggle("is-grid", mbState.gridMode && mbState.openTabs.length > 1);
+  if (layoutBtn) {
+    layoutBtn.textContent = mbState.gridMode ? "Tampilan: Multi-HP" : "Tampilan: 1 Layar";
+  }
+
+  // Sync panes without reloading existing iframes
+  const openIds = new Set(mbState.openTabs.map((t) => t.accountId));
+  stageEl.querySelectorAll(".mb-pane").forEach((pane) => {
+    const pid = pane.dataset.paneId;
+    if (!openIds.has(pid)) {
+      pane.remove();
+    } else {
+      pane.classList.toggle("active", pid === mbState.activeId);
+    }
+  });
+
+  mbState.openTabs.forEach((t) => {
+    let pane = stageEl.querySelector(`.mb-pane[data-pane-id="${t.accountId}"]`);
+    if (!pane) {
+      pane = document.createElement("div");
+      pane.className = "mb-pane";
+      pane.dataset.paneId = t.accountId;
+      const iframe = document.createElement("iframe");
+      iframe.src = `/browser/${encodeURIComponent(t.accountId)}?mode=${encodeURIComponent(t.mode)}&viewport=mobile&embed=1`;
+      iframe.title = `Browser ${t.label}`;
+      iframe.allow = "clipboard-read; clipboard-write";
+      pane.appendChild(iframe);
+      stageEl.appendChild(pane);
+    }
+    pane.classList.toggle("active", t.accountId === mbState.activeId);
+  });
+
+  // Populate "+ Buka akun lain..." dropdown
+  if (selEl) {
+    const accounts = state.data?.accounts || [];
+    const available = accounts.filter((a) => !openIds.has(a.id));
+    selEl.innerHTML =
+      `<option value="">+ Buka akun lain (${available.length})</option>` +
+      available.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.label)}</option>`).join("");
+  }
 }
 
-function closeInAppRemoteBrowser(refresh = true) {
-  const overlay = $("remoteBrowserOverlay");
-  const frame = $("remoteBrowserFrame");
-  if (overlay) overlay.classList.add("hidden");
-  if (frame) frame.src = "about:blank";
+function openInAppRemoteBrowser(accountId, mode = "home") {
+  const acc = (state.data?.accounts || []).find((a) => a.id === accountId);
+  const label = acc?.label || "Akun";
+  if (!mbState.openTabs.some((t) => t.accountId === accountId)) {
+    mbState.openTabs.push({ accountId, label, mode });
+  }
+  mbState.activeId = accountId;
+  $("remoteBrowserOverlay").classList.remove("hidden");
+  document.body.classList.add("no-scroll");
+  renderMultiBrowserUI();
+}
+
+function removeMultiBrowserTab(accountId) {
+  mbState.openTabs = mbState.openTabs.filter((t) => t.accountId !== accountId);
+  if (mbState.activeId === accountId) {
+    mbState.activeId = mbState.openTabs[0]?.accountId || null;
+  }
+  if (mbState.openTabs.length === 0) {
+    hideMultiBrowserOverlay(true);
+  } else {
+    renderMultiBrowserUI();
+  }
+}
+
+function hideMultiBrowserOverlay(refresh = true) {
+  $("remoteBrowserOverlay")?.classList.add("hidden");
   document.body.classList.remove("no-scroll");
   if (refresh) {
     void loadState(false);
@@ -1523,10 +1604,50 @@ function closeInAppRemoteBrowser(refresh = true) {
   }
 }
 
+// Wire Multi-Browser controls
+document.addEventListener("DOMContentLoaded", () => {
+  $("btnMbBack")?.addEventListener("click", () => hideMultiBrowserOverlay(true));
+  $("btnMbLayoutToggle")?.addEventListener("click", () => {
+    mbState.gridMode = !mbState.gridMode;
+    renderMultiBrowserUI();
+  });
+  $("mbAddAccountSelect")?.addEventListener("change", (e) => {
+    const id = e.target.value;
+    if (id) {
+      openInAppRemoteBrowser(id, "home");
+      // On desktop, automatically switch to Multi-HP side-by-side when opening 2nd+ account
+      if (window.innerWidth > 960 && mbState.openTabs.length >= 2) {
+        mbState.gridMode = true;
+        renderMultiBrowserUI();
+      }
+    }
+  });
+  $("mbTabs")?.addEventListener("click", (e) => {
+    const closeBtn = e.target.closest("[data-mb-close]");
+    if (closeBtn) {
+      e.stopPropagation();
+      const id = closeBtn.dataset.mbClose;
+      fetch(`/api/browser/${encodeURIComponent(id)}/close`, { method: "POST" }).finally(() => {
+        removeMultiBrowserTab(id);
+        void loadState(false);
+      });
+      return;
+    }
+    const tab = e.target.closest("[data-mb-activate]");
+    if (tab) {
+      mbState.activeId = tab.dataset.mbActivate;
+      renderMultiBrowserUI();
+    }
+  });
+});
+
 window.addEventListener("message", (e) => {
   if (e.origin !== window.location.origin) return;
-  if (e.data && e.data.type === "arva-close-browser-overlay") {
-    closeInAppRemoteBrowser(true);
+  if (e.data?.type === "arva-close-browser-overlay") {
+    hideMultiBrowserOverlay(true);
+  } else if (e.data?.type === "arva-session-closed" && e.data.accountId) {
+    removeMultiBrowserTab(e.data.accountId);
+    void loadState(false);
   }
 });
 
