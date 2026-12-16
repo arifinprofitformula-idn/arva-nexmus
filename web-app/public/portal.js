@@ -98,17 +98,30 @@
       }
     }
 
-    if ($("navMyLicenseCount")) $("navMyLicenseCount").textContent = activeLicenses.length;
-    if ($("mKpiLicenses")) $("mKpiLicenses").textContent = activeLicenses.length;
-    if ($("mKpiDevices")) $("mKpiDevices").textContent = `${totalUsed} / ${totalSlots}`;
+    if ($("navMyLicenseCount")) $("navMyLicenseCount").textContent = isAdmin && !activeLicenses.length ? "∞" : activeLicenses.length;
+    if ($("mKpiLicenses")) $("mKpiLicenses").textContent = isAdmin && !activeLicenses.length ? "Unlimited" : activeLicenses.length;
+    if ($("mKpiDevices")) $("mKpiDevices").textContent = isAdmin && !totalSlots ? "Unlimited" : `${totalUsed} / ${totalSlots}`;
     if ($("mKpiStatus")) {
-      $("mKpiStatus").textContent = activeLicenses.length ? "Lifetime Aktif" : "Belum Ada Lisensi";
+      $("mKpiStatus").textContent = isAdmin
+        ? "Administrator (Akses Penuh)"
+        : activeLicenses.length
+          ? "Lifetime Aktif"
+          : "Belum Ada Lisensi";
     }
 
     // 1. Render User's Licenses
     const licBox = $("memberLicensesList");
     if (licBox) {
-      if (!licenses.length) {
+      if (!licenses.length && isAdmin) {
+        licBox.innerHTML = `
+          <div style="padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface-muted); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            <div>
+              <span class="badge badge-success" style="margin-bottom:6px; display:inline-block;">Akses Penuh Administrator</span>
+              <p style="margin:4px 0 0; color:var(--text-secondary); font-size:13.5px;">Sebagai Administrator, seluruh akses Desktop, Android, 7 Bonus Eksklusif, dan manajemen lisensi terbuka penuh tanpa perlu membeli paket.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="settings">Kelola Kunci Lisensi</button>
+          </div>`;
+      } else if (!licenses.length) {
         licBox.innerHTML = `
           <div style="padding:20px; text-align:center; border:1px dashed var(--border); border-radius:12px;">
             <p style="margin:0 0 12px; color:var(--text-secondary);">Anda belum memiliki kunci lisensi aktif. Beli lisensi Lifetime (Rp 149.000) untuk mulai menggunakan Arva Nexmus Desktop &amp; Bonus Eksklusif.</p>
@@ -163,13 +176,13 @@
       const rel = d.releases || {};
       const android = rel.android || {};
       const latestDesk = (rel.releases || [])[0] || {};
-      const hasAndroidAddon = activeLicenses.some((l) => l.includeAndroid);
+      const hasAndroidAddon = isAdmin || activeLicenses.some((l) => l.includeAndroid);
       dlBox.innerHTML = `
         <div style="border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px;">
           <div>
-            <span class="badge badge-neutral">Windows Desktop · v${esc(latestDesk.version || "1.0.0")}</span>
+            <span class="badge ${isAdmin ? "badge-success" : "badge-neutral"}">Windows Desktop · v${esc(latestDesk.version || "1.0.0")}</span>
             <h3 style="margin:8px 0 4px; font-size:16px;">Arva Nexmus Desktop (.exe Portable)</h3>
-            <p style="margin:0; font-size:13px; color:var(--text-secondary);">Multi-jendela Muse ukuran mobile tanpa batas, SSH SOCKS5 lokal, bukti egress 3-lapis.</p>
+            <p style="margin:0; font-size:13px; color:var(--text-secondary);">Multi-jendela Muse ukuran mobile tanpa batas, SSH/UDP proxy lokal, bukti egress 3-lapis.</p>
           </div>
           <a href="${esc(latestDesk.downloadUrl || "/downloads/Arva-Nexmus-1.0.0-portable.exe")}" class="btn btn-primary btn-sm" download style="align-self:flex-start;">Unduh Windows Portable</a>
         </div>
@@ -177,7 +190,7 @@
           <div>
             <span class="badge ${hasAndroidAddon ? "badge-success" : "badge-neutral"}">Android · v${esc(android.version || "1.0.1")}</span>
             <h3 style="margin:8px 0 4px; font-size:16px;">Arva Nexmus Android (.apk)</h3>
-            <p style="margin:0; font-size:13px; color:var(--text-secondary);">Pasang langsung tanpa Play Store. ${hasAndroidAddon ? "Lisensi Anda mendukung akses Android." : "Memerlukan opsi add-on Android (+Rp 50.000)."}</p>
+            <p style="margin:0; font-size:13px; color:var(--text-secondary);">Pasang langsung tanpa Play Store. ${isAdmin ? "Akses penuh Administrator aktif." : hasAndroidAddon ? "Lisensi Anda mendukung akses Android." : "Memerlukan opsi add-on Android (+Rp 50.000)."}</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <a href="${esc(android.downloadUrl || "/downloads/Arva-Nexmus-Android-1.0.1.apk")}" class="btn btn-primary btn-sm" download>Unduh APK Android</a>

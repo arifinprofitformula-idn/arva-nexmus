@@ -458,9 +458,10 @@ app.post("/api/auth/password", (req, res) => {
 
 app.get("/api/member/dashboard", (req, res) => {
   const uid = req.user.userId;
+  const isAdmin = req.user.role === "admin";
   const licenses = licenseStore.listLicensesByUser(uid);
   const orders = orderStore.listOrdersByUser(uid);
-  const hasActiveLicense = licenses.some((l) => l.active);
+  const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
   res.json({
     ok: true,
     user: {
