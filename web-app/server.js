@@ -305,6 +305,7 @@ function loadDesktopReleases() {
     return {
       product: parsed.product || "Arva Nexmus Desktop",
       latest: parsed.latest || parsed.releases?.[0]?.version || "1.0.0",
+      android: parsed.android || null,
       releases: Array.isArray(parsed.releases) ? parsed.releases : [],
     };
   } catch {

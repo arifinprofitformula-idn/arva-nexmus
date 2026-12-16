@@ -2,28 +2,27 @@
   "product": "Arva Nexmus",
   "latest": "1.0.0",
   "android": {
-    "version": "1.0.1",
-    "releaseDate": "2026-12-16",
-    "fileName": "Arva-Nexmus-Android-1.0.1.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.0.1.apk",
-    "sha256": "18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c",
+    "version": "1.1.0",
+    "releaseDate": "2026-12-17",
+    "fileName": "Arva-Nexmus-Android-1.1.0.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.0.apk",
+    "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
     {
-      "version": "1.0.0",
-      "releaseDate": "2026-12-16",
-      "title": "Pembaruan Arva Nexmus Desktop v1.0.0",
+      "version": "1.1.0",
+      "releaseDate": "2026-12-17",
+      "title": "Arva Nexmus Android v1.1.0 — Redesign Modern & Tech Avatar",
       "mandatory": false,
-      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
-      "fileName": "Arva-Nexmus-1.0.0-portable.exe",
-      "sha256": "e0ac07d631a871d67d4f551557c60f8f94437316b36f331b33360341f9327886",
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.0.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.0.apk",
+      "sha256": "",
       "changes": [
-        "Grant full unrestricted portal access to Administrator role",
-        "Add authenticated SOCKS5 TCP+UDP relay for zero-leak 2-way WebRTC voice",
-        "Update Windows portable SHA-256 and release notes",
-        "Publish Downloads, Changelog, Disclaimer & Mic/Speaker support",
-        "Add official Downloads, Live Changelog, and Terms/Disclaimer to website"
+        "Redesign menyeluruh 4 tab Android (Ringkasan, Akun, Koneksi, Lisensi) dengan tema Terang & Gelap serta panel koneksi Midnight Navy berilustrasi orbital.",
+        "Sistem karakter Tech Avatar per akun (Siera sebagai default, Arka, Lyra, Nova) serta unggah foto mandiri proporsional 1:1.",
+        "Integrasi Android SplashScreen API resmi dan tombol Masuk Portal / Beli Lisensi langsung di halaman aktivasi.",
+        "Peningkatan privasi: penyamaran kunci lisensi, ID perangkat, alamat server, dan perlindungan password tersimpan."
       ]
     },
     {
@@ -39,6 +38,22 @@
         "Desktop Edition: Modal input resmi untuk Tambah Akun & Profil VPS, jendela Muse tanpa batas (default 0), dan ikon resmi di seluruh jendela popup.",
         "Keamanan Level 1: Tanda tangan HMAC-SHA256 pada server lisensi dan pipeline obfuscator rilis portable.",
         "Website: Penambahan halaman Unduh Resmi (APK & EXE), Log Pembaruan otomatis, serta Aturan Penggunaan & Disclaimer."
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "releaseDate": "2026-12-16",
+      "title": "Pembaruan Arva Nexmus Desktop v1.0.0",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.0-portable.exe",
+      "sha256": "e0ac07d631a871d67d4f551557c60f8f94437316b36f331b33360341f9327886",
+      "changes": [
+        "Grant full unrestricted portal access to Administrator role",
+        "Add authenticated SOCKS5 TCP+UDP relay for zero-leak 2-way WebRTC voice",
+        "Update Windows portable SHA-256 and release notes",
+        "Publish Downloads, Changelog, Disclaimer & Mic/Speaker support",
+        "Add official Downloads, Live Changelog, and Terms/Disclaimer to website"
       ]
     }
   ]
