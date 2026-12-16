@@ -14,13 +14,14 @@ const userData = require("./core/user-data");
 const remoteBrowser = require("./core/remote-browser");
 const licenseStore = require("./core/license-store");
 const orderStore = require("./core/order-store");
+const { generateAgreementPdf } = require("./core/agreement-pdf");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
 const HOST = process.env.HOST || "0.0.0.0";
 
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "6mb" }));
 
 // Initialize multi-user store & migrate legacy single-user data to primary admin
 auth.loadStore();
@@ -234,6 +235,17 @@ app.get("/reset-password", (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "reset-password.html"));
 });
 
+app.get("/checkout", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "checkout.html"));
+});
+
+app.get("/payment/:orderCode", (req, res) => {
+  if (!auth.getSession(req)) {
+    return res.redirect(`/login?next=${encodeURIComponent(`/payment/${req.params.orderCode}`)}`);
+  }
+  res.sendFile(path.join(PUBLIC_DIR, "payment.html"));
+});
+
 app.get(["/app", "/app/*"], (req, res) => {
   if (!auth.getSession(req)) return res.redirect("/login");
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
@@ -331,6 +343,86 @@ app.get("/api/catalog", (_req, res) => {
     catalog: orderStore.getCatalog(),
     paymentInfo: auth.getPaymentInfo(),
     demoVideos: auth.getDemoVideos(),
+  });
+});
+
+// ==================== PUBLIC / AUTHENTICATED CHECKOUT API ====================
+
+function extractClientIp(req) {
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) {
+    return xff.split(",")[0].trim();
+  }
+  return req.ip || req.socket?.remoteAddress || "—";
+}
+
+app.post("/api/checkout/order", (req, res) => {
+  const ip = extractClientIp(req);
+  if (!auth.checkRateLimit(`chk:${ip}`, 20)) {
+    return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan checkout. Coba sebentar lagi." });
+  }
+
+  const body = req.body || {};
+  if (!body.agreed) {
+    return res.status(400).json({
+      ok: false,
+      message: "Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Penggunaan sebelum melanjutkan.",
+    });
+  }
+
+  const phone = String(body.phone || "").trim();
+  if (phone.replace(/[^0-9]/g, "").length < 9) {
+    return res.status(400).json({ ok: false, message: "Masukkan nomor WhatsApp aktif yang valid." });
+  }
+
+  let sess = auth.getSession(req);
+  if (!sess) {
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!name || !email) {
+      return res.status(400).json({ ok: false, message: "Nama lengkap dan email wajib diisi." });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ ok: false, message: "Password akun baru minimal 6 karakter." });
+    }
+    const reg = auth.registerUser({ name, email, password, role: "user" });
+    if (!reg.ok) {
+      return res.status(400).json({
+        ok: false,
+        message: reg.message || "Gagal membuat akun. Jika email sudah terdaftar, silakan Masuk terlebih dahulu.",
+      });
+    }
+    const sid = auth.createSession(reg.user);
+    auth.setSessionCookie(req, res, sid);
+    sess = {
+      userId: reg.user.id,
+      username: reg.user.username,
+      name: reg.user.name,
+      email: reg.user.email,
+      role: reg.user.role,
+    };
+  }
+
+  const result = orderStore.createOrder({
+    userId: sess.userId,
+    userName: String(body.name || sess.name || sess.username).trim(),
+    userEmail: String(body.email || sess.email || "").trim(),
+    userPhone: phone,
+    quantity: body.quantity,
+    includeAndroid: body.includeAndroid,
+    notes: body.notes,
+    buyerIp: ip,
+    buyerUserAgent: req.get("user-agent") || "",
+  });
+
+  if (!result.ok) return res.status(400).json(result);
+  const ord = result.order;
+  res.json({
+    ok: true,
+    order: ord,
+    pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
+    paymentUrl: `/payment/${encodeURIComponent(ord.orderCode)}`,
   });
 });
 
@@ -518,6 +610,81 @@ app.post("/api/member/orders/:id/confirm", (req, res) => {
   const result = orderStore.confirmPayment(req.params.id, req.user.userId, { senderName, paymentNote });
   if (!result.ok) return res.status(400).json(result);
   res.json(result);
+});
+
+app.get("/api/orders/:orderCode", (req, res) => {
+  const order = orderStore.findOrderByCode(req.params.orderCode);
+  if (!order) return res.status(404).json({ ok: false, message: "Pesanan tidak ditemukan." });
+  if (order.userId !== req.user.userId && req.user.role !== "admin") {
+    return res.status(403).json({ ok: false, message: "Akses ditolak." });
+  }
+  res.json({
+    ok: true,
+    order,
+    paymentInfo: auth.getPaymentInfo(),
+    pdfUrl: `/api/orders/${encodeURIComponent(order.orderCode)}/agreement.pdf`,
+  });
+});
+
+app.get("/api/orders/:orderCode/agreement.pdf", (req, res) => {
+  const order = orderStore.findOrderByCode(req.params.orderCode);
+  if (!order) return res.status(404).send("Pesanan tidak ditemukan.");
+  if (order.userId !== req.user.userId && req.user.role !== "admin") {
+    return res.status(403).send("Akses ditolak.");
+  }
+  const pdfBuf = generateAgreementPdf(order);
+  const inline = req.query.view === "1";
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader(
+    "Content-Disposition",
+    `${inline ? "inline" : "attachment"}; filename="Persetujuan-${order.orderCode}.pdf"`
+  );
+  res.send(pdfBuf);
+});
+
+app.post("/api/orders/:orderCode/proof", (req, res) => {
+  const order = orderStore.findOrderByCode(req.params.orderCode);
+  if (!order) return res.status(404).json({ ok: false, message: "Pesanan tidak ditemukan." });
+  if (order.userId !== req.user.userId && req.user.role !== "admin") {
+    return res.status(403).json({ ok: false, message: "Akses ditolak." });
+  }
+
+  const { bankName, senderName, paymentNote, proofDataUrl } = req.body || {};
+  let savedFile = "";
+  if (typeof proofDataUrl === "string" && proofDataUrl.startsWith("data:image/")) {
+    const m = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(proofDataUrl);
+    if (!m) {
+      return res.status(400).json({ ok: false, message: "Format gambar harus JPG, PNG, atau WEBP." });
+    }
+    const ext = m[1].toLowerCase() === "jpeg" ? "jpg" : m[1].toLowerCase();
+    const buf = Buffer.from(m[2], "base64");
+    if (buf.length > 3 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, message: "Ukuran gambar maksimal 3 MB." });
+    }
+    fs.mkdirSync(orderStore.PROOFS_DIR, { recursive: true });
+    savedFile = `${order.orderCode}-${Date.now()}.${ext}`;
+    fs.writeFileSync(path.join(orderStore.PROOFS_DIR, savedFile), buf);
+  }
+
+  const result = orderStore.submitPaymentProof(order.orderCode, order.userId, {
+    bankName,
+    senderName,
+    paymentNote,
+    proofFile: savedFile,
+  });
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.get("/api/orders/:orderCode/proof-image", (req, res) => {
+  const order = orderStore.findOrderByCode(req.params.orderCode);
+  if (!order || !order.proofFile) return res.status(404).send("Bukti transfer belum tersedia.");
+  if (order.userId !== req.user.userId && req.user.role !== "admin") {
+    return res.status(403).send("Akses ditolak.");
+  }
+  const full = path.join(orderStore.PROOFS_DIR, path.basename(order.proofFile));
+  if (!fs.existsSync(full)) return res.status(404).send("File bukti tidak ditemukan.");
+  res.sendFile(full);
 });
 
 app.post("/api/member/bonuses/:id/toggle-complete", (req, res) => {

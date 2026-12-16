@@ -245,10 +245,14 @@
                 ${
                   o.status === "pending_payment"
                     ? `<div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-primary btn-sm btn-confirm-payment" data-id="${esc(o.id)}">Saya Sudah Bayar (Konfirmasi)</button>
+                        <a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Lanjutkan Pembayaran</a>
+                        <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf" class="btn btn-secondary btn-sm" download>Unduh PDF Persetujuan</a>
                         ${waNum ? `<a href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Konfirmasi via WhatsApp</a>` : ""}
                       </div>`
-                    : ""
+                    : `<div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                        <a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-secondary btn-sm">Detail Pembayaran</a>
+                        <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf?view=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Lihat PDF Persetujuan</a>
+                      </div>`
                 }
                 ${
                   o.issuedLicenseKeys?.length
@@ -561,15 +565,23 @@
           <div style="border:1px solid var(--border); border-radius:12px; padding:14px 16px;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
               <div>
-                <strong>${esc(o.orderCode)}</strong> — ${esc(o.userName)} ${o.userEmail ? `(${esc(o.userEmail)})` : ""}
+                <strong>${esc(o.orderCode)}</strong> — ${esc(o.userName)} ${o.userEmail ? `(${esc(o.userEmail)})` : ""} ${o.userPhone ? `· WA: ${esc(o.userPhone)}` : ""}
                 <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
-                  ${esc(o.planName)} × ${o.quantity} · Total: <strong>${formatIdr(o.totalAmount)}</strong> · ${formatDate(o.createdAt)}
+                  ${esc(o.planName)} × ${o.quantity} · Total Bayar: <strong>${formatIdr(o.payableAmount || o.totalAmount)}</strong> ${o.uniqueCode ? `(Kode unik ${o.uniqueCode})` : ""} · ${formatDate(o.createdAt)}
                 </div>
                 ${
                   o.paymentSender || o.paymentNote
                     ? `<div style="font-size:12.5px; margin-top:4px;">Pengirim: <strong>${esc(o.paymentSender || "—")}</strong> · Catatan: ${esc(o.paymentNote || "—")}</div>`
                     : ""
                 }
+                <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+                  <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf?view=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Lihat PDF Persetujuan</a>
+                  ${
+                    o.proofFile
+                      ? `<a href="/api/orders/${encodeURIComponent(o.orderCode)}/proof-image" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Lihat Bukti Transfer</a>`
+                      : ""
+                  }
+                </div>
               </div>
               ${statusBadge(o.status)}
             </div>
@@ -610,26 +622,10 @@
     $("orderIncludeAndroid")?.addEventListener("change", updateOrderCalculator);
     $("orderQuantity")?.addEventListener("input", updateOrderCalculator);
 
-    $("btnCreateOrder")?.addEventListener("click", async () => {
-      const btn = $("btnCreateOrder");
-      btn.disabled = true;
-      btn.textContent = "Membuat pesanan…";
-      try {
-        const res = await apiJson("/api/member/orders", {
-          method: "POST",
-          body: JSON.stringify({
-            quantity: parseInt($("orderQuantity").value, 10) || 1,
-            includeAndroid: Boolean($("orderIncludeAndroid").checked),
-          }),
-        });
-        notify(`Pesanan ${res.order.orderCode} dibuat. Silakan lakukan pembayaran lalu klik Konfirmasi.`);
-        await loadMemberDashboard();
-      } catch (err) {
-        notify(err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Buat Pesanan Lisensi";
-      }
+    $("btnCreateOrder")?.addEventListener("click", () => {
+      const qty = Math.max(1, Math.min(20, parseInt($("orderQuantity")?.value, 10) || 1));
+      const plan = $("orderIncludeAndroid")?.checked ? "bundle" : "desktop";
+      window.location.href = `/checkout?plan=${plan}&qty=${qty}`;
     });
 
     $("btnRefreshAdminOrders")?.addEventListener("click", () => void loadAdminOrders());

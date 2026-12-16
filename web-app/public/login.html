@@ -144,6 +144,8 @@
           applyTheme(cur === "dark" ? "light" : "dark");
         });
 
+        const nextParam = new URLSearchParams(window.location.search).get("next") || "";
+        const safeNext = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "";
         const passInput = document.getElementById("password");
         document.getElementById("btnTogglePass").addEventListener("click", () => {
           passInput.type = passInput.type === "password" ? "text" : "password";
@@ -175,7 +177,7 @@
                       });
                       const d = await r.json().catch(() => ({}));
                       if (!r.ok || !d.ok) throw new Error(d.message || "Login Google gagal.");
-                      window.location.href = d.redirect || "/app";
+                      window.location.href = safeNext || d.redirect || "/app";
                     } catch (err) {
                       errBox.textContent = err.message;
                       errBox.classList.remove("hidden");
@@ -219,7 +221,7 @@
             if (!res.ok || !data.ok) {
               throw new Error(data.message || "Username atau password tidak sesuai.");
             }
-            window.location.href = data.redirect || "/app";
+            window.location.href = safeNext || data.redirect || "/app";
           } catch (err) {
             errBox.textContent = err.message;
             errBox.classList.remove("hidden");

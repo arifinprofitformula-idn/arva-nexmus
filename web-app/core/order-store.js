@@ -4,10 +4,12 @@ const crypto = require("crypto");
 const { v4: uuidv4 } = require("uuid");
 const { APP_DIR, ensureAppDir } = require("./proxy-core");
 const licenseStore = require("./license-store");
+const { TERMS_VERSION } = require("./agreement-pdf");
 
 const ORDERS_FILE = path.join(APP_DIR, "orders.json");
 const BONUSES_FILE = path.join(APP_DIR, "bonuses.json");
 const LMS_PROGRESS_FILE = path.join(APP_DIR, "lms-progress.json");
+const PROOFS_DIR = path.join(APP_DIR, "proofs");
 
 const DEFAULT_BONUSES = [
   {
@@ -202,9 +204,21 @@ function getCatalog() {
 }
 
 function makeOrderCode() {
-  const dt = new Date().toISOString().slice(2, 10).replace(/-/g, "");
-  const rand = crypto.randomBytes(2).toString("hex").toUpperCase();
-  return `INV-NX-${dt}-${rand}`;
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let seg = "";
+  const bytes = crypto.randomBytes(6);
+  for (let i = 0; i < 6; i++) seg += chars[bytes[i] % chars.length];
+  return `ANX-${seg}`;
+}
+
+function makeUniqueCode() {
+  return crypto.randomInt(11, 299);
+}
+
+function findOrderByCode(codeOrId) {
+  const q = String(codeOrId || "").trim();
+  if (!q) return null;
+  return loadStore().orders.find((o) => o.orderCode === q || o.id === q) || null;
 }
 
 function listAllOrders() {
@@ -218,18 +232,39 @@ function listOrdersByUser(userId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
-function createOrder({ userId, userName, userEmail, quantity = 1, includeAndroid = false, notes = "" }) {
+function createOrder({
+  userId,
+  userName,
+  userEmail,
+  userPhone = "",
+  quantity = 1,
+  includeAndroid = false,
+  notes = "",
+  buyerIp = "",
+  buyerUserAgent = "",
+}) {
   const qty = Math.max(1, Math.min(20, Math.floor(Number(quantity) || 1)));
   const withAndroid = Boolean(includeAndroid);
   const unitPrice = CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
   const totalAmount = unitPrice * qty;
+  const uniqueCode = makeUniqueCode();
+  const payableAmount = totalAmount + uniqueCode;
+  const orderCode = makeOrderCode();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
 
   const order = {
     id: uuidv4(),
-    orderCode: makeOrderCode(),
+    orderCode,
+    agreementRef: `AGR-${orderCode}`,
+    termsVersion: TERMS_VERSION,
+    agreedAt: now.toISOString(),
+    buyerIp: String(buyerIp || "").slice(0, 64),
+    buyerUserAgent: String(buyerUserAgent || "").slice(0, 240),
     userId,
     userName: String(userName || "Pelanggan").trim(),
     userEmail: String(userEmail || "").trim(),
+    userPhone: String(userPhone || "").trim().slice(0, 30),
     planName: withAndroid
       ? "Arva Nexmus Lifetime (Windows + Smartphone Android)"
       : "Arva Nexmus Lifetime (Desktop Windows)",
@@ -237,18 +272,43 @@ function createOrder({ userId, userName, userEmail, quantity = 1, includeAndroid
     includeAndroid: withAndroid,
     unitPrice,
     totalAmount,
+    uniqueCode,
+    payableAmount,
+    expiresAt,
     status: "pending_payment", // pending_payment | awaiting_verification | paid | rejected
+    paymentBank: "",
     paymentSender: "",
     paymentNote: String(notes || "").trim(),
+    proofFile: "",
     issuedLicenseKeys: [],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
   };
 
   const store = loadStore();
   store.orders.push(order);
   saveStore(store);
   return { ok: true, order };
+}
+
+function submitPaymentProof(codeOrId, userId, { bankName = "", senderName = "", paymentNote = "", proofFile = "" }) {
+  const store = loadStore();
+  const order = store.orders.find((o) => (o.orderCode === codeOrId || o.id === codeOrId) && o.userId === userId);
+  if (!order) return { ok: false, message: "Pesanan tidak ditemukan." };
+  if (order.status === "paid") return { ok: false, message: "Pesanan ini sudah lunas." };
+
+  if (bankName) order.paymentBank = String(bankName).trim().slice(0, 120);
+  order.paymentSender = String(senderName || order.userName).trim().slice(0, 80);
+  if (paymentNote) order.paymentNote = String(paymentNote).trim().slice(0, 300);
+  if (proofFile) order.proofFile = path.basename(String(proofFile));
+  order.status = "awaiting_verification";
+  order.updatedAt = new Date().toISOString();
+  saveStore(store);
+  return {
+    ok: true,
+    order,
+    message: "Bukti transfer berhasil dikirim. Menunggu verifikasi administrator.",
+  };
 }
 
 function confirmPayment(orderId, userId, { senderName = "", paymentNote = "" }) {
@@ -318,15 +378,18 @@ function rejectOrder(orderId, reason = "") {
 }
 
 module.exports = {
+  PROOFS_DIR,
   getCatalog,
   loadBonuses,
   updateBonusModule,
   getUserLmsProgress,
   toggleUserLmsProgress,
+  findOrderByCode,
   listAllOrders,
   listOrdersByUser,
   createOrder,
   confirmPayment,
+  submitPaymentProof,
   approveOrder,
   rejectOrder,
 };

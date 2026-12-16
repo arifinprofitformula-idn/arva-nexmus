@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1120" />
+    <title>Checkout Lisensi — Arva Nexmus</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --navy: #0B1120;
+        --emerald: #00DFB0;
+        --primary: #2563EB;
+        --primary-hover: #1D4ED8;
+        --bg: #F8FAFC;
+        --surface: #FFFFFF;
+        --muted-bg: #F1F5F9;
+        --border: #E2E8F0;
+        --text: #0F172A;
+        --muted: #475569;
+        --success-bg: #ECFDF5;
+        --success-border: #A7F3D0;
+        --success-text: #047857;
+        --warn-bg: #FFFBEB;
+        --warn-border: #FDE68A;
+        --warn-text: #92400E;
+        --danger-bg: #FEF2F2;
+        --danger-text: #B91C1C;
+        --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+        --font-ui: "Inter", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-ui);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .hidden { display: none !important; }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-inner {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 14px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text);
+      }
+      .brand img { width: 32px; height: 32px; object-fit: contain; }
+      .brand-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: 0.03em; }
+      .brand-title span { color: #059669; }
+      .brand-sub { display: block; font-size: 11px; color: var(--muted); }
+      .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+      .checkout-grid {
+        display: grid;
+        grid-template-columns: 400px minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+      }
+      .hero-panel {
+        background: radial-gradient(360px 260px at 15% 10%, rgba(0, 223, 176, 0.16), transparent 65%),
+                    radial-gradient(360px 260px at 90% 90%, rgba(59, 130, 246, 0.22), transparent 65%),
+                    var(--navy);
+        color: #F8FAFC;
+        border-radius: 20px;
+        padding: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        position: sticky;
+        top: 84px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(0, 223, 176, 0.16);
+        color: var(--emerald);
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        margin-bottom: 14px;
+      }
+      .hero-panel h1 {
+        margin: 0 0 10px;
+        font-family: var(--font-display);
+        font-size: 24px;
+        line-height: 1.25;
+      }
+      .hero-panel p {
+        margin: 0 0 20px;
+        color: #CBD5E1;
+        font-size: 13.5px;
+      }
+      .check-list {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        font-size: 13.5px;
+        color: #E2E8F0;
+      }
+      .check-list li { display: flex; gap: 10px; align-items: flex-start; }
+      .check-dot {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: rgba(0, 223, 176, 0.18);
+        color: var(--emerald);
+        display: inline-grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 700;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+      .hero-foot {
+        padding-top: 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 12px;
+        color: #94A3B8;
+      }
+
+      .form-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+      }
+      .card-title-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 18px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .card-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: #EFF6FF;
+        color: var(--primary);
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-family: var(--font-display);
+      }
+      .card-title-row h2 { margin: 0; font-family: var(--font-display); font-size: 19px; }
+      .card-title-row small { color: var(--muted); font-size: 13px; }
+
+      .sec-label {
+        font-size: 13px;
+        font-weight: 700;
+        margin: 0 0 10px;
+        display: block;
+      }
+      .plan-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .plan-opt {
+        position: relative;
+        border: 1.5px solid var(--border);
+        border-radius: 14px;
+        padding: 16px;
+        cursor: pointer;
+        background: var(--surface);
+        transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+      }
+      .plan-opt input { position: absolute; opacity: 0; }
+      .plan-opt.active {
+        border-color: var(--primary);
+        background: #F8FAFF;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      }
+      .plan-tag {
+        position: absolute;
+        top: -10px;
+        left: 14px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .plan-name { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+      .plan-price { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--primary); }
+      .plan-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+      .qty-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .qty-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+      .qty-pill {
+        height: 36px;
+        min-width: 46px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .qty-pill.active {
+        background: var(--navy);
+        color: #fff;
+        border-color: var(--navy);
+      }
+
+      .total-box {
+        background: #F8FAFC;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .total-amount {
+        font-family: var(--font-display);
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--primary);
+        text-align: right;
+      }
+      .total-sub { font-size: 12px; color: var(--muted); text-align: right; }
+
+      .user-chip {
+        background: #EFF6FF;
+        border: 1px solid #BFDBFE;
+        border-radius: 12px;
+        padding: 11px 14px;
+        font-size: 13px;
+        margin-bottom: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .auth-notice {
+        background: var(--muted-bg);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-bottom: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .auth-notice a { color: var(--primary); font-weight: 600; text-decoration: none; }
+
+      .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .span-2 { grid-column: span 2; }
+      .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+      .field label { font-size: 12.5px; font-weight: 600; }
+      .input, textarea.input {
+        width: 100%;
+        height: 44px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 14px;
+      }
+      textarea.input { height: 76px; padding: 10px 12px; resize: vertical; }
+      .input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+
+      .agree-box {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--muted-bg);
+        font-size: 12.5px;
+        color: var(--muted);
+        margin: 14px 0 18px;
+        cursor: pointer;
+      }
+      .agree-box input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--primary); }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 46px;
+        padding: 0 18px;
+        border-radius: 12px;
+        border: 1px solid transparent;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background-color 140ms ease;
+      }
+      .btn-sm { height: 36px; padding: 0 14px; font-size: 13px; border-radius: 10px; }
+      .btn-block { width: 100%; }
+      .btn-primary { background: var(--primary); color: #fff; }
+      .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+      .btn-primary:disabled { opacity: 0.7; cursor: not-allowed; }
+      .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+      .btn-secondary:hover { background: var(--muted-bg); }
+
+      .alert-err {
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--danger-bg);
+        color: var(--danger-text);
+        font-size: 13px;
+        margin-bottom: 14px;
+      }
+
+      .success-box {
+        margin-top: 16px;
+        padding: 18px;
+        border-radius: 14px;
+        background: var(--success-bg);
+        border: 1px solid var(--success-border);
+        color: var(--success-text);
+      }
+      .success-box h3 { margin: 0 0 6px; font-size: 15px; }
+      .success-box p { margin: 0 0 14px; font-size: 13px; color: #065F46; }
+      .success-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; justify-content: center; }
+
+      .warn-note {
+        margin-top: 18px;
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-text);
+        font-size: 12.5px;
+      }
+      .warn-note strong { display: block; margin-bottom: 4px; }
+
+      @media (max-width: 900px) {
+        .checkout-grid { grid-template-columns: 1fr; }
+        .hero-panel { position: static; }
+        .plan-grid, .form-grid { grid-template-columns: 1fr; }
+        .span-2 { grid-column: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/" class="brand">
+          <img src="/icons/icon-192.png" alt="" />
+          <div>
+            <span class="brand-title">ARVA <span>NEXMUS</span></span>
+            <span class="brand-sub">by Arva Kreasi Digital</span>
+          </div>
+        </a>
+        <div class="topbar-right">
+          <a href="/" class="btn btn-secondary btn-sm">Beranda</a>
+          <a href="/login?next=%2Fcheckout" class="btn btn-primary btn-sm" id="topAuthBtn">Masuk</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="checkout-grid">
+        <!-- LEFT: BRAND SUMMARY -->
+        <aside class="hero-panel">
+          <span class="pill">AKSES LIFETIME · 7 BONUS EKSKLUSIF</span>
+          <h1>Arva Nexmus Suite</h1>
+          <p>Sekali bayar untuk lisensi Lifetime. Kelola multi-akun terisolasi di Windows Desktop dan Smartphone Android dengan koneksi VPS aman.</p>
+          <ul class="check-list">
+            <li><span class="check-dot">✓</span><span><strong>Desktop Windows Portable (.exe)</strong> — tanpa batas jendela, isolasi sesi &amp; cookie per akun.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Opsi Smartphone Android (.apk)</strong> — pasang langsung tanpa Play Store, 0 beban RAM server.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Proxy VPS SSH &amp; UDP Suara 2-Arah</strong> — verifikasi bukti egress 3-lapis, lokasi terkunci.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>7 Modul Bonus Eksklusif Member</strong> — panduan praktis &amp; formula produksi konten AI.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Dokumen Persetujuan Elektronik (PDF)</strong> — otomatis terunduh sah sesuai UU ITE.</span></li>
+          </ul>
+          <div class="hero-foot">
+            Aktivasi lisensi terhubung ke Member Area Arva Nexmus. Pembayaran diverifikasi manual via bukti transfer dengan kode unik.
+          </div>
+        </aside>
+
+        <!-- RIGHT: CHECKOUT FORM -->
+        <section class="form-card">
+          <div class="card-title-row">
+            <div class="card-icon">AN</div>
+            <div>
+              <h2>Formulir Pembelian Lisensi</h2>
+              <small>Pilih paket lisensi Lifetime yang Anda butuhkan di bawah ini</small>
+            </div>
+          </div>
+
+          <form id="checkoutForm" autocomplete="off">
+            <span class="sec-label">Pilih paket</span>
+            <div class="plan-grid">
+              <label class="plan-opt" id="optDesktop">
+                <input type="radio" name="planType" value="desktop" />
+                <div class="plan-name">Desktop Windows</div>
+                <div class="plan-price" id="priceDesktop">Rp 149.000</div>
+                <div class="plan-sub">1 Perangkat Windows · Lifetime</div>
+              </label>
+
+              <label class="plan-opt active" id="optBundle">
+                <span class="plan-tag">TERPOPULER</span>
+                <input type="radio" name="planType" value="bundle" checked />
+                <div class="plan-name">Desktop + Android</div>
+                <div class="plan-price" id="priceBundle">Rp 199.000</div>
+                <div class="plan-sub">Windows + HP Android (2 Slot) · Lifetime</div>
+              </label>
+            </div>
+
+            <div class="qty-row">
+              <span class="sec-label" style="margin:0;">Jumlah Lisensi</span>
+              <div class="qty-pills" id="qtyPills">
+                <button type="button" class="qty-pill active" data-qty="1">1</button>
+                <button type="button" class="qty-pill" data-qty="2">2</button>
+                <button type="button" class="qty-pill" data-qty="3">3</button>
+                <button type="button" class="qty-pill" data-qty="5">5</button>
+              </div>
+            </div>
+
+            <div class="total-box">
+              <div>
+                <strong>Total bayar</strong>
+                <div style="font-size:12px; color:var(--muted);">Kode unik 3 digit ditambahkan saat pesanan dibuat</div>
+              </div>
+              <div>
+                <div class="total-amount" id="totalDisplay">Rp 199.000</div>
+                <div class="total-sub" id="totalDetail">Desktop + Android · 1 Lisensi Lifetime</div>
+              </div>
+            </div>
+
+            <!-- Logged-in chip OR Guest registration fields -->
+            <div id="loggedInBox" class="user-chip hidden">
+              <div>
+                <strong id="loggedUserName">—</strong> · <span id="loggedUserEmail" style="color:var(--muted);">—</span>
+              </div>
+              <span style="font-size:11.5px; font-weight:700; color:var(--primary);">Akun Terhubung</span>
+            </div>
+
+            <div id="guestBox">
+              <div class="auth-notice">
+                <span>Isi data di bawah untuk membuat akun member sekaligus checkout.</span>
+                <a href="/login?next=%2Fcheckout">Sudah punya akun? Masuk &rarr;</a>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inpName">Nama Lengkap</label>
+                  <input id="inpName" class="input" type="text" placeholder="Nama lengkap Anda" />
+                </div>
+                <div class="field">
+                  <label for="inpEmail">Email Aktif</label>
+                  <input id="inpEmail" class="input" type="email" placeholder="nama@email.com" />
+                </div>
+                <div class="field span-2">
+                  <label for="inpPassword">Buat Password Akun Member (min. 6 karakter)</label>
+                  <input id="inpPassword" class="input" type="password" placeholder="Digunakan untuk login ke Member Area" />
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="inpPhone">Nomor WhatsApp Aktif</label>
+              <input id="inpPhone" class="input" type="tel" placeholder="08xxxxxxxxxx atau 628xxxxxxxxxx" required />
+            </div>
+
+            <div class="field">
+              <label for="inpNotes">Catatan (opsional)</label>
+              <textarea id="inpNotes" class="input" placeholder="Catatan tambahan untuk admin (opsional)"></textarea>
+            </div>
+
+            <label class="agree-box">
+              <input type="checkbox" id="chkAgree" required />
+              <span>
+                Saya telah membaca, memahami, dan menyetujui <strong>Syarat &amp; Ketentuan</strong>, <strong>Kebijakan Penggunaan</strong>, serta <strong>Disclaimer</strong> Arva Nexmus (Arva Kreasi Digital). Dokumen Bukti Persetujuan Elektronik (PDF) akan otomatis diunduh saat pesanan dibuat.
+              </span>
+            </label>
+
+            <div id="checkoutError" class="alert-err hidden"></div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="btnSubmitOrder">
+              Buat Pesanan &amp; Unduh Persetujuan (PDF)
+            </button>
+          </form>
+
+          <!-- SUCCESS BOX AFTER ORDER CREATED + AUTO PDF DOWNLOAD -->
+          <div id="orderCreatedBox" class="success-box hidden">
+            <h3 id="createdTitle">Pesanan Dibuat &amp; Dokumen PDF Diunduh</h3>
+            <p id="createdDesc">
+              File surat persetujuan elektronik otomatis diunduh ke perangkat Anda. Klik Lanjutkan untuk menuju halaman pembayaran.
+            </p>
+            <a href="#" class="btn btn-primary btn-block" id="btnGoPayment">&rarr; Lanjutkan ke Pembayaran</a>
+            <div class="success-actions">
+              <a href="#" class="btn btn-secondary btn-sm" id="btnRedownloadPdf" download>Unduh Ulang PDF</a>
+              <a href="#" class="btn btn-secondary btn-sm" id="btnViewPdf" target="_blank" rel="noopener">Lihat PDF</a>
+            </div>
+          </div>
+
+          <div class="warn-note">
+            <strong>Gunakan aplikasi secara bertanggung jawab</strong>
+            Arva Nexmus adalah perangkat lunak independen milik Arva Kreasi Digital (bukan afiliasi Meta/Muse). Dilarang menggunakan layanan untuk aktivitas yang melanggar hukum RI atau mengakses akun/server tanpa izin sah.
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        const $ = (id) => document.getElementById(id);
+        let basePrice = 149000;
+        let androidPrice = 50000;
+        let quantity = 1;
+        let includeAndroid = true;
+        let currentUser = null;
+
+        const fmt = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
+
+        function updateTotals() {
+          const unit = basePrice + (includeAndroid ? androidPrice : 0);
+          const total = unit * quantity;
+          $("priceDesktop").textContent = fmt(basePrice);
+          $("priceBundle").textContent = fmt(basePrice + androidPrice);
+          $("totalDisplay").textContent = fmt(total);
+          $("totalDetail").textContent = `${includeAndroid ? "Desktop + Android" : "Desktop Windows"} · ${quantity} Lisensi Lifetime`;
+          $("optDesktop").classList.toggle("active", !includeAndroid);
+          $("optBundle").classList.toggle("active", includeAndroid);
+        }
+
+        // Support query params (?plan=desktop&qty=2)
+        const qs = new URLSearchParams(window.location.search);
+        if (qs.get("plan") === "desktop") {
+          includeAndroid = false;
+          document.querySelector('input[value="desktop"]').checked = true;
+        }
+        const qQty = parseInt(qs.get("qty"), 10);
+        if (qQty >= 1 && qQty <= 20) quantity = qQty;
+
+        document.querySelectorAll('input[name="planType"]').forEach((r) => {
+          r.addEventListener("change", () => {
+            includeAndroid = r.value === "bundle";
+            updateTotals();
+          });
+        });
+
+        $("qtyPills").addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-qty]");
+          if (!btn) return;
+          quantity = parseInt(btn.dataset.qty, 10) || 1;
+          document.querySelectorAll(".qty-pill").forEach((b) => b.classList.toggle("active", b === btn));
+          updateTotals();
+        });
+
+        // Load catalog prices & auth session
+        fetch("/api/catalog")
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.catalog) {
+              basePrice = Number(d.catalog.baseLicensePrice) || 149000;
+              androidPrice = Number(d.catalog.androidAddonPrice) || 50000;
+              updateTotals();
+            }
+          })
+          .catch(() => {});
+
+        fetch("/api/auth/me")
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.authenticated && d.user) {
+              currentUser = d.user;
+              $("loggedInBox").classList.remove("hidden");
+              $("guestBox").classList.add("hidden");
+              $("loggedUserName").textContent = d.user.name || d.user.username;
+              $("loggedUserEmail").textContent = d.user.email || d.user.username;
+              $("topAuthBtn").textContent = "Member Area";
+              $("topAuthBtn").href = "/app";
+            }
+          })
+          .catch(() => {});
+
+        updateTotals();
+
+        $("checkoutForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const errEl = $("checkoutError");
+          errEl.classList.add("hidden");
+
+          if (!$("chkAgree").checked) {
+            errEl.textContent = "Centang persetujuan Syarat & Ketentuan terlebih dahulu.";
+            errEl.classList.remove("hidden");
+            return;
+          }
+
+          const payload = {
+            quantity,
+            includeAndroid,
+            phone: $("inpPhone").value.trim(),
+            notes: $("inpNotes").value.trim(),
+            agreed: true,
+          };
+          if (!currentUser) {
+            payload.name = $("inpName").value.trim();
+            payload.email = $("inpEmail").value.trim();
+            payload.password = $("inpPassword").value;
+          }
+
+          const btn = $("btnSubmitOrder");
+          btn.disabled = true;
+          btn.textContent = "Membuat pesanan & menyiapkan PDF…";
+
+          try {
+            const res = await fetch("/api/checkout/order", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+              throw new Error(data.message || "Gagal membuat pesanan.");
+            }
+
+            const ord = data.order;
+            const pdfUrl = data.pdfUrl;
+            const paymentUrl = data.paymentUrl;
+
+            // 1. Trigger automatic download of Electronic Agreement PDF
+            const a = document.createElement("a");
+            a.href = pdfUrl;
+            a.download = `Persetujuan-${ord.orderCode}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+
+            // 2. Show confirmation box with Payment & PDF links
+            $("createdTitle").textContent = `Pesanan ${ord.orderCode} Dibuat & Dokumen PDF Diunduh`;
+            $("createdDesc").textContent = `File Persetujuan-${ord.orderCode}.pdf otomatis diunduh ke perangkat Anda. Klik Lanjutkan untuk melihat instruksi transfer.`;
+            $("btnGoPayment").href = paymentUrl;
+            $("btnRedownloadPdf").href = pdfUrl;
+            $("btnRedownloadPdf").download = `Persetujuan-${ord.orderCode}.pdf`;
+            $("btnViewPdf").href = `${pdfUrl}?view=1`;
+
+            $("btnSubmitOrder").classList.add("hidden");
+            $("orderCreatedBox").classList.remove("hidden");
+            $("orderCreatedBox").scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch (err) {
+            errEl.textContent = err.message || "Terjadi kesalahan saat memproses pesanan.";
+            errEl.classList.remove("hidden");
+            btn.disabled = false;
+            btn.textContent = "Buat Pesanan & Unduh Persetujuan (PDF)";
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
