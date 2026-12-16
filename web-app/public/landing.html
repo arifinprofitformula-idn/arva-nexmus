@@ -61,7 +61,7 @@
             </svg>
           </button>
 
-          <a href="/checkout" class="btn btn-primary btn-sm">Beli Lisensi</a>
+          <a href="#harga" class="btn btn-primary btn-sm">Beli Lisensi</a>
           <a href="/login" class="btn btn-secondary btn-sm" id="navLoginBtn">Masuk</a>
 
           <button
@@ -131,14 +131,14 @@
             </p>
 
             <div class="hero-cta">
-              <a href="/login" class="btn btn-primary btn-lg" id="heroLoginBtn">
+              <a href="#harga" class="btn btn-primary btn-lg" id="heroBuyBtn">
                 <span>Mulai Sekarang</span>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
                   <path d="m12 5 7 7-7 7" />
                 </svg>
               </a>
-              <a href="#unduh" class="btn btn-dark-ghost btn-lg">Lihat Aplikasi &amp; Paket</a>
+              <a href="#unduh" class="btn btn-dark-ghost btn-lg">Lihat Aplikasi &amp; Unduh</a>
             </div>
           </div>
 
@@ -480,7 +480,7 @@
                 <li>Dukungan suara dua arah (mikrofon &amp; speaker)</li>
                 <li><strong>Termasuk 7 Video Bonus Eksklusif di Member Area</strong></li>
               </ul>
-              <a href="/login" class="btn btn-secondary btn-block price-cta-btn">Pilih Paket Windows</a>
+              <a href="/checkout?plan=desktop" class="btn btn-secondary btn-block price-cta-btn">Pilih Paket Windows &rarr;</a>
             </article>
 
             <!-- Plan 2: Windows + Android (Recommended) -->
@@ -499,7 +499,7 @@
                 <li>2 slot perangkat aktif (1 PC Windows + 1 Smartphone Android)</li>
                 <li><strong>Termasuk 7 Video Bonus Eksklusif di Member Area</strong></li>
               </ul>
-              <a href="/login" class="btn btn-primary btn-block price-cta-btn">Pilih Paket Windows + Android</a>
+              <a href="/checkout?plan=bundle" class="btn btn-primary btn-block price-cta-btn">Pilih Paket Windows + Android &rarr;</a>
             </article>
           </div>
 
@@ -589,7 +589,7 @@
                       <small>sudah termasuk di lisensi Rp 149.000 Lifetime</small>
                     </div>
                   </div>
-                  <a href="/login" class="btn btn-primary">Ambil Lisensi + 7 Bonus</a>
+                  <a href="#harga" class="btn btn-primary">Pilih Paket Lisensi + 7 Bonus</a>
                 </div>
               </div>
 
@@ -843,8 +843,8 @@
             <div class="final-cta-inner">
               <h2>Siap kelola akun Muse Anda jauh lebih rapi?</h2>
               <p>Bayar sekali seumur hidup (Lifetime), langsung dapat aplikasi Windows, opsi Android, dan 7 video panduan lengkap di Member Area.</p>
-              <a href="/login" class="btn btn-primary btn-lg" id="finalCtaBtn">
-                <span>Masuk &amp; Mulai Sekarang</span>
+              <a href="#harga" class="btn btn-primary btn-lg" id="finalBuyBtn">
+                <span>Pilih Paket &amp; Mulai Sekarang</span>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
                   <path d="m12 5 7 7-7 7" />
@@ -970,11 +970,9 @@
           .then((d) => {
             if (d && d.authenticated) {
               const map = [
-                ["navLoginBtn", "Workspace", false],
-                ["drawerLoginBtn", "Buka Workspace", false],
-                ["heroLoginBtn", "Buka Workspace", true],
-                ["mobileLoginBtn", "Buka Workspace", false],
-                ["finalCtaBtn", "Buka Workspace", true],
+                ["navLoginBtn", "Member Area", false],
+                ["drawerLoginBtn", "Buka Member Area", false],
+                ["mobileLoginBtn", "Buka Member Area", false],
               ];
               map.forEach(([id, label, hasSpan]) => {
                 const el = document.getElementById(id);
