@@ -1,13 +1,16 @@
 const path = require("path");
 const os = require("os");
 const dns = require("dns");
+const net = require("net");
 const express = require("express");
+const { WebSocketServer } = require("ws");
 
 dns.setDefaultResultOrder("ipv4first");
 
 const proxy = require("./core/proxy-core");
 const auth = require("./core/auth-store");
 const userData = require("./core/user-data");
+const remoteBrowser = require("./core/remote-browser");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
@@ -191,6 +194,7 @@ function getFullState(session) {
     activeVpsProfileId: userData.getActiveVpsProfileId(userId),
     vpsHeader: userData.getVpsHeaderInfo(userId),
     activityCount: userData.getActivities(userId).length,
+    browserRuntime: remoteBrowser.getRuntimeStats(userId),
     serverInfo: isAdmin
       ? {
           port: PORT,
@@ -220,6 +224,14 @@ app.get("/register", (req, res) => {
 app.get(["/app", "/app/*"], (req, res) => {
   if (!auth.getSession(req)) return res.redirect("/login");
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
+
+app.get("/browser/:accountId", (req, res) => {
+  const sess = auth.getSession(req);
+  if (!sess) return res.redirect("/login");
+  const acc = userData.findAccount(sess.userId, req.params.accountId);
+  if (!acc) return res.redirect("/app#accounts");
+  res.sendFile(path.join(PUBLIC_DIR, "browser.html"));
 });
 
 app.get("/api/health", (_req, res) => {
@@ -407,6 +419,7 @@ app.post("/api/proxy/start", async (req, res) => {
 app.post("/api/proxy/stop", async (req, res) => {
   try {
     const uid = req.user.userId;
+    remoteBrowser.closeAllForUser(uid);
     if (isTunnelOwnedBy(uid)) {
       await Promise.race([
         proxy.disconnect({ waitMs: 2000 }),
@@ -573,8 +586,96 @@ app.delete("/api/accounts/:id", (req, res) => {
   if (!removed) {
     return res.status(404).json({ ok: false, message: "Akun tidak ditemukan." });
   }
+  remoteBrowser.resetAccountSession(uid, req.params.id);
   userData.recordActivity(uid, "account", "Akun dihapus", `Label: ${removed.label}`, "warning");
-  res.json({ ok: true, accounts: userData.listAccounts(uid) });
+  res.json({ ok: true, accounts: userData.listAccounts(uid), browserRuntime: remoteBrowser.getRuntimeStats(uid) });
+});
+
+// ==================== CLOUD REMOTE BROWSER APIs ====================
+
+app.get("/api/browser/status", (req, res) => {
+  res.json({ ok: true, browserRuntime: remoteBrowser.getRuntimeStats(req.user.userId) });
+});
+
+app.post("/api/browser/:accountId/open", async (req, res) => {
+  try {
+    const uid = req.user.userId;
+    const acc = userData.findAccount(uid, req.params.accountId);
+    if (!acc) {
+      return res.status(404).json({ ok: false, message: "Akun tidak ditemukan." });
+    }
+    const profile = userData.loadMergedProfile(uid);
+    const mode = req.body?.mode === "signup" ? "signup" : "home";
+    const targetUrl =
+      mode === "signup"
+        ? proxy.normalizeMusePortalUrl(profile.museSignupUrl)
+        : proxy.normalizeMuseHomeUrl(profile.museHomeUrl);
+
+    const socksPort = isTunnelOwnedBy(uid)
+      ? Number(proxy.getActiveProfile()?.localPort || profile.localPort || proxy.DEFAULT_LOCAL_PORT)
+      : null;
+
+    const result = await remoteBrowser.openSession({
+      userId: uid,
+      accountId: acc.id,
+      accountLabel: acc.label,
+      url: targetUrl,
+      socksPort,
+    });
+
+    if (!result.ok) {
+      return res.status(400).json({ ...result, browserRuntime: remoteBrowser.getRuntimeStats(uid) });
+    }
+
+    userData.recordActivity(
+      uid,
+      "account",
+      mode === "signup" ? "Browser pendaftaran dibuka" : "Browser akun dibuka",
+      `${acc.label} (${socksPort ? `Proxy SOCKS5 :${socksPort}` : "Koneksi langsung VPS"})`,
+      "success"
+    );
+
+    res.json({
+      ...result,
+      account: { id: acc.id, label: acc.label, email: acc.email || "", status: acc.status },
+      browserRuntime: remoteBrowser.getRuntimeStats(uid),
+    });
+  } catch (e) {
+    res.status(500).json({ ok: false, message: safeErrorMessage(e, "Gagal membuka browser terisolasi.") });
+  }
+});
+
+app.post("/api/browser/:accountId/close", (req, res) => {
+  const uid = req.user.userId;
+  remoteBrowser.closeSession(uid, req.params.accountId);
+  res.json({ ok: true, message: "Sesi browser ditutup.", browserRuntime: remoteBrowser.getRuntimeStats(uid) });
+});
+
+app.post("/api/browser/:accountId/reset", (req, res) => {
+  const uid = req.user.userId;
+  const acc = userData.findAccount(uid, req.params.accountId);
+  if (!acc) return res.status(404).json({ ok: false, message: "Akun tidak ditemukan." });
+  const result = remoteBrowser.resetAccountSession(uid, acc.id);
+  userData.recordActivity(uid, "account", "Session browser direset", `Akun: ${acc.label}`, "warning");
+  res.json({ ...result, browserRuntime: remoteBrowser.getRuntimeStats(uid) });
+});
+
+app.post("/api/browser/close-all", (req, res) => {
+  const uid = req.user.userId;
+  const count = remoteBrowser.closeAllForUser(uid);
+  userData.recordActivity(uid, "system", "Semua sesi browser ditutup", `${count} sesi dihentikan.`, "info");
+  res.json({
+    ok: true,
+    message: count > 0 ? `${count} sesi browser ditutup.` : "Tidak ada sesi browser yang aktif.",
+    browserRuntime: remoteBrowser.getRuntimeStats(uid),
+  });
+});
+
+app.post("/api/browser/prune", (req, res) => {
+  const uid = req.user.userId;
+  const result = remoteBrowser.pruneUserCaches(uid);
+  userData.recordActivity(uid, "system", "Cache browser dibersihkan", result.message, "info");
+  res.json({ ...result, browserRuntime: remoteBrowser.getRuntimeStats(uid) });
 });
 
 // --- Backup Export & Restore (Scoped to req.user.userId, no credentials) ---
@@ -747,8 +848,75 @@ const server = app.listen(PORT, HOST, () => {
   console.log("==================================================\n");
 });
 
+// ==================== WEBSOCKET VNC BRIDGE (/ws/browser/:accountId) ====================
+
+const wss = new WebSocketServer({ noServer: true });
+
+server.on("upgrade", (req, socket, head) => {
+  const match = /^\/ws\/browser\/([a-zA-Z0-9_-]+)/.exec(req.url || "");
+  if (!match) {
+    socket.destroy();
+    return;
+  }
+
+  const sess = auth.getSession(req);
+  if (!sess) {
+    socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+
+  const accountId = match[1];
+  const browserSess = remoteBrowser.touchSession(sess.userId, accountId);
+  if (!browserSess) {
+    socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    const tcp = net.createConnection({ host: "127.0.0.1", port: browserSess.vncPort });
+
+    tcp.on("data", (chunk) => {
+      if (ws.readyState === ws.OPEN) {
+        try {
+          ws.send(chunk, { binary: true });
+        } catch {
+          tcp.destroy();
+        }
+      }
+    });
+
+    ws.on("message", (msg) => {
+      remoteBrowser.touchSession(sess.userId, accountId);
+      if (!tcp.destroyed) {
+        tcp.write(Buffer.isBuffer(msg) ? msg : Buffer.from(msg));
+      }
+    });
+
+    const cleanup = () => {
+      try {
+        if (!tcp.destroyed) tcp.destroy();
+      } catch {
+        /* ignore */
+      }
+      try {
+        if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close();
+      } catch {
+        /* ignore */
+      }
+    };
+
+    tcp.on("error", cleanup);
+    tcp.on("close", cleanup);
+    ws.on("error", cleanup);
+    ws.on("close", cleanup);
+  });
+});
+
 process.on("SIGINT", async () => {
-  console.log("\nMenutup server & memutus koneksi...");
+  console.log("\nMenutup server, browser terisolasi & memutus koneksi...");
+  remoteBrowser.closeAllSessions();
   await Promise.race([proxy.disconnect({ waitMs: 1500 }), sleep(2000)]);
   server.close(() => process.exit(0));
 });

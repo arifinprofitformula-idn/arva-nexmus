@@ -1,0 +1,31 @@
+{
+  "activeVpsProfileId": "cde50ee9-04e1-495b-8f1e-295d8fd4b0ed",
+  "vpsProfiles": [
+    {
+      "id": "cde50ee9-04e1-495b-8f1e-295d8fd4b0ed",
+      "name": "Profil utama",
+      "vpsIp": "43.128.109.56",
+      "sshPort": 22,
+      "sshUser": "ubuntu",
+      "sshAuth": "password",
+      "sshPassword": "!@BagusinBisnis2026",
+      "privateKeyPath": "",
+      "keyPassphrase": "",
+      "localPort": 1080
+    }
+  ],
+  "lastGeo": {
+    "profileId": "cde50ee9-04e1-495b-8f1e-295d8fd4b0ed",
+    "viaIp": "43.128.109.56",
+    "countryCode": "SG",
+    "country": "Singapore",
+    "at": "2026-12-16T08:12:36.403Z"
+  },
+  "museSimpleMode": true,
+  "museLightMode": false,
+  "museMaxWindows": 4,
+  "museIdleMinutes": 10,
+  "museLeakGuard": false,
+  "museSignupUrl": "https://muse.ai/join",
+  "museHomeUrl": "https://muse.ai/"
+}

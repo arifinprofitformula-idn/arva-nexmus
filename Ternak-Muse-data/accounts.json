@@ -1,0 +1,22 @@
+[
+  {
+    "id": "bd51b072-4e39-48a8-ae96-4e89b5f89e51",
+    "label": "Muse 01",
+    "email": "galih@bagusinbisnis.biz.id",
+    "status": "registering",
+    "partition": "persist:muse-bd51b072-4e39-48a8-ae96-4e89b5f89e51",
+    "notes": "",
+    "createdAt": "2026-12-16T08:04:11.671Z",
+    "updatedAt": "2026-12-16T08:06:23.593Z"
+  },
+  {
+    "id": "1e7747cc-bbdf-4f4e-ad31-1db65a612045",
+    "label": "Muse 02",
+    "email": "",
+    "status": "registering",
+    "partition": "persist:muse-1e7747cc-bbdf-4f4e-ad31-1db65a612045",
+    "notes": "",
+    "createdAt": "2026-12-16T08:09:37.713Z",
+    "updatedAt": "2026-12-16T08:30:42.960Z"
+  }
+]

@@ -509,6 +509,7 @@ function renderAccounts() {
 
   const homeUrl = state.data?.profile?.museHomeUrl || "https://muse.ai/";
   const signupUrl = state.data?.profile?.museSignupUrl || "https://muse.ai/join";
+  const openSet = new Set(state.data?.browserRuntime?.openAccountIds || []);
 
   if (!showGrid) {
     $("accountsTableBody").innerHTML = pageItems
@@ -519,7 +520,10 @@ function renderAccounts() {
             <div class="cell-with-avatar">
               <span class="acc-avatar">${escapeHtml(getInitials(acc.label))}</span>
               <div>
-                <div class="cell-primary">${escapeHtml(acc.label)}</div>
+                <div class="cell-primary">
+                  ${escapeHtml(acc.label)}
+                  ${openSet.has(acc.id) ? `<span class="badge badge-success" style="margin-left:6px; font-size:10px;">Aktif</span>` : ""}
+                </div>
                 ${acc.notes ? `<div class="cell-sub">${escapeHtml(acc.notes)}</div>` : ""}
               </div>
             </div>
@@ -531,20 +535,25 @@ function renderAccounts() {
           <td>${renderBadge(acc.status)}</td>
           <td class="cell-muted">${escapeHtml(formatDate(acc.updatedAt || acc.createdAt))}</td>
           <td class="text-right">
-            <div class="action-menu-wrap">
-              <button type="button" class="icon-btn btn-row-menu" data-menu-id="${escapeHtml(acc.id)}" aria-label="Menu tindakan">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="5" r="1" />
-                  <circle cx="12" cy="12" r="1" />
-                  <circle cx="12" cy="19" r="1" />
-                </svg>
-              </button>
-              <div class="dropdown-menu row-dropdown hidden" id="rowMenu-${escapeHtml(acc.id)}">
-                <a class="dropdown-item" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka Layanan</a>
-                <a class="dropdown-item" href="${escapeHtml(signupUrl)}" target="_blank" rel="noopener">Buka Pendaftaran</a>
-                <button type="button" class="dropdown-item btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit Akun</button>
-                <div class="dropdown-divider"></div>
-                <button type="button" class="dropdown-item danger btn-del-acc" data-id="${escapeHtml(acc.id)}">Hapus Akun</button>
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              <a class="btn btn-primary btn-xs" href="/browser/${encodeURIComponent(acc.id)}" target="_blank" rel="noopener">Buka Browser</a>
+              <div class="action-menu-wrap">
+                <button type="button" class="icon-btn btn-row-menu" data-menu-id="${escapeHtml(acc.id)}" aria-label="Menu tindakan">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="5" r="1" />
+                    <circle cx="12" cy="12" r="1" />
+                    <circle cx="12" cy="19" r="1" />
+                  </svg>
+                </button>
+                <div class="dropdown-menu row-dropdown hidden" id="rowMenu-${escapeHtml(acc.id)}">
+                  <a class="dropdown-item" href="/browser/${encodeURIComponent(acc.id)}" target="_blank" rel="noopener">Buka Browser Terisolasi</a>
+                  <a class="dropdown-item" href="/browser/${encodeURIComponent(acc.id)}?mode=signup" target="_blank" rel="noopener">Buka Daftar (Terisolasi)</a>
+                  <a class="dropdown-item" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka di Tab Biasa</a>
+                  <button type="button" class="dropdown-item btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit Akun</button>
+                  <button type="button" class="dropdown-item btn-reset-session" data-id="${escapeHtml(acc.id)}">Reset Session &amp; Cookie</button>
+                  <div class="dropdown-divider"></div>
+                  <button type="button" class="dropdown-item danger btn-del-acc" data-id="${escapeHtml(acc.id)}">Hapus Akun</button>
+                </div>
               </div>
             </div>
           </td>
@@ -560,7 +569,10 @@ function renderAccounts() {
             <div class="cell-with-avatar">
               <span class="acc-avatar">${escapeHtml(getInitials(acc.label))}</span>
               <div>
-                <div class="cell-primary">${escapeHtml(acc.label)}</div>
+                <div class="cell-primary">
+                  ${escapeHtml(acc.label)}
+                  ${openSet.has(acc.id) ? `<span class="badge badge-success" style="margin-left:6px; font-size:10px;">Aktif</span>` : ""}
+                </div>
                 <div class="cell-sub">${escapeHtml(acc.email || "Email belum diisi")}</div>
               </div>
             </div>
@@ -568,8 +580,10 @@ function renderAccounts() {
           </div>
           ${acc.notes ? `<p class="body-muted">${escapeHtml(acc.notes)}</p>` : ""}
           <div class="acc-grid-actions">
-            <a class="btn btn-primary btn-xs" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka</a>
+            <a class="btn btn-primary btn-xs" href="/browser/${encodeURIComponent(acc.id)}" target="_blank" rel="noopener">Buka Browser</a>
+            <a class="btn btn-secondary btn-xs" href="/browser/${encodeURIComponent(acc.id)}?mode=signup" target="_blank" rel="noopener">Daftar</a>
             ${acc.email ? `<button type="button" class="btn btn-secondary btn-xs btn-copy-email" data-email="${escapeHtml(acc.email)}">Salin</button>` : ""}
+            <button type="button" class="btn btn-secondary btn-xs btn-reset-session" data-id="${escapeHtml(acc.id)}">Reset Session</button>
             <button type="button" class="btn btn-secondary btn-xs btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit</button>
             <button type="button" class="btn btn-danger-ghost btn-xs btn-del-acc" data-id="${escapeHtml(acc.id)}">Hapus</button>
           </div>
@@ -864,11 +878,23 @@ function handleRestoreFile(file) {
 
 // ==================== LOADERS ====================
 
+function renderBrowserRuntime(rt) {
+  const badge = $("browserRuntimeBadge");
+  if (!badge || !rt) return;
+  const openCount = (rt.openAccountIds || []).length;
+  badge.textContent = `Browser ${openCount}/${rt.maxSessions || 2}`;
+  badge.className = `badge ${openCount > 0 ? "badge-success" : "badge-neutral"}`;
+  badge.title = rt.supported
+    ? `Sesi browser terisolasi aktif (${rt.activeCount}/${rt.maxSessions} global)`
+    : rt.reason || "Memerlukan VPS Linux dengan Chromium + Xvfb + x11vnc";
+}
+
 function applyState(data, refillForm = true) {
   state.data = data;
   renderUserIdentity(data);
   renderConnectionIndicators(data);
   renderOverview(data);
+  renderBrowserRuntime(data.browserRuntime);
   renderAccounts();
   renderInstallAndSystem(data);
   if (refillForm) {
@@ -949,6 +975,33 @@ function bindEvents() {
       closeAllActionMenus();
       const acc = (state.data?.accounts || []).find((a) => a.id === editAcc.dataset.id);
       if (acc) openAccountDrawer(acc);
+      return;
+    }
+
+    const resetSess = e.target.closest(".btn-reset-session");
+    if (resetSess) {
+      closeAllActionMenus();
+      const acc = (state.data?.accounts || []).find((a) => a.id === resetSess.dataset.id);
+      if (!acc) return;
+      openConfirmModal({
+        title: "Reset Session & Cookie?",
+        desc: `Sesi browser & cookie tersimpan untuk akun "${acc.label}" akan dihapus bersih. Anda perlu login ulang di akun ini.`,
+        okLabel: "Ya, Reset Session",
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          const res = await api(`/api/browser/${acc.id}/reset`, { method: "POST" });
+          if (res.browserRuntime) {
+            state.data.browserRuntime = res.browserRuntime;
+            renderBrowserRuntime(res.browserRuntime);
+            renderAccounts();
+          }
+          void loadActivity();
+          toast(res.message || "Session direset.", "success");
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
       return;
     }
 
@@ -1096,6 +1149,30 @@ function bindEvents() {
   $("btnNextPage").addEventListener("click", () => {
     state.accPage++;
     renderAccounts();
+  });
+
+  // Cloud Remote Browser bulk controls
+  $("btnCloseAllBrowsers")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/browser/close-all", { method: "POST" });
+      if (res.browserRuntime) {
+        state.data.browserRuntime = res.browserRuntime;
+        renderBrowserRuntime(res.browserRuntime);
+        renderAccounts();
+      }
+      toast(res.message || "Semua sesi browser ditutup.", "info");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("btnPruneCache")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/browser/prune", { method: "POST" });
+      toast(res.message || "Cache browser dibersihkan.", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
   });
   window.addEventListener("resize", () => {
     if (state.page === "accounts") renderAccounts();

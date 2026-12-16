@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1120" />
+    <title>Remote Browser — Arva Nexmus</title>
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b1120;
+        color: #f8fafc;
+        font-family: "Inter", system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      .rb-toolbar {
+        height: 54px;
+        padding: 0 14px;
+        background: #0b1120;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+      .rb-left,
+      .rb-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .rb-title {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .rb-title strong {
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .rb-title span {
+        font-size: 11px;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .rb-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(148, 163, 184, 0.16);
+        color: #cbd5e1;
+        white-space: nowrap;
+      }
+      .rb-pill.connected {
+        background: rgba(0, 223, 176, 0.16);
+        color: #00dfb0;
+      }
+      .rb-pill.error {
+        background: rgba(239, 68, 68, 0.18);
+        color: #fca5a5;
+      }
+      .rb-btn {
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.06);
+        color: #f8fafc;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .rb-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .rb-btn.danger {
+        background: rgba(220, 38, 38, 0.2);
+        border-color: rgba(239, 68, 68, 0.35);
+        color: #fca5a5;
+      }
+      .rb-btn.danger:hover {
+        background: rgba(220, 38, 38, 0.35);
+      }
+      .rb-stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        background: #020617;
+        overflow: hidden;
+      }
+      #vncScreen {
+        width: 100%;
+        height: 100%;
+      }
+      .rb-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        background: rgba(11, 17, 32, 0.9);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px;
+        gap: 12px;
+      }
+      .rb-overlay.hidden {
+        display: none;
+      }
+      .rb-overlay h2 {
+        margin: 0;
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 20px;
+      }
+      .rb-overlay p {
+        margin: 0;
+        max-width: 460px;
+        font-size: 14px;
+        color: #cbd5e1;
+        line-height: 1.55;
+      }
+      @media (max-width: 720px) {
+        .rb-hide-mobile {
+          display: none;
+        }
+        .rb-toolbar {
+          padding: 0 10px;
+        }
+        .rb-btn {
+          padding: 0 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="rb-toolbar">
+      <div class="rb-left">
+        <a href="/app#accounts" class="rb-btn">&larr; Workspace</a>
+        <div class="rb-title">
+          <strong id="rbAccountName">Memuat sesi browser...</strong>
+          <span id="rbSessionMeta">Arva Nexmus Cloud Browser</span>
+        </div>
+        <span class="rb-pill" id="rbStatusPill">Menghubungkan...</span>
+      </div>
+
+      <div class="rb-right">
+        <button type="button" class="rb-btn rb-hide-mobile" id="btnCopyEmail">Salin Email</button>
+        <button type="button" class="rb-btn" id="btnPasteToRemote" title="Kirim teks ke clipboard browser remote">Kirim Teks</button>
+        <button type="button" class="rb-btn rb-hide-mobile" id="btnReconnect">Hubungkan Ulang</button>
+        <button type="button" class="rb-btn danger" id="btnCloseSession">Tutup Sesi</button>
+      </div>
+    </header>
+
+    <main class="rb-stage">
+      <div id="vncScreen"></div>
+      <div class="rb-overlay" id="rbOverlay">
+        <h2 id="rbOverlayTitle">Menyiapkan Browser Terisolasi...</h2>
+        <p id="rbOverlayDesc">Sedang menyalakan profil Chromium terpisah untuk akun Anda di server.</p>
+        <div style="display:flex; gap:10px; margin-top:6px;">
+          <button type="button" class="rb-btn" id="btnRetryOverlay">Coba Lagi</button>
+          <a href="/app#accounts" class="rb-btn">Kembali ke Kelola Akun</a>
+        </div>
+      </div>
+    </main>
+
+    <script type="module">
+      const accountId = decodeURIComponent(window.location.pathname.split("/").pop() || "");
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get("mode") === "signup" ? "signup" : "home";
+
+      const screenEl = document.getElementById("vncScreen");
+      const overlay = document.getElementById("rbOverlay");
+      const overlayTitle = document.getElementById("rbOverlayTitle");
+      const overlayDesc = document.getElementById("rbOverlayDesc");
+      const statusPill = document.getElementById("rbStatusPill");
+      const accNameEl = document.getElementById("rbAccountName");
+      const metaEl = document.getElementById("rbSessionMeta");
+
+      let rfb = null;
+      let accountEmail = "";
+
+      function setStatus(text, cls = "") {
+        statusPill.textContent = text;
+        statusPill.className = `rb-pill ${cls}`;
+      }
+
+      function showOverlay(title, desc) {
+        overlayTitle.textContent = title;
+        overlayDesc.textContent = desc;
+        overlay.classList.remove("hidden");
+      }
+
+      function hideOverlay() {
+        overlay.classList.add("hidden");
+      }
+
+      async function loadRFB() {
+        try {
+          const mod = await import("/novnc/core/rfb.js");
+          return mod.default;
+        } catch {
+          const mod = await import("https://cdn.jsdelivr.net/npm/@novnc/novnc@1.4.0/core/rfb.js");
+          return mod.default;
+        }
+      }
+
+      async function startAndConnect() {
+        setStatus("Menyiapkan...", "");
+        showOverlay("Menyiapkan Browser Terisolasi...", "Menghubungkan profil Chromium terpisah untuk akun Anda.");
+
+        try {
+          const res = await fetch(`/api/browser/${encodeURIComponent(accountId)}/open`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode }),
+          });
+          if (res.status === 401) {
+            window.location.href = "/login";
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.message || "Gagal membuka sesi browser.");
+          }
+
+          accountEmail = data.account?.email || "";
+          accNameEl.textContent = data.account?.label || "Akun";
+          metaEl.textContent =
+            data.session?.proxyRules && data.session.proxyRules !== "direct"
+              ? `Terisolasi · ${data.session.proxyRules}`
+              : "Terisolasi · Koneksi langsung VPS";
+
+          const RFB = await loadRFB();
+          if (rfb) {
+            try {
+              rfb.disconnect();
+            } catch {}
+          }
+
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const wsUrl = `${proto}//${window.location.host}/ws/browser/${encodeURIComponent(accountId)}`;
+          rfb = new RFB(screenEl, wsUrl);
+          rfb.scaleViewport = true;
+          rfb.resizeSession = false;
+          rfb.showDotCursor = true;
+
+          rfb.addEventListener("connect", () => {
+            setStatus("Terhubung", "connected");
+            hideOverlay();
+            if (accountEmail) {
+              try {
+                rfb.clipboardPasteFrom(accountEmail);
+              } catch {}
+            }
+          });
+
+          rfb.addEventListener("disconnect", (e) => {
+            setStatus("Terputus", "error");
+            showOverlay(
+              "Koneksi Browser Terputus",
+              e.detail?.clean
+                ? "Sesi browser telah ditutup."
+                : "Koneksi WebSocket ke browser terputus. Klik Coba Lagi untuk menyambung ulang."
+            );
+          });
+        } catch (err) {
+          setStatus("Gagal", "error");
+          showOverlay("Browser Belum Dapat Dibuka", err.message || String(err));
+        }
+      }
+
+      document.getElementById("btnCopyEmail").addEventListener("click", async () => {
+        if (!accountEmail) return alert("Email akun ini masih kosong.");
+        try {
+          await navigator.clipboard.writeText(accountEmail);
+        } catch {}
+        if (rfb) {
+          try {
+            rfb.clipboardPasteFrom(accountEmail);
+          } catch {}
+        }
+        setStatus("Email disalin", "connected");
+        setTimeout(() => setStatus("Terhubung", "connected"), 1500);
+      });
+
+      document.getElementById("btnPasteToRemote").addEventListener("click", () => {
+        const text = prompt("Ketik atau tempel teks untuk dikirim ke clipboard browser remote:", accountEmail || "");
+        if (text && rfb) {
+          try {
+            rfb.clipboardPasteFrom(text);
+            alert("Teks dikirim ke clipboard browser remote! Tekan Ctrl+V di dalam browser.");
+          } catch {}
+        }
+      });
+
+      document.getElementById("btnReconnect").addEventListener("click", startAndConnect);
+      document.getElementById("btnRetryOverlay").addEventListener("click", startAndConnect);
+
+      document.getElementById("btnCloseSession").addEventListener("click", async () => {
+        if (!confirm("Tutup sesi browser akun ini untuk membebaskan RAM server?")) return;
+        try {
+          await fetch(`/api/browser/${encodeURIComponent(accountId)}/close`, { method: "POST" });
+        } finally {
+          window.location.href = "/app#accounts";
+        }
+      });
+
+      startAndConnect();
+    </script>
+  </body>
+</html>
