@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Arva Nexmus</string>
+    <string name="brand_endorsement">by Arva Kreasi Digital</string>
+    <string name="activate_title">Aktifkan Arva Nexmus</string>
+    <string name="activate_desc">Masukkan kunci lisensi untuk menggunakan Arva Nexmus di perangkat ini. Aktivasi akan memakai satu slot perangkat.</string>
+    <string name="license_label">Kunci lisensi</string>
+    <string name="license_hint">ARVA-XXXX-XXXX-XXXX</string>
+    <string name="btn_paste">Tempel</string>
+    <string name="btn_activate">Aktifkan perangkat</string>
+    <string name="btn_activating">Memeriksa lisensi…</string>
+    <string name="device_details">Detail perangkat</string>
+    <string name="btn_copy_id">Salin ID</string>
+</resources>

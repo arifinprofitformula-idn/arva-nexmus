@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("arvaDesktop", {
+  // Window Chrome & Clipboard APIs
+  setWindowChrome: (opts) => ipcRenderer.invoke("ui:setWindowChrome", opts),
+  readClipboardText: () => ipcRenderer.invoke("clipboard:readText"),
+  writeClipboardText: (text) => ipcRenderer.invoke("clipboard:writeText", text),
+
+  // Update & Changelog APIs
+  checkUpdate: () => ipcRenderer.invoke("app:checkUpdate"),
+  openExternalUrl: (url) => ipcRenderer.invoke("app:openExternalUrl", url),
+
   // License APIs
   getLicenseStatus: () => ipcRenderer.invoke("license:getStatus"),
   activateLicense: (key) => ipcRenderer.invoke("license:activate", key),

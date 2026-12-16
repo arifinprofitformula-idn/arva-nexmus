@@ -6,12 +6,24 @@ npm-debug.log*
 web-app/data/
 desktop-app/Arva-Nexmus-data/
 desktop-app/dist/
+desktop-app/release/
+desktop-app/.secure-stage/
+assets-kit/
 data/
 .env
 .env.*
 
 # Legacy portable binary (71MB+)
 *.exe
+*.apk
+
+# Android build & signing secrets (NEVER commit release keystore!)
+android-app/.gradle/
+android-app/app/build/
+android-app/local.properties
+android-app/keystore.properties
+android-app/*.jks
+android-app/*.keystore
 
 # OS & editor files
 .DS_Store

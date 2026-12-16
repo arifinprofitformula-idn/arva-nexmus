@@ -9,6 +9,52 @@ const { APP_DIR, ensureAppDir } = require("./proxy-core");
 
 const LICENSE_FILE = path.join(APP_DIR, "license.json");
 const DEFAULT_SERVER = (process.env.ARVA_LICENSE_SERVER || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "");
+const LICENSE_SIGNING_SECRET =
+  process.env.ARVA_LICENSE_SIGNING_SECRET ||
+  "arva-nexmus-v1-hmac-seal-2026-arvakreasidigital";
+
+function computeHmacHex(canonical) {
+  return crypto
+    .createHmac("sha256", LICENSE_SIGNING_SECRET)
+    .update(canonical)
+    .digest("hex");
+}
+
+function timingSafeHexEqual(a, b) {
+  try {
+    const ba = Buffer.from(String(a || ""), "hex");
+    const bb = Buffer.from(String(b || ""), "hex");
+    if (ba.length === 0 || ba.length !== bb.length) return false;
+    return crypto.timingSafeEqual(ba, bb);
+  } catch {
+    return false;
+  }
+}
+
+function verifyServerProof(license, deviceId, proof, { checkFreshness = true } = {}) {
+  if (!proof || !proof.signature || !proof.issuedAt || !license?.key) return false;
+  if (checkFreshness) {
+    const skewMs = Math.abs(Date.now() - Number(proof.issuedAt));
+    if (!Number.isFinite(skewMs) || skewMs > 15 * 60 * 1000) return false;
+  }
+  const canonical = `${license.key}|${deviceId}|${license.maxDevices}|${license.expiresAt || ""}|${proof.issuedAt}`;
+  const expected = computeHmacHex(canonical);
+  return timingSafeHexEqual(proof.signature, expected);
+}
+
+function sealLocalRecord(record) {
+  const canonical = `LOCAL|${record.key}|${record.deviceId}|${record.verifiedAt}|${record.license?.maxDevices || 1}|${record.license?.expiresAt || ""}`;
+  return computeHmacHex(canonical);
+}
+
+function isLocalRecordIntact(record, deviceId) {
+  if (!record || !record.key || record.deviceId !== deviceId || !record.localSeal) return false;
+  if (!timingSafeHexEqual(record.localSeal, sealLocalRecord(record))) return false;
+  if (record.proof && !verifyServerProof(record.license, deviceId, record.proof, { checkFreshness: false })) {
+    return false;
+  }
+  return true;
+}
 
 let cachedStatus = {
   activated: false,
@@ -125,16 +171,30 @@ async function activate(licenseKey) {
     });
     if (!data.ok || status >= 400) {
       cachedStatus.activated = false;
-      cachedStatus.lastError = data.message || "Aktivasi lisensi gagal.";
-      return { ok: false, message: cachedStatus.lastError, status: getStatus() };
+      const msg = data.message || "Aktivasi lisensi gagal.";
+      cachedStatus.lastError = msg;
+      const lower = msg.toLowerCase();
+      const errorType =
+        status === 409 || /kuota|batas|penuh|maksimal|slot/.test(lower)
+          ? "quota"
+          : "invalid";
+      return { ok: false, errorType, message: msg, status: getStatus() };
+    }
+
+    if (data.proof && !verifyServerProof(data.license, deviceId, data.proof, { checkFreshness: true })) {
+      cachedStatus.activated = false;
+      cachedStatus.lastError = "Tanda tangan verifikasi server tidak valid.";
+      return { ok: false, errorType: "invalid", message: cachedStatus.lastError, status: getStatus() };
     }
 
     const record = {
       key,
       deviceId,
       license: data.license,
+      proof: data.proof || null,
       verifiedAt: new Date().toISOString(),
     };
+    record.localSeal = sealLocalRecord(record);
     saveLicense(record);
     cachedStatus.activated = true;
     cachedStatus.license = data.license;
@@ -143,7 +203,8 @@ async function activate(licenseKey) {
   } catch (err) {
     return {
       ok: false,
-      message: `Tidak dapat menghubungi server lisensi (${DEFAULT_SERVER}): ${err.message || err}`,
+      errorType: "network",
+      message: "Layanan lisensi tidak dapat dijangkau saat ini. Periksa koneksi internet Anda lalu coba lagi.",
       status: getStatus(),
     };
   }
@@ -152,9 +213,13 @@ async function activate(licenseKey) {
 async function verifyOnStartup() {
   const deviceId = getDeviceId();
   const saved = readSavedLicense();
-  if (!saved?.key || saved.deviceId !== deviceId) {
+  if (!saved?.key || saved.deviceId !== deviceId || !isLocalRecordIntact(saved, deviceId)) {
     cachedStatus.activated = false;
     cachedStatus.license = null;
+    if (saved && !isLocalRecordIntact(saved, deviceId)) {
+      clearSavedLicense();
+      cachedStatus.lastError = "Data lisensi lokal tidak valid. Silakan aktivasi ulang.";
+    }
     return getStatus();
   }
 
@@ -164,8 +229,16 @@ async function verifyOnStartup() {
       deviceId,
     });
     if (data.ok && status < 400) {
+      if (data.proof && !verifyServerProof(data.license, deviceId, data.proof, { checkFreshness: true })) {
+        cachedStatus.activated = false;
+        cachedStatus.license = null;
+        cachedStatus.lastError = "Tanda tangan server tidak valid. Hubungi administrator.";
+        return getStatus();
+      }
       saved.license = data.license;
+      if (data.proof) saved.proof = data.proof;
       saved.verifiedAt = new Date().toISOString();
+      saved.localSeal = sealLocalRecord(saved);
       saveLicense(saved);
       cachedStatus.activated = true;
       cachedStatus.license = data.license;

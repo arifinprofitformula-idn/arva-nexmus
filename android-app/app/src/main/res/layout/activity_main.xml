@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/brand_cloud">
+
+    <!-- Branded Top Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:background="@color/brand_navy"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:src="@drawable/ic_arva_monogram"
+            android:scaleType="fitCenter"
+            android:contentDescription="@null" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvHeaderTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Arva Nexmus"
+                android:textColor="@color/brand_text_light"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvHeaderProxyStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Tidak Terhubung"
+                android:textColor="#94A3B8"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnHeaderQuickAdd"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="+ Akun"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="@color/brand_primary"
+            android:textColor="@color/brand_surface" />
+    </LinearLayout>
+
+    <!-- Main Scrollable Content -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="16dp">
+
+            <!-- TAB 1: RINGKASAN -->
+            <LinearLayout
+                android:id="@+id/tabOverview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_surface_card"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginEnd="6dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Total Akun" android:textColor="@color/brand_text_secondary" android:textSize="12sp" />
+                        <TextView android:id="@+id/tvKpiTotal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="@color/brand_text" android:textSize="24sp" android:textStyle="bold" android:layout_marginTop="4dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_surface_card"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginStart="6dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Status VPS" android:textColor="@color/brand_text_secondary" android:textSize="12sp" />
+                        <TextView android:id="@+id/tvKpiConn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Offline" android:textColor="@color/brand_text" android:textSize="18sp" android:textStyle="bold" android:layout_marginTop="8dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Aksi Cepat"
+                        android:textColor="@color/brand_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="10dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOverviewAdd"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:text="+ Tambah Akun"
+                            android:textAllCaps="false"
+                            android:backgroundTint="@color/brand_primary"
+                            android:textColor="@color/brand_surface" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOverviewConn"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="6dp"
+                            android:text="Atur VPS"
+                            android:textAllCaps="false" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Akun Terkini"
+                    android:textColor="@color/brand_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:id="@+id/listOverviewAccounts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- TAB 2: KELOLA AKUN -->
+            <LinearLayout
+                android:id="@+id/tabAccounts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/etSearchAccount"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:hint="Cari nama atau email akun..."
+                    android:paddingHorizontal="14dp"
+                    android:singleLine="true"
+                    android:layout_marginBottom="12dp" />
+
+                <LinearLayout
+                    android:id="@+id/listAllAccounts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- TAB 3: KONEKSI VPS -->
+            <LinearLayout
+                android:id="@+id/tabConnection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Koneksi Proxy VPS (SSH SOCKS5)"
+                        android:textColor="@color/brand_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvProxySummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Tidak Terhubung — atur server VPS lalu ketuk Hubungkan."
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnToggleProxy"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:text="Hubungkan"
+                            android:textAllCaps="false"
+                            android:backgroundTint="@color/brand_primary"
+                            android:textColor="@color/brand_surface" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCheckIp"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="6dp"
+                            android:text="Periksa Koneksi"
+                            android:textAllCaps="false" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvIpResult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        android:layout_marginTop="12dp"
+                        android:padding="12dp"
+                        android:background="@color/brand_muted_bg"
+                        android:fontFamily="monospace"
+                        android:textSize="12sp"
+                        android:textColor="@color/brand_text" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Pengaturan Server"
+                        android:textColor="@color/brand_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="10dp" />
+
+                    <EditText android:id="@+id/etVpsIp" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Alamat Server (IP VPS), mis. 43.128.109.56" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etSshPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port SSH (default 22)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etSshUser" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Nama Pengguna Server (mis. ubuntu / root)" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etSshPassword" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Password SSH" android:inputType="textPassword" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etLocalPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port Lokal SOCKS5 (default 1080)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="12dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveVps"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:text="Simpan Pengaturan"
+                        android:textAllCaps="false"
+                        android:backgroundTint="@color/brand_primary"
+                        android:textColor="@color/brand_surface" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TAB 4: LISENSI -->
+            <LinearLayout
+                android:id="@+id/tabLicense"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Lisensi Perangkat Aktif"
+                        android:textColor="@color/brand_text"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="10dp" />
+
+                    <TextView
+                        android:id="@+id/tvLicenseInfo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp"
+                        android:lineSpacingExtra="5dp"
+                        android:layout_marginBottom="16dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDeactivateLicense"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:text="Lepas Lisensi dari Perangkat Ini"
+                        android:textAllCaps="false"
+                        android:backgroundTint="@color/brand_danger"
+                        android:textColor="@color/brand_surface" />
+                </LinearLayout>
+            </LinearLayout>
+
+        </FrameLayout>
+    </ScrollView>
+
+    <!-- Bottom Navigation -->
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/brand_surface"
+        app:menu="@menu/bottom_nav" />
+</LinearLayout>

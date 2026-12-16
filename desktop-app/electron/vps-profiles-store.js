@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
-const { v4: uuidv4 } = require("uuid");
+const crypto = require("crypto");
+const uuidv4 = () => crypto.randomUUID();
 const APP_DIR =
   process.env.ARVA_NEXMUS_APP_DIR ||
   process.env.TERNAK_MUSE_APP_DIR ||
@@ -62,7 +63,7 @@ function defaultGlobal() {
   return {
     museSimpleMode: true,
     museLightMode: false,
-    museMaxWindows: 4,
+    museMaxWindows: 0,
     museIdleMinutes: 10,
     museLeakGuard: false,
     museSignupUrl: "https://muse.ai/join",

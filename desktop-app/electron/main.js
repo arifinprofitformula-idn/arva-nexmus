@@ -1,22 +1,47 @@
 const path = require("path");
-
-/** Build portable: data disimpan di `Arva-Nexmus-data` sebelah file .exe */
-if (process.env.PORTABLE_EXECUTABLE_DIR) {
-  process.env.ARVA_NEXMUS_APP_DIR = path.join(
-    process.env.PORTABLE_EXECUTABLE_DIR,
-    "Arva-Nexmus-data"
-  );
-} else if (!process.env.ARVA_NEXMUS_APP_DIR) {
-  process.env.ARVA_NEXMUS_APP_DIR = path.join(__dirname, "..", "Arva-Nexmus-data");
-}
-process.env.TERNAK_MUSE_APP_DIR = process.env.ARVA_NEXMUS_APP_DIR;
-
+const fs = require("fs");
 const dns = require("dns");
 dns.setDefaultResultOrder("ipv4first");
 
-const fs = require("fs");
-const { app, BrowserWindow, ipcMain, dialog, session } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, session, clipboard, shell } = require("electron");
+const https = require("https");
+const http = require("http");
+
+/** Build portable / win-unpacked: data disimpan di `Arva-Nexmus-data` sebelah file .exe */
+function resolveWritableAppDir() {
+  let targetDir = process.env.ARVA_NEXMUS_APP_DIR;
+  if (!targetDir) {
+    if (process.env.PORTABLE_EXECUTABLE_DIR) {
+      targetDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, "Arva-Nexmus-data");
+    } else if (app.isPackaged) {
+      targetDir = path.join(path.dirname(process.execPath), "Arva-Nexmus-data");
+    } else {
+      targetDir = path.join(__dirname, "..", "Arva-Nexmus-data");
+    }
+  }
+  try {
+    fs.mkdirSync(targetDir, { recursive: true });
+    return targetDir;
+  } catch {
+    const fallback = path.join(app.getPath("appData"), "Arva-Nexmus-data");
+    fs.mkdirSync(fallback, { recursive: true });
+    return fallback;
+  }
+}
+
+process.env.ARVA_NEXMUS_APP_DIR = resolveWritableAppDir();
+process.env.TERNAK_MUSE_APP_DIR = process.env.ARVA_NEXMUS_APP_DIR;
 app.setPath("userData", process.env.ARVA_NEXMUS_APP_DIR);
+
+process.on("uncaughtException", (err) => {
+  try {
+    if (app.isReady()) {
+      dialog.showErrorBox("Arva Nexmus — Error", String(err?.stack || err?.message || err));
+    }
+  } catch {
+    /* ignore */
+  }
+});
 
 const proxy = require("./proxy-core");
 const licenseClient = require("./license-client");
@@ -51,15 +76,41 @@ function requireLicense() {
   return null;
 }
 
+function resolveAppIconPath() {
+  const candidates = [
+    path.join(__dirname, "..", "build", "arva-nexmus.ico"),
+    path.join(process.resourcesPath || "", "app", "build", "arva-nexmus.ico"),
+    path.join(__dirname, "..", "renderer", "assets", "arva-nexmus-512.png"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (p && fs.existsSync(p)) return p;
+    } catch {
+      /* ignore */
+    }
+  }
+  return undefined;
+}
+
 function createMainWindow() {
+  const activated = licenseClient.isActivated();
+  const appIcon = resolveAppIconPath();
+
   mainWindow = new BrowserWindow({
-    width: 1120,
+    width: 1160,
     height: 760,
-    minWidth: 900,
-    minHeight: 620,
-    title: "Arva Nexmus — by Arva Kreasi Digital",
+    minWidth: 820,
+    minHeight: 540,
+    title: activated ? "Arva Nexmus — Workspace" : "Arva Nexmus — Aktivasi Lisensi",
+    icon: appIcon,
     backgroundColor: "#0B1120",
-    autoHideMenuBar: false,
+    autoHideMenuBar: true,
+    titleBarStyle: "hidden",
+    titleBarOverlay: {
+      color: "#0B1120",
+      symbolColor: "#CBD5E1",
+      height: 38,
+    },
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -67,6 +118,7 @@ function createMainWindow() {
     },
   });
 
+  mainWindow.setMenuBarVisibility(false);
   attachContextMenu(mainWindow.webContents);
   mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
 
@@ -171,6 +223,114 @@ async function buildEgressProof() {
     formTunnelWarn,
   };
 }
+
+// ==================== UI CHROME & CLIPBOARD IPC ====================
+
+ipcMain.handle("ui:setWindowChrome", (_e, opts = {}) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
+  if (typeof opts.title === "string" && opts.title.trim()) {
+    mainWindow.setTitle(opts.title.trim());
+  }
+  if (typeof mainWindow.setMenuBarVisibility === "function") {
+    mainWindow.setMenuBarVisibility(false);
+  }
+  if (typeof mainWindow.setTitleBarOverlay === "function") {
+    const isLight = opts.theme === "light";
+    mainWindow.setTitleBarOverlay({
+      color: isLight ? "#F8FAFC" : "#0B1120",
+      symbolColor: isLight ? "#0F172A" : "#CBD5E1",
+      height: 38,
+    });
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("clipboard:readText", () => {
+  try {
+    return { ok: true, text: clipboard.readText() || "" };
+  } catch {
+    return { ok: false, text: "" };
+  }
+});
+
+ipcMain.handle("clipboard:writeText", (_e, text) => {
+  try {
+    clipboard.writeText(String(text || ""));
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
+function compareSemver(a, b) {
+  const pa = String(a || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+}
+
+function getJson(urlStr, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const mod = u.protocol === "https:" ? https : http;
+    const req = mod.get(
+      {
+        hostname: u.hostname,
+        port: u.port || (u.protocol === "https:" ? 443 : 80),
+        path: u.pathname + u.search,
+        timeout: timeoutMs,
+        headers: { "User-Agent": `ArvaNexmusDesktop/${app.getVersion()}` },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => {
+          try {
+            resolve({ status: res.statusCode, data: JSON.parse(data || "{}") });
+          } catch {
+            resolve({ status: res.statusCode, data: {} });
+          }
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error("Timeout menghubungi server pembaruan."));
+    });
+  });
+}
+
+ipcMain.handle("app:checkUpdate", async () => {
+  const currentVersion = app.getVersion();
+  const baseUrl = (process.env.ARVA_LICENSE_SERVER || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "");
+  try {
+    const { status, data } = await getJson(`${baseUrl}/api/desktop/releases`);
+    if (status >= 400 || !data?.ok) {
+      return { ok: false, currentVersion, message: "Belum dapat memuat informasi pembaruan." };
+    }
+    const latestVersion = data.latest || currentVersion;
+    const releases = Array.isArray(data.releases) ? data.releases : [];
+    const latestRelease = releases.find((r) => r.version === latestVersion) || releases[0] || null;
+    const updateAvailable = compareSemver(latestVersion, currentVersion) > 0;
+    return { ok: true, currentVersion, latestVersion, updateAvailable, latestRelease, releases };
+  } catch {
+    return { ok: false, currentVersion, message: "Server pembaruan tidak dapat dijangkau." };
+  }
+});
+
+ipcMain.handle("app:openExternalUrl", async (_e, urlStr) => {
+  try {
+    const u = new URL(String(urlStr || ""));
+    if (u.protocol !== "https:") return { ok: false, message: "URL harus HTTPS." };
+    await shell.openExternal(u.toString());
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "URL tidak valid." };
+  }
+});
 
 // ==================== LICENSE IPC ====================
 
@@ -392,9 +552,24 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   return { ok: true, message: `Session & cookie "${account.label}" dibersihkan.` };
 });
 
+app.on("browser-window-created", (_event, win) => {
+  try {
+    const icon = resolveAppIconPath();
+    if (icon && win && !win.isDestroyed()) {
+      win.setIcon(icon);
+    }
+  } catch {
+    /* ignore */
+  }
+});
+
 app.whenReady().then(async () => {
   installEditSupport();
-  await licenseClient.verifyOnStartup();
+  try {
+    await licenseClient.verifyOnStartup();
+  } catch {
+    /* Tetap buka jendela aplikasi agar pengguna bisa melihat status/aktivasi lisensi */
+  }
   createMainWindow();
 });
 

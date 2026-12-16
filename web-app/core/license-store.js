@@ -5,6 +5,19 @@ const { v4: uuidv4 } = require("uuid");
 const { APP_DIR, ensureAppDir } = require("./proxy-core");
 
 const LICENSES_FILE = path.join(APP_DIR, "licenses.json");
+const LICENSE_SIGNING_SECRET =
+  process.env.ARVA_LICENSE_SIGNING_SECRET ||
+  "arva-nexmus-v1-hmac-seal-2026-arvakreasidigital";
+
+function signLicenseProof(license, deviceId) {
+  const issuedAt = Date.now();
+  const canonical = `${license.key}|${deviceId}|${license.maxDevices}|${license.expiresAt || ""}|${issuedAt}`;
+  const signature = crypto
+    .createHmac("sha256", LICENSE_SIGNING_SECRET)
+    .update(canonical)
+    .digest("hex");
+  return { alg: "HMAC-SHA256", issuedAt, signature };
+}
 
 function loadStore() {
   ensureAppDir();
@@ -131,16 +144,18 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
     existing.lastSeenAt = now;
     if (deviceName) existing.deviceName = String(deviceName).slice(0, 80);
     saveStore(store);
+    const licensePayload = {
+      key: lic.key,
+      ownerName: lic.ownerName,
+      maxDevices: lic.maxDevices,
+      usedDevices: lic.devices.length,
+      expiresAt: lic.expiresAt,
+    };
     return {
       ok: true,
       message: "Lisensi aktif pada perangkat ini.",
-      license: {
-        key: lic.key,
-        ownerName: lic.ownerName,
-        maxDevices: lic.maxDevices,
-        usedDevices: lic.devices.length,
-        expiresAt: lic.expiresAt,
-      },
+      license: licensePayload,
+      proof: signLicenseProof(licensePayload, devId),
     };
   }
 
@@ -161,16 +176,18 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
   });
   saveStore(store);
 
+  const licensePayload = {
+    key: lic.key,
+    ownerName: lic.ownerName,
+    maxDevices: lic.maxDevices,
+    usedDevices: lic.devices.length,
+    expiresAt: lic.expiresAt,
+  };
   return {
     ok: true,
     message: `Aktivasi berhasil (${lic.devices.length}/${lic.maxDevices} perangkat).`,
-    license: {
-      key: lic.key,
-      ownerName: lic.ownerName,
-      maxDevices: lic.maxDevices,
-      usedDevices: lic.devices.length,
-      expiresAt: lic.expiresAt,
-    },
+    license: licensePayload,
+    proof: signLicenseProof(licensePayload, devId),
   };
 }
 
@@ -192,15 +209,17 @@ function verifyDevice({ licenseKey, deviceId }) {
 
   dev.lastSeenAt = new Date().toISOString();
   saveStore(store);
+  const licensePayload = {
+    key: lic.key,
+    ownerName: lic.ownerName,
+    maxDevices: lic.maxDevices,
+    usedDevices: lic.devices.length,
+    expiresAt: lic.expiresAt,
+  };
   return {
     ok: true,
-    license: {
-      key: lic.key,
-      ownerName: lic.ownerName,
-      maxDevices: lic.maxDevices,
-      usedDevices: lic.devices.length,
-      expiresAt: lic.expiresAt,
-    },
+    license: licensePayload,
+    proof: signLicenseProof(licensePayload, devId),
   };
 }
 

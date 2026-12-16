@@ -1,0 +1,21 @@
+{
+  "product": "Arva Nexmus Desktop",
+  "latest": "1.0.0",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "releaseDate": "2026-12-16",
+      "title": "Rilis Perdana Arva Nexmus Desktop Edition",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.0-portable.exe",
+      "sha256": "",
+      "changes": [
+        "Aplikasi desktop portable Windows dengan jendela Muse ukuran mobile terisolasi per akun.",
+        "Koneksi SSH SOCKS5 lokal ke VPS dengan verifikasi bukti egress 3-lapis.",
+        "Aktivasi lisensi per perangkat dengan Hardware ID dan tanda tangan HMAC-SHA256.",
+        "Tampilan aktivasi modern Midnight Navy dengan dukungan tema terang dan gelap."
+      ]
+    }
+  ]
+}

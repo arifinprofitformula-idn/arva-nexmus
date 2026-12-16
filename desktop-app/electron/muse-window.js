@@ -1,6 +1,23 @@
+const fs = require("fs");
+const path = require("path");
 const { BrowserWindow, net } = require("electron");
 const { attachContextMenu } = require("./edit-menu");
 const proxy = require("./proxy-core");
+
+function resolveMuseIconPath() {
+  const candidates = [
+    path.join(__dirname, "..", "build", "arva-nexmus.ico"),
+    path.join(process.resourcesPath || "", "app", "build", "arva-nexmus.ico"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (p && fs.existsSync(p)) return p;
+    } catch {
+      /* ignore */
+    }
+  }
+  return undefined;
+}
 
 const openWindows = new Map();
 const idleTimers = new Map();
@@ -20,11 +37,24 @@ const ALLOWED_HOST_SUFFIXES = [
   "meta.com",
   "facebook.com",
   "facebook.net",
+  "fbcdn.net",
   "instagram.com",
+  "cdninstagram.com",
   "fb.com",
   "google.com",
+  "gstatic.com",
   "whatsapp.com",
   "oculus.com",
+  // Domain pembayaran & verifikasi usia resmi yang dipanggil oleh alur registrasi Meta/Muse
+  "stripe.com",
+  "stripecdn.com",
+  "paypal.com",
+  "braintreegateway.com",
+  "adyen.com",
+  "yoti.com",
+  "withpersona.com",
+  "veriff.com",
+  "apple.com",
 ];
 
 const CHROME_UA =
@@ -152,9 +182,25 @@ function loadMainUrl(win, url) {
       new Promise((resolve, reject) => {
         const wc = win.webContents;
         if (win.isDestroyed()) return reject(new Error("Jendela sudah ditutup."));
-        const timeout = setTimeout(() => { cleanup(); reject(new Error("Timeout memuat Muse.")); }, 120000);
-        const onFail = (_e, code, desc, _u, isMain) => { if (isMain) { cleanup(); reject(new Error(`${desc || "Gagal"} (${code})`)); } };
-        const onFinish = () => { if (!wc.isLoadingMainFrame()) { cleanup(); resolve(); } };
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error("Timeout memuat halaman Muse."));
+        }, 90000);
+        const onFail = (_e, code, desc, failedUrl, isMain) => {
+          if (!isMain) return;
+          // -3 (ERR_ABORTED) sering terjadi saat redirect normal (mis. muse.ai/join -> muse.ai)
+          if (code === -3) return;
+          // Abaikan error data: loading screen
+          if (String(failedUrl || "").startsWith("data:")) return;
+          cleanup();
+          reject(new Error(`${desc || "Gagal memuat halaman"} (${code})`));
+        };
+        const onFinish = () => {
+          const cur = wc.getURL() || "";
+          if (cur.startsWith("data:") || wc.isLoadingMainFrame()) return;
+          cleanup();
+          resolve();
+        };
         function cleanup() {
           clearTimeout(timeout);
           wc.removeListener("did-fail-load", onFail);
@@ -169,17 +215,39 @@ function loadMainUrl(win, url) {
   );
 }
 
+function buildLoadingHtml(label, targetUrl, viaProxy) {
+  const safeLabel = String(label || "Muse").replace(/[<>&"]/g, "");
+  const safeUrl = String(targetUrl || "https://muse.ai/join").replace(/[<>&"]/g, "");
+  const routeText = viaProxy ? "Melalui koneksi VPS terisolasi…" : "Membuka koneksi langsung…";
+  return `data:text/html;charset=utf-8,${encodeURIComponent(`<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><style>
+body{margin:0;height:100vh;display:grid;place-items:center;background:#0B1120;color:#F8FAFC;font-family:"Segoe UI",system-ui,sans-serif;text-align:center;padding:24px;}
+.box{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:320px;}
+.spin{width:34px;height:34px;border:3px solid rgba(0,223,176,.22);border-top-color:#00DFB0;border-radius:50%;animation:s .8s linear infinite;}
+h3{margin:0;font-size:16px;font-weight:700;}
+p{margin:0;font-size:12.5px;color:#94A3B8;line-height:1.5;}
+code{font-size:11px;color:#00DFB0;background:rgba(255,255,255,.06);padding:4px 8px;border-radius:6px;}
+@keyframes s{to{transform:rotate(360deg)}}
+</style></head><body><div class="box"><div class="spin"></div><h3>Memuat ${safeLabel}</h3><p>${routeText}</p><code>${safeUrl}</code></div></body></html>`)}`;
+}
+
 function wireMuseNavigation(win) {
   const sessionPartition = win.webContents.session.partition;
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url && url !== "about:blank" && !isAllowedHttpsUrl(url)) {
-      return { action: "deny" };
+    if (url && url !== "about:blank") {
+      try {
+        const proto = new URL(url).protocol;
+        if (proto !== "https:" && proto !== "http:") return { action: "deny" };
+      } catch {
+        return { action: "deny" };
+      }
     }
     return {
       action: "allow",
       overrideBrowserWindowOptions: {
         width: 480,
         height: 820,
+        icon: resolveMuseIconPath(),
         backgroundColor: "#0B1120",
         autoHideMenuBar: true,
         webPreferences: {
@@ -193,8 +261,13 @@ function wireMuseNavigation(win) {
     };
   });
   win.webContents.on("did-create-window", (childWin) => {
+    try {
+      const icon = resolveMuseIconPath();
+      if (icon && !childWin.isDestroyed()) childWin.setIcon(icon);
+    } catch {}
     attachContextMenu(childWin.webContents);
     void prepareMuseSession(childWin.webContents.session);
+    wireMuseNavigation(childWin);
     childWin.webContents.on("will-navigate", (event, url) => blockDisallowedNavigation(event, url));
   });
   win.webContents.on("will-navigate", (event, url) => blockDisallowedNavigation(event, url));
@@ -266,8 +339,8 @@ async function openMuseWindow({ account, portalUrl }) {
   }
 
   const maxWin = proxy.getMuseMaxWindows();
-  if (openWindows.size >= maxWin) {
-    return { ok: false, message: `Maksimal ${maxWin} jendela Muse bersamaan. Tutup jendela lain terlebih dahulu.` };
+  if (maxWin > 0 && openWindows.size >= maxWin) {
+    return { ok: false, message: `Maksimal ${maxWin} jendela Muse bersamaan. Tutup jendela lain atau ubah batas ke 0 (tanpa batas).` };
   }
 
   // Mobile-view locked window (480x820) — strictly locked to muse.ai / Meta without address bar
@@ -275,6 +348,7 @@ async function openMuseWindow({ account, portalUrl }) {
     width: 480,
     height: 820,
     show: true,
+    icon: resolveMuseIconPath(),
     backgroundColor: "#0B1120",
     title: `Arva Nexmus — ${account.label}`,
     autoHideMenuBar: true,
@@ -289,22 +363,29 @@ async function openMuseWindow({ account, portalUrl }) {
   });
 
   const ses = win.webContents.session;
+  win.webContents.setUserAgent(CHROME_UA);
+  attachContextMenu(win.webContents);
+  wireMuseNavigation(win);
+
+  // Tampilkan indikator loading segera agar jendela tidak pernah kosong gelap
+  void win.webContents.loadURL(buildLoadingHtml(account.label, portalUrl, proxy.isConnected())).catch(() => {});
+
   try {
     await prepareMuseSession(ses);
+    if (proxy.isConnected()) {
+      const resolved = await ses.resolveProxy("https://www.muse.ai").catch(() => "");
+      if (!/SOCKS|PROXY/i.test(resolved || "")) {
+        win.close();
+        return {
+          ok: false,
+          message: `Jendela Muse diarahkan ${resolved || "DIRECT"}, bukan SOCKS. Putuskan lalu Hubungkan lagi.`,
+        };
+      }
+    }
   } catch (e) {
     win.close();
     return { ok: false, message: String(e.message || e) };
   }
-
-  const egress = await verifyMuseEgress(ses);
-  if (!egress.ok) {
-    win.close();
-    return { ok: false, message: egress.message };
-  }
-
-  win.webContents.setUserAgent(CHROME_UA);
-  attachContextMenu(win.webContents);
-  wireMuseNavigation(win);
 
   win.on("closed", () => {
     openWindows.delete(account.id);
@@ -317,11 +398,19 @@ async function openMuseWindow({ account, portalUrl }) {
 
   try {
     await loadMainUrl(win, portalUrl);
-    return { ok: true, museEgress: egress, message: `Muse — ${account.label} dibuka.` };
+    return { ok: true, message: `Muse — ${account.label} dibuka.` };
   } catch (e) {
-    if (!win.isDestroyed()) win.close();
-    openWindows.delete(account.id);
-    return { ok: false, message: `${account.label}: ${String(e.message || e)}` };
+    const errMsg = String(e.message || e);
+    if (!win.isDestroyed()) {
+      const safeErr = errMsg.replace(/[<>&"]/g, "");
+      const safeUrl = portalUrl.replace(/[<>&"]/g, "");
+      void win.webContents
+        .loadURL(
+          `data:text/html;charset=utf-8,${encodeURIComponent(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0B1120;color:#F8FAFC;font-family:"Segoe UI",system-ui,sans-serif;text-align:center;padding:24px;}h3{margin:0 0 8px;color:#FCA5A5;}p{margin:0 0 14px;font-size:13px;color:#CBD5E1;line-height:1.5;}a{display:inline-block;padding:10px 18px;border-radius:10px;background:#2563EB;color:#fff;text-decoration:none;font-weight:600;font-size:13px;}</style></head><body><div><h3>Gagal Memuat Muse</h3><p>${safeErr}</p><a href="${safeUrl}">Coba Muat Ulang</a></div></body></html>`)}`
+        )
+        .catch(() => {});
+    }
+    return { ok: false, message: `${account.label}: ${errMsg}` };
   }
 }
 

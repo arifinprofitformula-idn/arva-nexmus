@@ -267,6 +267,36 @@ app.post("/api/license/deactivate", (req, res) => {
   res.json(result);
 });
 
+// ==================== DESKTOP RELEASES & CHANGELOG API ====================
+
+const RELEASES_FILE = path.join(__dirname, "releases.json");
+
+function loadDesktopReleases() {
+  try {
+    if (!fs.existsSync(RELEASES_FILE)) return { product: "Arva Nexmus Desktop", latest: "1.0.0", releases: [] };
+    const parsed = JSON.parse(fs.readFileSync(RELEASES_FILE, "utf8"));
+    return {
+      product: parsed.product || "Arva Nexmus Desktop",
+      latest: parsed.latest || parsed.releases?.[0]?.version || "1.0.0",
+      releases: Array.isArray(parsed.releases) ? parsed.releases : [],
+    };
+  } catch {
+    return { product: "Arva Nexmus Desktop", latest: "1.0.0", releases: [] };
+  }
+}
+
+app.get("/api/desktop/latest", (_req, res) => {
+  const data = loadDesktopReleases();
+  const latestRelease =
+    data.releases.find((r) => r.version === data.latest) || data.releases[0] || null;
+  res.json({ ok: true, latest: data.latest, release: latestRelease });
+});
+
+app.get("/api/desktop/releases", (_req, res) => {
+  const data = loadDesktopReleases();
+  res.json({ ok: true, ...data });
+});
+
 app.get("/api/auth/me", (req, res) => {
   const sess = auth.getSession(req);
   res.json({

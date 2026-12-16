@@ -55,7 +55,7 @@ function defaultProfile() {
     museHomeUrl: "https://muse.ai/",
     museSimpleMode: true,
     museLightMode: false,
-    museMaxWindows: 4,
+    museMaxWindows: 0,
     museIdleMinutes: 10,
     museLeakGuard: false,
   };
@@ -70,10 +70,11 @@ function museLightModeEnabled() {
 }
 
 function getMuseMaxWindows() {
-  const RUNTIME_CAP = 6;
-  const n = Number(loadProfile().museMaxWindows);
-  const pref = Number.isFinite(n) && n >= 1 ? Math.floor(n) : 4;
-  return Math.min(RUNTIME_CAP, pref);
+  const raw = loadProfile().museMaxWindows;
+  if (raw === undefined || raw === null || raw === "") return 0; // 0 = tanpa batas
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
 }
 
 function getMuseIdleMinutes() {

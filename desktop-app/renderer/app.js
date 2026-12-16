@@ -1,10 +1,20 @@
 const api = window.arvaDesktop;
 const $ = (id) => document.getElementById(id);
 
+const THEME_STORAGE_KEY = "arva_nexmus_desktop_theme";
+
 const state = {
   data: null,
   search: "",
   filter: "all",
+  activated: false,
+  submitting: false,
+};
+
+const FEEDBACK_ICONS = {
+  error: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>`,
+  warning: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+  success: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`,
 };
 
 function toast(msg) {
@@ -16,8 +26,143 @@ function toast(msg) {
   setTimeout(() => el.remove(), 3200);
 }
 
+let activeModalResolve = null;
+
+function openInputModal({ title, desc = "", label = "Nama", placeholder = "", defaultValue = "", submitText = "Simpan" }) {
+  return new Promise((resolve) => {
+    activeModalResolve = resolve;
+    $("inputModalTitle").textContent = title;
+    $("inputModalDesc").textContent = desc;
+    $("inputModalDesc").classList.toggle("hidden", !desc);
+    $("inputModalLabel").textContent = label;
+    const field = $("inputModalField");
+    field.placeholder = placeholder;
+    field.value = defaultValue;
+    $("inputModalSubmit").textContent = submitText;
+    $("inputModal").classList.remove("hidden");
+    setTimeout(() => {
+      field.focus();
+      field.select();
+    }, 30);
+  });
+}
+
+function closeInputModal(value) {
+  $("inputModal").classList.add("hidden");
+  if (activeModalResolve) {
+    const fn = activeModalResolve;
+    activeModalResolve = null;
+    fn(value);
+  }
+}
+
 function escapeHtml(s) {
-  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getSavedTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function applyTheme(theme, persist = true) {
+  const resolved = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", resolved);
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, resolved);
+    } catch {
+      /* ignore */
+    }
+  }
+  const btn = $("btnThemeToggle");
+  if (btn) btn.textContent = `Tema: ${resolved === "dark" ? "Gelap" : "Terang"}`;
+  syncWindowChrome();
+}
+
+function syncWindowChrome() {
+  const theme = document.documentElement.getAttribute("data-theme") || "dark";
+  const title = state.activated
+    ? "Arva Nexmus — Workspace"
+    : "Arva Nexmus — Aktivasi Lisensi";
+  document.title = title;
+  const tb = $("titlebarTitle");
+  if (tb) tb.textContent = title;
+  if (api && typeof api.setWindowChrome === "function") {
+    void api.setWindowChrome({ title, theme, mode: state.activated ? "workspace" : "activation" });
+  }
+}
+
+function showGateFeedback(kind, title, message) {
+  const box = $("gateFeedback");
+  const wrap = $("licenseInputWrap");
+  box.className = `gate-feedback type-${kind}`;
+  $("gateFeedbackIcon").innerHTML = FEEDBACK_ICONS[kind] || FEEDBACK_ICONS.error;
+  $("gateFeedbackTitle").textContent = title;
+  $("gateFeedbackMsg").textContent = message;
+  box.classList.remove("hidden");
+
+  wrap.classList.remove("is-error", "is-success");
+  if (kind === "success") {
+    wrap.classList.add("is-success");
+  } else {
+    wrap.classList.add("is-error");
+    const card = $("gateCard");
+    card.classList.remove("shake");
+    void card.offsetWidth;
+    card.classList.add("shake");
+  }
+}
+
+function clearGateFeedback() {
+  $("gateFeedback").classList.add("hidden");
+  $("licenseInputWrap").classList.remove("is-error", "is-success");
+}
+
+function setActivateButtonState(mode) {
+  const btn = $("btnActivateLicense");
+  const label = $("btnActivateLabel");
+  const input = $("licenseKeyInput");
+  const pasteBtn = $("btnPasteKey");
+
+  btn.classList.remove("is-loading", "is-success");
+  if (mode === "loading") {
+    btn.disabled = true;
+    input.disabled = true;
+    pasteBtn.disabled = true;
+    btn.classList.add("is-loading");
+    label.textContent = "Memeriksa lisensi…";
+  } else if (mode === "success") {
+    btn.disabled = true;
+    input.disabled = true;
+    pasteBtn.disabled = true;
+    btn.classList.add("is-success");
+    label.textContent = "Lisensi terverifikasi";
+  } else {
+    btn.disabled = false;
+    input.disabled = false;
+    pasteBtn.disabled = false;
+    label.textContent = "Aktifkan perangkat";
+  }
+}
+
+function classifyErrorTitle(errorType, message) {
+  if (errorType === "quota") return "Kuota perangkat penuh";
+  if (errorType === "network") return "Layanan tidak terjangkau";
+  if (errorType === "invalid") return "Kunci lisensi tidak valid";
+  const lower = String(message || "").toLowerCase();
+  if (/kuota|batas|penuh|maksimal|slot/.test(lower)) return "Kuota perangkat penuh";
+  if (/menghubungi|jaringan|timeout|terjangkau|internet/.test(lower)) return "Layanan tidak terjangkau";
+  return "Aktivasi belum berhasil";
 }
 
 function navigate(page) {
@@ -37,44 +182,60 @@ function navigate(page) {
 function renderLicenseGate(licStatus) {
   $("gateDeviceId").textContent = licStatus.deviceId || "—";
   $("gateServerUrl").textContent = licStatus.serverUrl || "—";
-  if (licStatus.lastError) {
-    $("gateError").textContent = licStatus.lastError;
-    $("gateError").classList.remove("hidden");
-  }
+
   const active = Boolean(licStatus.activated);
+  state.activated = active;
+
+  // Respect saved user theme; default dark on activation screen, light on workspace
+  const saved = getSavedTheme();
+  if (!saved) {
+    applyTheme(active ? "light" : "dark", false);
+  } else {
+    applyTheme(saved, false);
+  }
+
+  if (!active && licStatus.lastError) {
+    const title = classifyErrorTitle(null, licStatus.lastError);
+    showGateFeedback("error", title, licStatus.lastError);
+  }
+
+  $("licenseGate").classList.remove("gate-exit");
   $("licenseGate").classList.toggle("hidden", active);
   $("desktopApp").classList.toggle("hidden", !active);
+
+  if (!active) {
+    setActivateButtonState("idle");
+    setTimeout(() => $("licenseKeyInput")?.focus(), 40);
+  }
 }
 
 function renderState(d) {
   state.data = d;
   const list = d.accounts || [];
   const openSet = new Set(d.museWindowsOpen || []);
-  const rt = d.museRuntime || { openCount: 0, maxWindows: 4 };
+  const rt = d.museRuntime || { openCount: 0, maxWindows: 0 };
 
   $("kpiTotal").textContent = list.length;
   $("kpiReady").textContent = list.filter((a) => a.status === "ready").length;
-  $("kpiOpen").textContent = `${rt.openCount}/${rt.maxWindows}`;
+  $("kpiOpen").textContent = rt.maxWindows > 0 ? `${rt.openCount}/${rt.maxWindows}` : `${rt.openCount}`;
   $("kpiConn").textContent = d.proxyOn ? "Terhubung" : "Tidak Terhubung";
   $("navAccCount").textContent = list.length;
   $("navConnDot").classList.toggle("on", Boolean(d.proxyOn));
   $("sideDot").classList.toggle("on", Boolean(d.proxyOn));
   $("sideConnText").textContent = d.proxyOn ? "Terhubung" : "Tidak Terhubung";
-  $("sideRuntimeText").textContent = `Muse ${rt.openCount}/${rt.maxWindows}`;
+  $("sideRuntimeText").textContent = rt.maxWindows > 0 ? `Muse ${rt.openCount}/${rt.maxWindows}` : `Muse ${rt.openCount} aktif`;
 
   const proxyBtn = $("btnToggleProxy");
   proxyBtn.textContent = d.proxyOn ? "Putuskan Koneksi" : "Hubungkan";
   proxyBtn.classList.toggle("btn-danger", Boolean(d.proxyOn));
   proxyBtn.classList.toggle("btn-primary", !d.proxyOn);
 
-  // License page info
   const lic = d.license?.license;
   $("licKey").textContent = lic?.key || "—";
   $("licOwner").textContent = lic?.ownerName || "—";
   $("licDevices").textContent = lic ? `${lic.usedDevices} / ${lic.maxDevices} perangkat` : "—";
   $("licDeviceId").textContent = d.license?.deviceId || "—";
 
-  // Recent list
   const recent = list.slice(0, 5);
   $("recentAccountsList").innerHTML = recent.length
     ? recent
@@ -88,10 +249,12 @@ function renderState(d) {
         .join("")
     : `<p class="muted">Belum ada akun. Klik "+ Tambah Akun" untuk mulai.</p>`;
 
-  // VPS profile dropdown & form
   const sel = $("vpsProfileSelect");
   sel.innerHTML = (d.vpsProfiles || [])
-    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === d.activeVpsProfileId ? "selected" : ""}>${escapeHtml(p.name)}${p.vpsIp ? ` (${escapeHtml(p.vpsIp)})` : ""}</option>`)
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.id)}" ${p.id === d.activeVpsProfileId ? "selected" : ""}>${escapeHtml(p.name)}${p.vpsIp ? ` (${escapeHtml(p.vpsIp)})` : ""}</option>`
+    )
     .join("");
 
   const prof = d.profile || {};
@@ -104,7 +267,7 @@ function renderState(d) {
   $("privateKeyPath").value = prof.privateKeyPath || "";
   $("keyPassphrase").value = prof.keyPassphrase || "";
   $("localPort").value = prof.localPort ?? 1080;
-  $("museMaxWindows").value = prof.museMaxWindows ?? 4;
+  $("museMaxWindows").value = prof.museMaxWindows ?? 0;
   $("museIdleMinutes").value = prof.museIdleMinutes ?? 10;
   $("museSignupUrl").value = prof.museSignupUrl || "https://muse.ai/join";
   syncAuth();
@@ -168,40 +331,199 @@ function readProxyForm() {
     privateKeyPath: $("privateKeyPath").value.trim(),
     keyPassphrase: $("keyPassphrase").value,
     localPort: Number($("localPort").value) || 1080,
-    museMaxWindows: Number($("museMaxWindows").value) || 4,
-    museIdleMinutes: Number($("museIdleMinutes").value) || 10,
+    museMaxWindows: Math.max(0, Number($("museMaxWindows").value) || 0),
+    museIdleMinutes: Math.max(0, Number($("museIdleMinutes").value) || 0),
     museSignupUrl: $("museSignupUrl").value.trim() || "https://muse.ai/join",
   };
+}
+
+let latestDownloadUrl = "";
+
+async function checkAppUpdate(manual = false) {
+  if (!api || typeof api.checkUpdate !== "function") return;
+  const statusEl = $("updateStatusText");
+  const dlBtn = $("btnDownloadUpdate");
+  const logEl = $("changelogList");
+  if (manual && statusEl) statusEl.textContent = "Memeriksa pembaruan…";
+
+  const res = await api.checkUpdate();
+  if (!res?.ok) {
+    if (statusEl) statusEl.textContent = `Versi terpasang: v${res?.currentVersion || "1.0.0"} · ${res?.message || "Tidak dapat terhubung"}`;
+    if (manual) toast(res?.message || "Gagal memeriksa pembaruan.");
+    return;
+  }
+
+  if (res.updateAvailable && res.latestRelease) {
+    latestDownloadUrl = res.latestRelease.downloadUrl || "";
+    if (statusEl) {
+      statusEl.textContent = `Pembaruan tersedia: v${res.latestVersion} (terpasang v${res.currentVersion})`;
+    }
+    if (dlBtn) dlBtn.classList.toggle("hidden", !latestDownloadUrl);
+    if (manual) toast(`Pembaruan v${res.latestVersion} tersedia!`);
+  } else {
+    latestDownloadUrl = "";
+    if (statusEl) statusEl.textContent = `Sudah versi terbaru (v${res.currentVersion})`;
+    if (dlBtn) dlBtn.classList.add("hidden");
+    if (manual) toast(`Arva Nexmus sudah menggunakan versi terbaru (v${res.currentVersion}).`);
+  }
+
+  if (logEl) {
+    const rels = res.releases || [];
+    logEl.innerHTML = rels.length
+      ? rels
+          .map(
+            (r) => `
+          <div class="list-row" style="flex-direction:column; align-items:flex-start; gap:6px;">
+            <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:8px;">
+              <strong>v${escapeHtml(r.version)} — ${escapeHtml(r.title || "Pembaruan")}</strong>
+              <span class="badge badge-neutral">${escapeHtml(r.releaseDate || "")}</span>
+            </div>
+            <ul style="margin:0; padding-left:18px; color:var(--muted); font-size:12.5px; line-height:1.55;">
+              ${(r.changes || []).map((c) => `<li>${escapeHtml(c)}</li>`).join("")}
+            </ul>
+          </div>`
+          )
+          .join("")
+      : `<p class="muted">Belum ada catatan rilis tersedia.</p>`;
+  }
 }
 
 async function refresh() {
   const d = await api.getState();
   renderLicenseGate(d.license);
-  if (d.license?.activated) renderState(d);
+  if (d.license?.activated) {
+    renderState(d);
+    void checkAppUpdate(false);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  const initialTheme = getSavedTheme() || "dark";
+  applyTheme(initialTheme, false);
+
   const lic = await api.getLicenseStatus();
   renderLicenseGate(lic);
   if (lic.activated) await refresh();
 
-  $("licenseForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    $("gateError").classList.add("hidden");
-    const btn = $("btnActivateLicense");
-    btn.disabled = true;
-    btn.textContent = "Memverifikasi...";
-    const res = await api.activateLicense($("licenseKeyInput").value);
-    btn.disabled = false;
-    btn.textContent = "Aktivasi Perangkat Ini";
-    if (!res.ok) {
-      $("gateError").textContent = res.message;
-      $("gateError").classList.remove("hidden");
+  // Clear inline feedback as user edits key
+  $("licenseKeyInput").addEventListener("input", () => {
+    clearGateFeedback();
+  });
+
+  // Paste button — reads clipboard ONLY when explicitly clicked by user
+  $("btnPasteKey").addEventListener("click", async () => {
+    let text = "";
+    try {
+      if (api && typeof api.readClipboardText === "function") {
+        const res = await api.readClipboardText();
+        if (res?.ok) text = res.text || "";
+      } else if (navigator.clipboard?.readText) {
+        text = await navigator.clipboard.readText();
+      }
+    } catch {
+      /* fallback below */
+    }
+    const cleaned = text.trim();
+    if (!cleaned) {
+      $("licenseKeyInput").focus();
+      toast("Clipboard kosong atau tidak dapat dibaca. Gunakan Ctrl+V.");
       return;
     }
-    toast(res.message);
-    await refresh();
+    $("licenseKeyInput").value = cleaned;
+    clearGateFeedback();
+    $("licenseKeyInput").focus();
   });
+
+  // Copy Device ID button
+  let copyTimer = null;
+  $("btnCopyDeviceId").addEventListener("click", async () => {
+    const devId = ($("gateDeviceId").textContent || "").trim();
+    if (!devId || devId === "—" || devId === "Memuat…") return;
+    let ok = false;
+    try {
+      if (api && typeof api.writeClipboardText === "function") {
+        const res = await api.writeClipboardText(devId);
+        ok = Boolean(res?.ok);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(devId);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      const btn = $("btnCopyDeviceId");
+      const lbl = $("copyDeviceIdLabel");
+      btn.classList.add("copied");
+      lbl.textContent = "Tersalin";
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        btn.classList.remove("copied");
+        lbl.textContent = "Salin ID";
+      }, 2000);
+    } else {
+      toast("Gagal menyalin ID perangkat.");
+    }
+  });
+
+  // License Activation Submit (prevents double-submit, preserves input on network error)
+  $("licenseForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (state.submitting) return;
+
+    const rawKey = $("licenseKeyInput").value.trim();
+    if (!rawKey) {
+      showGateFeedback("warning", "Kunci lisensi kosong", "Masukkan kunci lisensi Anda terlebih dahulu.");
+      $("licenseKeyInput").focus();
+      return;
+    }
+
+    state.submitting = true;
+    clearGateFeedback();
+    setActivateButtonState("loading");
+
+    try {
+      const res = await api.activateLicense(rawKey);
+      if (!res?.ok) {
+        setActivateButtonState("idle");
+        const kind = res?.errorType === "quota" || res?.errorType === "network" ? "warning" : "error";
+        const title = classifyErrorTitle(res?.errorType, res?.message);
+        showGateFeedback(kind, title, res?.message || "Aktivasi lisensi gagal.");
+        $("licenseKeyInput").focus();
+        return;
+      }
+
+      // Verified! Show smooth success animation before transitioning to Workspace
+      setActivateButtonState("success");
+      showGateFeedback("success", "Lisensi aktif", res.message || "Perangkat berhasil diaktifkan. Membuka workspace…");
+
+      setTimeout(async () => {
+        $("licenseGate").classList.add("gate-exit");
+        setTimeout(async () => {
+          $("licenseKeyInput").value = "";
+          clearGateFeedback();
+          await refresh();
+        }, 260);
+      }, 650);
+    } catch {
+      setActivateButtonState("idle");
+      showGateFeedback(
+        "warning",
+        "Layanan tidak terjangkau",
+        "Terjadi gangguan saat memeriksa lisensi. Periksa koneksi internet Anda lalu coba lagi."
+      );
+    } finally {
+      state.submitting = false;
+    }
+  });
+
+  // Theme toggle (both titlebar & workspace topbar)
+  const toggleTheme = () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "dark";
+    applyTheme(cur === "dark" ? "light" : "dark", true);
+  };
+  $("btnTitleTheme").addEventListener("click", toggleTheme);
+  $("btnThemeToggle").addEventListener("click", toggleTheme);
 
   $("btnDeactivateLicense").addEventListener("click", async () => {
     if (!confirm("Lepas lisensi dari perangkat ini agar bisa dipakai di komputer lain?")) return;
@@ -210,10 +532,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderLicenseGate(res.status);
   });
 
-  $("btnThemeToggle").addEventListener("click", () => {
-    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    $("btnThemeToggle").textContent = `Tema: ${next === "dark" ? "Dark" : "Light"}`;
+  $("btnCheckUpdate")?.addEventListener("click", () => {
+    void checkAppUpdate(true);
+  });
+
+  $("btnDownloadUpdate")?.addEventListener("click", async () => {
+    if (!latestDownloadUrl) return;
+    const res = await api.openExternalUrl(latestDownloadUrl);
+    if (!res?.ok) toast(res?.message || "Gagal membuka tautan unduhan.");
   });
 
   $("sshAuth").addEventListener("change", syncAuth);
@@ -263,8 +589,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     await refresh();
   });
 
+  $("inputModalForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    closeInputModal($("inputModalField").value.trim());
+  });
+  $("inputModalCancel").addEventListener("click", () => closeInputModal(null));
+  $("inputModalClose").addEventListener("click", () => closeInputModal(null));
+  $("inputModal").addEventListener("click", (e) => {
+    if (e.target === $("inputModal")) closeInputModal(null);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("inputModal").classList.contains("hidden")) {
+      closeInputModal(null);
+    }
+  });
+
   $("btnNewVps").addEventListener("click", async () => {
-    const name = prompt("Nama profil VPS baru:", "VPS Singapura");
+    const name = await openInputModal({
+      title: "Tambah Profil VPS",
+      desc: "Buat profil koneksi server baru untuk memisahkan konfigurasi VPS.",
+      label: "Nama profil",
+      placeholder: "Contoh: VPS Singapura",
+      defaultValue: "VPS Singapura",
+      submitText: "Buat Profil",
+    });
     if (name === null) return;
     const r = await api.createVpsProfile(name);
     toast(r.message);
@@ -279,7 +627,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   const addAcc = async () => {
-    const label = prompt("Nama label akun baru (kosongkan = otomatis):", "");
+    const label = await openInputModal({
+      title: "Tambah Akun Baru",
+      desc: "Setiap akun akan mendapatkan sesi browser mobile yang terisolasi.",
+      label: "Nama / Label Akun",
+      placeholder: "Kosongkan untuk penamaan otomatis (Muse 01, dst.)",
+      defaultValue: "",
+      submitText: "Tambah Akun",
+    });
     if (label === null) return;
     const r = await api.createAccount(label);
     toast(r.ok ? `Akun "${r.account.label}" dibuat.` : r.message);
@@ -301,8 +656,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("btnPruneCache").addEventListener("click", prune);
   $("btnQuickPrune").addEventListener("click", prune);
 
-  $("accSearch").addEventListener("input", (e) => { state.search = e.target.value.trim(); renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || [])); });
-  $("accFilter").addEventListener("change", (e) => { state.filter = e.target.value; renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || [])); });
+  $("accSearch").addEventListener("input", (e) => {
+    state.search = e.target.value.trim();
+    renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
+  });
+  $("accFilter").addEventListener("change", (e) => {
+    state.filter = e.target.value;
+    renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
+  });
 
   document.addEventListener("click", async (e) => {
     const nav = e.target.closest("[data-nav]");

@@ -1,0 +1,93 @@
+name: Build Arva Nexmus Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "android-app/**"
+      - ".github/workflows/build-android.yml"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Ensure Arva Nexmus Brand Icons Exist
+        run: |
+          mkdir -p android-app/app/src/main/res/drawable android-app/app/src/main/res/mipmap-xxxhdpi
+          if [ ! -f android-app/app/src/main/res/drawable/ic_arva_monogram.png ]; then
+            cp desktop-app/renderer/assets/arva-nexmus-512.png android-app/app/src/main/res/drawable/ic_arva_monogram.png
+          fi
+          if [ ! -f android-app/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ]; then
+            cp desktop-app/renderer/assets/arva-nexmus-512.png android-app/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          fi
+
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android-app
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > arva-release.jks
+            cat <<EOF > keystore.properties
+          storeFile=arva-release.jks
+          storePassword=${STORE_PASS}
+          keyAlias=${KEY_ALIAS:-arva-nexmus}
+          keyPassword=${KEY_PASS:-$STORE_PASS}
+          EOF
+          else
+            keytool -genkeypair -v \
+              -keystore arva-release.jks \
+              -alias arva-nexmus \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass ArvaNexmus2026! -keypass ArvaNexmus2026! \
+              -dname "CN=Arva Nexmus, OU=Engineering, O=Arva Kreasi Digital, L=Jakarta, ST=DKI, C=ID"
+            cat <<EOF > keystore.properties
+          storeFile=arva-release.jks
+          storePassword=ArvaNexmus2026!
+          keyAlias=arva-nexmus
+          keyPassword=ArvaNexmus2026!
+          EOF
+          fi
+
+      - name: Build Signed Release APK (R8 Obfuscated)
+        working-directory: android-app
+        run: gradle assembleRelease --no-daemon
+
+      - name: Package Deliverable APK & SHA-256
+        run: |
+          mkdir -p android-dist
+          cp android-app/app/build/outputs/apk/release/app-release.apk android-dist/Arva-Nexmus-Android-1.0.0.apk
+          sha256sum android-dist/Arva-Nexmus-Android-1.0.0.apk | tee android-dist/SHA256SUMS.txt
+          echo "### Arva Nexmus Android APK" >> $GITHUB_STEP_SUMMARY
+          echo '```text' >> $GITHUB_STEP_SUMMARY
+          cat android-dist/SHA256SUMS.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arva-Nexmus-Android-1.0.0-APK
+          path: |
+            android-dist/Arva-Nexmus-Android-1.0.0.apk
+            android-dist/SHA256SUMS.txt
+          retention-days: 30
