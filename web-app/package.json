@@ -1,0 +1,19 @@
+{
+  "name": "ternak-muse-web",
+  "version": "2.0.0",
+  "description": "Ternak Muse Web + PWA — Kelola Proxy VPS (SSH SOCKS5) & Akun Muse dengan UI Modern dan Installable di Mobile tanpa Play Store",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socks": "^2.8.11",
+    "ssh2": "^1.16.0",
+    "uuid": "^11.0.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

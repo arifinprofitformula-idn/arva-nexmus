@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+
+# Sensitive runtime data (credentials, accounts, activity logs)
+web-app/data/
+data/
+.env
+.env.*
+
+# Legacy portable binary (71MB+)
+*.exe
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
