@@ -1,17 +1,22 @@
 package tech.arvakreasidigital.nexmus
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -53,6 +58,18 @@ class MuseBrowserActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMuseBrowserBinding
+    private var pendingAudioRequest: PermissionRequest? = null
+
+    private val requestMicLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val req = pendingAudioRequest
+        pendingAudioRequest = null
+        if (req != null) {
+            if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            else req.deny()
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,6 +119,7 @@ class MuseBrowserActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             loadWithOverviewMode = true
             useWideViewPort = true
+            mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString =
                 "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -116,6 +134,27 @@ class MuseBrowserActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 binding.pbBrowser.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
                 binding.pbBrowser.progress = newProgress
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val originAllowed = isAllowedUri(request.origin)
+                val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (!originAllowed || !wantsAudio) {
+                    request.deny()
+                    return
+                }
+                val hasMic = ContextCompat.checkSelfPermission(
+                    this@MuseBrowserActivity,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasMic) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    pendingAudioRequest?.deny()
+                    pendingAudioRequest = request
+                    requestMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
             }
         }
 

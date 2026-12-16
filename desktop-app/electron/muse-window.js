@@ -99,10 +99,24 @@ async function prepareMuseNetwork(sess) {
 function hardenMuseSession(ses) {
   if (hardenedSessions.has(ses)) return;
   hardenedSessions.add(ses);
-  ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    const block = ["geolocation", "media", "notifications", "midi", "pointerLock"];
+  ses.setPermissionRequestHandler((wc, permission, callback) => {
+    const url = wc?.getURL?.() || "";
+    const isMuseOrigin = isAllowedHttpsUrl(url);
+    // Izinkan mikrofon & speaker (media / audioCapture) pada domain Muse/Meta untuk fitur suara/telepon
+    if (permission === "media" || permission === "audioCapture") {
+      return callback(isMuseOrigin);
+    }
+    const block = ["geolocation", "notifications", "midi", "pointerLock"];
     callback(!block.includes(permission));
   });
+  if (typeof ses.setPermissionCheckHandler === "function") {
+    ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
+      if (permission === "media" || permission === "audioCapture") {
+        return isAllowedHttpsUrl(requestingOrigin || "");
+      }
+      return true;
+    });
+  }
   ses.webRequest.onBeforeSendHeaders({ urls: ["https://*/*"] }, (details, callback) => {
     details.requestHeaders["Accept-Language"] = "en-US,en;q=0.9";
     callback({ requestHeaders: details.requestHeaders });
@@ -255,7 +269,7 @@ function wireMuseNavigation(win) {
           contextIsolation: true,
           nodeIntegration: false,
           sandbox: false,
-          autoplayPolicy: "user-gesture-required",
+          autoplayPolicy: "no-user-gesture-required",
         },
       },
     };
@@ -357,8 +371,8 @@ async function openMuseWindow({ account, portalUrl }) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      backgroundThrottling: true,
-      autoplayPolicy: "user-gesture-required",
+      backgroundThrottling: false,
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
 
