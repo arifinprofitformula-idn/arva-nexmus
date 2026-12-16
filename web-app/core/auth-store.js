@@ -1,18 +1,21 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const https = require("https");
 const { v4: uuidv4 } = require("uuid");
 const { APP_DIR, ensureAppDir } = require("./proxy-core");
 
 const USERS_FILE = path.join(APP_DIR, "users.json");
 const LEGACY_AUTH_FILE = path.join(APP_DIR, "auth.json");
+const RESET_TOKENS_FILE = path.join(APP_DIR, "password-resets.json");
 const SESSION_COOKIE = "nexmus_sid";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const RESET_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
-/** @type {Map<string, { userId: string, username: string, name: string, role: string, expiresAt: number }>} */
+/** @type {Map<string, { userId: string, username: string, email: string, name: string, role: string, expiresAt: number }>} */
 const sessions = new Map();
 
-/** Simple in-memory rate limit for login/register attempts per IP */
+/** Simple in-memory rate limit for login/register/reset attempts per IP */
 const rateLimits = new Map();
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
@@ -29,6 +32,28 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
+function sha256Hex(raw) {
+  return crypto.createHash("sha256").update(String(raw)).digest("hex");
+}
+
+function defaultPortalConfig() {
+  return {
+    googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+    paymentInfo: {
+      bankName: "BCA / QRIS Arva Kreasi Digital",
+      accountNumber: "Hubungi admin / lengkapi di Pengaturan Admin",
+      accountHolder: "Arva Kreasi Digital",
+      whatsappNumber: "",
+      instructions:
+        "Transfer sesuai total nominal pesanan, lalu klik 'Saya Sudah Bayar' agar Admin segera memverifikasi dan menerbitkan lisensi Anda.",
+    },
+    emailConfig: {
+      resendApiKey: process.env.RESEND_API_KEY || "",
+      fromEmail: process.env.MAIL_FROM || "Arva Nexmus <noreply@arvakreasidigital.tech>",
+    },
+  };
+}
+
 function saveStore(store) {
   ensureAppDir();
   fs.writeFileSync(USERS_FILE, JSON.stringify(store, null, 2), "utf8");
@@ -43,6 +68,9 @@ function loadStore() {
         if (typeof parsed.allowSelfRegister !== "boolean") {
           parsed.allowSelfRegister = true;
         }
+        if (!parsed.portalConfig) {
+          parsed.portalConfig = defaultPortalConfig();
+        }
         return parsed;
       }
     } catch {
@@ -50,7 +78,6 @@ function loadStore() {
     }
   }
 
-  // Migrate legacy single-user auth.json if present
   let adminUsername = (process.env.NEXMUS_USER || "admin").trim();
   let adminHash = hashPassword(process.env.NEXMUS_PASS || "arvanexmus2026");
 
@@ -69,6 +96,7 @@ function loadStore() {
   const adminUser = {
     id: uuidv4(),
     username: adminUsername,
+    email: process.env.ADMIN_EMAIL || "",
     name: "Administrator",
     role: "admin",
     passwordHash: adminHash,
@@ -77,6 +105,7 @@ function loadStore() {
 
   const store = {
     allowSelfRegister: true,
+    portalConfig: defaultPortalConfig(),
     users: [adminUser],
   };
   saveStore(store);
@@ -88,8 +117,11 @@ function publicUser(u) {
   return {
     id: u.id,
     username: u.username,
+    email: u.email || "",
     name: u.name || u.username,
     role: u.role || "user",
+    googleLinked: Boolean(u.googleSub),
+    avatarUrl: u.avatarUrl || "",
     createdAt: u.createdAt,
   };
 }
@@ -99,9 +131,80 @@ function getPrimaryAdmin() {
   return store.users.find((u) => u.role === "admin") || store.users[0];
 }
 
+function getEffectiveGoogleClientId(store = loadStore()) {
+  return String(process.env.GOOGLE_CLIENT_ID || store.portalConfig?.googleClientId || "").trim();
+}
+
 function getAuthSettings() {
   const store = loadStore();
-  return { allowSelfRegister: Boolean(store.allowSelfRegister) };
+  const googleClientId = getEffectiveGoogleClientId(store);
+  const resendConfigured = Boolean(
+    process.env.RESEND_API_KEY || store.portalConfig?.emailConfig?.resendApiKey
+  );
+  return {
+    allowSelfRegister: Boolean(store.allowSelfRegister),
+    googleClientId,
+    googleSignInEnabled: Boolean(googleClientId),
+    emailResetConfigured: resendConfigured,
+  };
+}
+
+function getPaymentInfo() {
+  const store = loadStore();
+  return {
+    ...defaultPortalConfig().paymentInfo,
+    ...(store.portalConfig?.paymentInfo || {}),
+  };
+}
+
+function getAdminPortalConfig() {
+  const store = loadStore();
+  const cfg = store.portalConfig || defaultPortalConfig();
+  return {
+    googleClientId: getEffectiveGoogleClientId(store),
+    paymentInfo: {
+      ...defaultPortalConfig().paymentInfo,
+      ...(cfg.paymentInfo || {}),
+    },
+    emailConfig: {
+      hasResendApiKey: Boolean(process.env.RESEND_API_KEY || cfg.emailConfig?.resendApiKey),
+      fromEmail:
+        process.env.MAIL_FROM ||
+        cfg.emailConfig?.fromEmail ||
+        defaultPortalConfig().emailConfig.fromEmail,
+    },
+  };
+}
+
+function updateAdminPortalConfig(patch = {}) {
+  const store = loadStore();
+  const cur = store.portalConfig || defaultPortalConfig();
+  if (typeof patch.googleClientId === "string") {
+    cur.googleClientId = patch.googleClientId.trim();
+  }
+  if (patch.paymentInfo && typeof patch.paymentInfo === "object") {
+    cur.paymentInfo = {
+      ...defaultPortalConfig().paymentInfo,
+      ...(cur.paymentInfo || {}),
+      bankName: String(patch.paymentInfo.bankName ?? cur.paymentInfo?.bankName ?? "").trim(),
+      accountNumber: String(patch.paymentInfo.accountNumber ?? cur.paymentInfo?.accountNumber ?? "").trim(),
+      accountHolder: String(patch.paymentInfo.accountHolder ?? cur.paymentInfo?.accountHolder ?? "").trim(),
+      whatsappNumber: String(patch.paymentInfo.whatsappNumber ?? cur.paymentInfo?.whatsappNumber ?? "").trim(),
+      instructions: String(patch.paymentInfo.instructions ?? cur.paymentInfo?.instructions ?? "").trim(),
+    };
+  }
+  if (patch.emailConfig && typeof patch.emailConfig === "object") {
+    cur.emailConfig = { ...(cur.emailConfig || {}) };
+    if (typeof patch.emailConfig.resendApiKey === "string" && patch.emailConfig.resendApiKey.trim()) {
+      cur.emailConfig.resendApiKey = patch.emailConfig.resendApiKey.trim();
+    }
+    if (typeof patch.emailConfig.fromEmail === "string" && patch.emailConfig.fromEmail.trim()) {
+      cur.emailConfig.fromEmail = patch.emailConfig.fromEmail.trim();
+    }
+  }
+  store.portalConfig = cur;
+  saveStore(store);
+  return { ok: true, config: getAdminPortalConfig() };
 }
 
 function setAllowSelfRegister(allowed) {
@@ -123,6 +226,10 @@ function normalizeUsername(raw) {
   return String(raw || "").trim().toLowerCase();
 }
 
+function normalizeEmail(raw) {
+  return String(raw || "").trim().toLowerCase();
+}
+
 function validateUsername(username) {
   if (!username || username.length < 3 || username.length > 30) {
     return "Username harus 3–30 karakter.";
@@ -133,25 +240,36 @@ function validateUsername(username) {
   return null;
 }
 
-function registerUser({ name, username, password, role = "user" }) {
+function registerUser({ name, username, email = "", password, role = "user" }) {
   const store = loadStore();
-  const cleanUser = normalizeUsername(username);
+  const cleanEmail = normalizeEmail(email);
+  let cleanUser = normalizeUsername(username);
+  if (!cleanUser && cleanEmail) {
+    cleanUser = cleanEmail.split("@")[0].replace(/[^a-z0-9._-]/g, "").slice(0, 24) || `user${Date.now() % 10000}`;
+  }
   const errUser = validateUsername(cleanUser);
   if (errUser) return { ok: false, message: errUser };
+
+  if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, message: "Format email tidak valid." };
+  }
 
   if (!password || String(password).length < 6) {
     return { ok: false, message: "Password minimal 6 karakter." };
   }
 
-  const exists = store.users.some((u) => normalizeUsername(u.username) === cleanUser);
-  if (exists) {
+  if (store.users.some((u) => normalizeUsername(u.username) === cleanUser)) {
     return { ok: false, message: "Username sudah digunakan. Pilih username lain." };
+  }
+  if (cleanEmail && store.users.some((u) => normalizeEmail(u.email) === cleanEmail)) {
+    return { ok: false, message: "Email sudah terdaftar. Silakan masuk atau gunakan Lupa Password." };
   }
 
   const safeRole = role === "admin" ? "admin" : "user";
   const newUser = {
     id: uuidv4(),
     username: cleanUser,
+    email: cleanEmail,
     name: String(name || "").trim() || cleanUser,
     role: safeRole,
     passwordHash: hashPassword(password),
@@ -182,19 +300,20 @@ function deleteUser(targetId, actorUserId) {
   store.users.splice(idx, 1);
   saveStore(store);
 
-  // Invalidate any active sessions of the deleted user
   for (const [sid, sess] of sessions.entries()) {
     if (sess.userId === targetId) sessions.delete(sid);
   }
   return { ok: true, removed: publicUser(target) };
 }
 
-function authenticate(username, password) {
+function authenticate(identifier, password) {
   const store = loadStore();
-  const cleanUser = normalizeUsername(username);
-  const user = store.users.find((u) => normalizeUsername(u.username) === cleanUser);
-  if (!user || !verifyPassword(password || "", user.passwordHash)) {
-    return { ok: false, message: "Username atau password tidak sesuai." };
+  const q = normalizeUsername(identifier);
+  const user = store.users.find(
+    (u) => normalizeUsername(u.username) === q || (u.email && normalizeEmail(u.email) === q)
+  );
+  if (!user || !user.passwordHash || !verifyPassword(password || "", user.passwordHash)) {
+    return { ok: false, message: "Username/email atau password tidak sesuai." };
   }
   return { ok: true, user: publicUser(user) };
 }
@@ -203,7 +322,8 @@ function updatePassword(userId, currentPassword, newPassword) {
   const store = loadStore();
   const user = store.users.find((u) => u.id === userId);
   if (!user) return { ok: false, message: "Pengguna tidak ditemukan." };
-  if (!verifyPassword(currentPassword, user.passwordHash)) {
+  // Allow Google-only user without password yet to set one if currentPassword is empty
+  if (user.passwordHash && !verifyPassword(currentPassword, user.passwordHash)) {
     return { ok: false, message: "Password saat ini tidak sesuai." };
   }
   if (!newPassword || String(newPassword).length < 6) {
@@ -214,6 +334,268 @@ function updatePassword(userId, currentPassword, newPassword) {
   saveStore(store);
   return { ok: true, message: "Password login berhasil diperbarui." };
 }
+
+function updateProfileEmail(userId, email, name) {
+  const store = loadStore();
+  const user = store.users.find((u) => u.id === userId);
+  if (!user) return { ok: false, message: "Pengguna tidak ditemukan." };
+  const cleanEmail = normalizeEmail(email);
+  if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, message: "Format email tidak valid." };
+  }
+  if (cleanEmail && store.users.some((u) => u.id !== userId && normalizeEmail(u.email) === cleanEmail)) {
+    return { ok: false, message: "Email sudah digunakan akun lain." };
+  }
+  if (cleanEmail) user.email = cleanEmail;
+  if (typeof name === "string" && name.trim()) user.name = name.trim().slice(0, 80);
+  user.updatedAt = new Date().toISOString();
+  saveStore(store);
+  return { ok: true, user: publicUser(user) };
+}
+
+// ==================== GOOGLE SIGN-IN (ID TOKEN VERIFICATION) ====================
+
+function httpsGetJson(urlStr, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(urlStr, { timeout: timeoutMs }, (res) => {
+      let data = "";
+      res.on("data", (c) => (data += c));
+      res.on("end", () => {
+        try {
+          resolve({ status: res.statusCode, data: JSON.parse(data || "{}") });
+        } catch {
+          resolve({ status: res.statusCode, data: {} });
+        }
+      });
+    });
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error("Timeout menghubungi Google."));
+    });
+  });
+}
+
+async function authenticateWithGoogle(credential) {
+  const store = loadStore();
+  const clientId = getEffectiveGoogleClientId(store);
+  if (!clientId) {
+    return { ok: false, message: "Google Sign-In belum dikonfigurasi oleh administrator." };
+  }
+  if (!credential || typeof credential !== "string") {
+    return { ok: false, message: "Token Google tidak ditemukan." };
+  }
+
+  try {
+    const { status, data } = await httpsGetJson(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    if (status !== 200 || !data?.sub || !data?.email) {
+      return { ok: false, message: "Verifikasi akun Google gagal. Silakan coba lagi." };
+    }
+    if (data.aud !== clientId) {
+      return { ok: false, message: "Token Google tidak cocok dengan aplikasi ini." };
+    }
+    if (String(data.email_verified) !== "true") {
+      return { ok: false, message: "Email Google Anda belum terverifikasi." };
+    }
+
+    const email = normalizeEmail(data.email);
+    const googleSub = String(data.sub);
+    const fullName = String(data.name || email.split("@")[0]).trim().slice(0, 80);
+    const picture = String(data.picture || "");
+
+    let user = store.users.find(
+      (u) => u.googleSub === googleSub || (u.email && normalizeEmail(u.email) === email)
+    );
+
+    if (user) {
+      user.googleSub = googleSub;
+      if (!user.email) user.email = email;
+      if (picture) user.avatarUrl = picture;
+      user.updatedAt = new Date().toISOString();
+      saveStore(store);
+      return { ok: true, user: publicUser(user) };
+    }
+
+    if (!store.allowSelfRegister) {
+      return { ok: false, message: "Pendaftaran akun baru saat ini ditutup oleh administrator." };
+    }
+
+    const baseUsername = email
+      .split("@")[0]
+      .replace(/[^a-z0-9._-]/g, "")
+      .slice(0, 22) || "member";
+    let username = baseUsername.length >= 3 ? baseUsername : `${baseUsername}123`;
+    let suffix = 1;
+    while (store.users.some((u) => normalizeUsername(u.username) === username)) {
+      username = `${baseUsername.slice(0, 18)}${suffix++}`;
+    }
+
+    user = {
+      id: uuidv4(),
+      username,
+      email,
+      name: fullName,
+      role: "user",
+      googleSub,
+      avatarUrl: picture,
+      passwordHash: "", // User can set password later in Pengaturan
+      createdAt: new Date().toISOString(),
+    };
+    store.users.push(user);
+    saveStore(store);
+    return { ok: true, user: publicUser(user) };
+  } catch {
+    return { ok: false, message: "Tidak dapat menghubungi layanan Google saat ini." };
+  }
+}
+
+// ==================== PASSWORD RESET VIA EMAIL ====================
+
+function loadResetTokens() {
+  ensureAppDir();
+  if (!fs.existsSync(RESET_TOKENS_FILE)) return [];
+  try {
+    const arr = JSON.parse(fs.readFileSync(RESET_TOKENS_FILE, "utf8"));
+    return Array.isArray(arr) ? arr.filter((t) => t.expiresAt > Date.now()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveResetTokens(tokens) {
+  ensureAppDir();
+  fs.writeFileSync(RESET_TOKENS_FILE, JSON.stringify(tokens, null, 2), "utf8");
+}
+
+function postResendEmail({ apiKey, from, to, subject, html }) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify({ from, to: [to], subject, html });
+    const req = https.request(
+      {
+        hostname: "api.resend.com",
+        path: "/emails",
+        method: "POST",
+        timeout: 12000,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) resolve({ ok: true });
+          else reject(new Error(`Resend HTTP ${res.statusCode}: ${data}`));
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error("Email timeout"));
+    });
+    req.write(body);
+    req.end();
+  });
+}
+
+async function requestPasswordReset(emailOrUsername, originUrl) {
+  const store = loadStore();
+  const q = normalizeUsername(emailOrUsername);
+  if (!q) return { ok: false, message: "Masukkan email atau username akun Anda." };
+
+  const user = store.users.find(
+    (u) => (u.email && normalizeEmail(u.email) === q) || normalizeUsername(u.username) === q
+  );
+
+  // Always return generic success message to prevent user enumeration
+  const genericOk = {
+    ok: true,
+    message:
+      "Jika akun dengan email tersebut terdaftar, tautan reset password (berlaku 15 menit) telah dikirim ke email Anda.",
+  };
+
+  if (!user || !user.email) {
+    return genericOk;
+  }
+
+  const rawToken = crypto.randomBytes(24).toString("hex");
+  const tokenHash = sha256Hex(rawToken);
+  const tokens = loadResetTokens().filter((t) => t.userId !== user.id);
+  tokens.push({
+    userId: user.id,
+    email: user.email,
+    tokenHash,
+    expiresAt: Date.now() + RESET_TTL_MS,
+  });
+  saveResetTokens(tokens);
+
+  const resetUrl = `${String(originUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "")}/reset-password?token=${rawToken}`;
+  const resendKey = process.env.RESEND_API_KEY || store.portalConfig?.emailConfig?.resendApiKey || "";
+  const fromEmail =
+    process.env.MAIL_FROM ||
+    store.portalConfig?.emailConfig?.fromEmail ||
+    "Arva Nexmus <noreply@arvakreasidigital.tech>";
+
+  if (resendKey) {
+    try {
+      await postResendEmail({
+        apiKey: resendKey,
+        from: fromEmail,
+        to: user.email,
+        subject: "Reset Password Akun Arva Nexmus",
+        html: `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0F172A;">
+          <h2 style="margin:0 0 12px;">Reset Password Arva Nexmus</h2>
+          <p>Halo <strong>${user.name || user.username}</strong>,</p>
+          <p>Kami menerima permintaan untuk mengatur ulang password akun Arva Nexmus Anda. Klik tombol di bawah ini (berlaku 15 menit):</p>
+          <p style="margin:24px 0;"><a href="${resetUrl}" style="background:#2563EB;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;display:inline-block;">Atur Password Baru</a></p>
+          <p style="font-size:12px;color:#64748B;">Jika Anda tidak meminta reset password, abaikan email ini.</p>
+        </div>`,
+      });
+    } catch {
+      /* do not leak email transport error to public */
+    }
+  }
+
+  return genericOk;
+}
+
+function resetPasswordWithToken(rawToken, newPassword) {
+  const token = String(rawToken || "").trim();
+  if (!token) return { ok: false, message: "Token reset tidak ditemukan." };
+  if (!newPassword || String(newPassword).length < 6) {
+    return { ok: false, message: "Password baru minimal 6 karakter." };
+  }
+
+  const tokenHash = sha256Hex(token);
+  const tokens = loadResetTokens();
+  const entry = tokens.find((t) => t.tokenHash === tokenHash && t.expiresAt > Date.now());
+  if (!entry) {
+    return { ok: false, message: "Tautan reset tidak valid atau sudah kedaluwarsa (15 menit)." };
+  }
+
+  const store = loadStore();
+  const user = store.users.find((u) => u.id === entry.userId);
+  if (!user) return { ok: false, message: "Akun tidak ditemukan." };
+
+  user.passwordHash = hashPassword(newPassword);
+  user.updatedAt = new Date().toISOString();
+  saveStore(store);
+
+  // Single-use: consume token & invalidate old sessions
+  saveResetTokens(tokens.filter((t) => t.tokenHash !== tokenHash));
+  for (const [sid, sess] of sessions.entries()) {
+    if (sess.userId === user.id) sessions.delete(sid);
+  }
+
+  return { ok: true, message: "Password berhasil diperbarui. Silakan masuk dengan password baru Anda." };
+}
+
+// ==================== SESSIONS & RATE LIMITING ====================
 
 function parseCookies(req) {
   const header = req.headers?.cookie || "";
@@ -234,6 +616,7 @@ function createSession(user) {
   sessions.set(sid, {
     userId: user.id,
     username: user.username,
+    email: user.email || "",
     name: user.name || user.username,
     role: user.role || "user",
     expiresAt: Date.now() + SESSION_TTL_MS,
@@ -251,12 +634,21 @@ function getSession(req) {
     sessions.delete(sid);
     return null;
   }
-  // Ensure user still exists
-  if (!findUserById(sess.userId)) {
+  const freshUser = findUserById(sess.userId);
+  if (!freshUser) {
     sessions.delete(sid);
     return null;
   }
-  return { sid, ...sess };
+  return {
+    sid,
+    userId: freshUser.id,
+    username: freshUser.username,
+    email: freshUser.email || "",
+    name: freshUser.name || freshUser.username,
+    role: freshUser.role || "user",
+    googleLinked: Boolean(freshUser.googleSub),
+    avatarUrl: freshUser.avatarUrl || "",
+  };
 }
 
 function destroySession(req) {
@@ -301,13 +693,20 @@ module.exports = {
   loadStore,
   getPrimaryAdmin,
   getAuthSettings,
+  getPaymentInfo,
+  getAdminPortalConfig,
+  updateAdminPortalConfig,
   setAllowSelfRegister,
   listUsers,
   findUserById,
   registerUser,
   deleteUser,
   authenticate,
+  authenticateWithGoogle,
+  requestPasswordReset,
+  resetPasswordWithToken,
   updatePassword,
+  updateProfileEmail,
   createSession,
   getSession,
   destroySession,

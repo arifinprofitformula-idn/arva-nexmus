@@ -4,6 +4,22 @@
    ===================================================================== */
 
 const PAGE_META = {
+  "my-licenses": {
+    title: "Produk & Lisensi Saya",
+    subtitle: "Lihat kunci lisensi aktif, perangkat terdaftar, dan unduh aplikasi resmi",
+  },
+  "buy-license": {
+    title: "Beli Lisensi Lifetime",
+    subtitle: "Rp 149.000 per lisensi (+Rp 50.000 opsional untuk Smartphone Android) · termasuk 7 Bonus",
+  },
+  bonuses: {
+    title: "Bonus Eksklusif Member",
+    subtitle: "7 panduan & formula praktis khusus pemilik lisensi aktif Arva Nexmus",
+  },
+  "admin-orders": {
+    title: "Pesanan Masuk & Konfigurasi Portal",
+    subtitle: "Verifikasi pembayaran pelanggan, terbitkan lisensi otomatis, dan atur Google Sign-In",
+  },
   overview: {
     title: "Ringkasan",
     subtitle: "Kelola lebih mudah, dalam satu tempat.",

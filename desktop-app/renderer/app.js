@@ -258,6 +258,7 @@ function renderState(d) {
     .join("");
 
   const prof = d.profile || {};
+  $("connectionMode").value = prof.connectionMode || "ssh";
   $("vpsProfileName").value = prof.vpsProfileName || "";
   $("vpsIp").value = prof.vpsIp || "";
   $("sshPort").value = prof.sshPort ?? 22;
@@ -266,6 +267,9 @@ function renderState(d) {
   $("sshPassword").value = prof.sshPassword || "";
   $("privateKeyPath").value = prof.privateKeyPath || "";
   $("keyPassphrase").value = prof.keyPassphrase || "";
+  $("udpPort").value = prof.udpPort ?? 10808;
+  $("udpUser").value = prof.udpUser || "arva";
+  $("udpPassword").value = prof.udpPassword || "";
   $("localPort").value = prof.localPort ?? 1080;
   $("museMaxWindows").value = prof.museMaxWindows ?? 0;
   $("museIdleMinutes").value = prof.museIdleMinutes ?? 10;
@@ -314,14 +318,20 @@ function renderAccounts(list, openSet) {
 }
 
 function syncAuth() {
+  const isUdp = $("connectionMode").value === "socks5udp";
   const isKey = $("sshAuth").value === "privateKey";
-  $("wrapPass").classList.toggle("hidden", isKey);
-  $("wrapKey").classList.toggle("hidden", !isKey);
-  $("wrapKeyPass").classList.toggle("hidden", !isKey);
+  document.querySelectorAll(".ssh-only").forEach((el) => el.classList.toggle("hidden", isUdp));
+  document.querySelectorAll(".udp-only").forEach((el) => el.classList.toggle("hidden", !isUdp));
+  if (!isUdp) {
+    $("wrapPass").classList.toggle("hidden", isKey);
+    $("wrapKey").classList.toggle("hidden", !isKey);
+    $("wrapKeyPass").classList.toggle("hidden", !isKey);
+  }
 }
 
 function readProxyForm() {
   return {
+    connectionMode: $("connectionMode").value || "ssh",
     vpsProfileName: $("vpsProfileName").value.trim(),
     vpsIp: $("vpsIp").value.trim(),
     sshPort: Number($("sshPort").value) || 22,
@@ -330,6 +340,9 @@ function readProxyForm() {
     sshPassword: $("sshPassword").value,
     privateKeyPath: $("privateKeyPath").value.trim(),
     keyPassphrase: $("keyPassphrase").value,
+    udpPort: Number($("udpPort").value) || 10808,
+    udpUser: $("udpUser").value.trim() || "arva",
+    udpPassword: $("udpPassword").value,
     localPort: Number($("localPort").value) || 1080,
     museMaxWindows: Math.max(0, Number($("museMaxWindows").value) || 0),
     museIdleMinutes: Math.max(0, Number($("museIdleMinutes").value) || 0),
@@ -542,6 +555,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!res?.ok) toast(res?.message || "Gagal membuka tautan unduhan.");
   });
 
+  $("connectionMode").addEventListener("change", syncAuth);
   $("sshAuth").addEventListener("change", syncAuth);
 
   $("btnPickKey").addEventListener("click", async () => {

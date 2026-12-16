@@ -54,21 +54,43 @@ function listLicenses() {
   return loadStore().licenses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
-function createLicense({ ownerName, maxDevices = 1, expiresAt = null, notes = "" }) {
+function listLicensesByUser(userId) {
+  if (!userId) return [];
+  return loadStore()
+    .licenses.filter((l) => l.userId === userId)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+function createLicense({
+  ownerName,
+  userId = null,
+  maxDevices = 1,
+  includeAndroid = false,
+  planName = "",
+  expiresAt = null,
+  notes = "",
+}) {
   const store = loadStore();
   const max = Math.max(1, Math.min(50, Math.floor(Number(maxDevices) || 1)));
   let key = generateKey();
   while (store.licenses.some((l) => l.key === key)) key = generateKey();
 
+  const resolvedPlan =
+    String(planName || "").trim() ||
+    (includeAndroid ? "Arva Nexmus Lifetime (Windows + Android)" : "Arva Nexmus Lifetime (Windows)");
+
   const entry = {
     id: uuidv4(),
     key,
+    userId: userId || null,
     ownerName: String(ownerName || "").trim() || "Pelanggan Arva Nexmus",
+    planName: resolvedPlan,
+    includeAndroid: Boolean(includeAndroid),
     maxDevices: max,
     active: true,
     expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
     notes: String(notes || "").trim(),
-    devices: [], // [{ deviceId, deviceName, platform, activatedAt, lastSeenAt }]
+    devices: [],
     createdAt: new Date().toISOString(),
   };
 
@@ -104,6 +126,15 @@ function unbindDevice(id, deviceId) {
   return { ok: true, license: lic };
 }
 
+function unbindDeviceByOwner(id, userId, deviceId) {
+  const store = loadStore();
+  const lic = store.licenses.find((l) => l.id === id && l.userId === userId);
+  if (!lic) return { ok: false, message: "Lisensi tidak ditemukan pada akun Anda." };
+  lic.devices = (lic.devices || []).filter((d) => d.deviceId !== deviceId);
+  saveStore(store);
+  return { ok: true, license: lic, message: "Perangkat berhasil dilepas dari lisensi Anda." };
+}
+
 function deleteLicense(id) {
   const store = loadStore();
   const idx = store.licenses.findIndex((l) => l.id === id);
@@ -134,6 +165,19 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
   }
   if (isExpired(lic)) {
     return { ok: false, status: 403, message: "Masa berlaku lisensi ini telah habis." };
+  }
+  // Enforce Android add-on if explicitly marked false on user-purchased licenses
+  if (
+    String(platform || "").toLowerCase() === "android" &&
+    lic.userId &&
+    lic.includeAndroid === false
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      message:
+        "Lisensi ini hanya untuk Desktop Windows. Tambahkan opsi Smartphone Android (+Rp 50.000) di dasbor member Anda.",
+    };
   }
 
   if (!Array.isArray(lic.devices)) lic.devices = [];
@@ -243,10 +287,12 @@ function deactivateDevice({ licenseKey, deviceId }) {
 
 module.exports = {
   listLicenses,
+  listLicensesByUser,
   createLicense,
   toggleLicense,
   resetLicenseDevices,
   unbindDevice,
+  unbindDeviceByOwner,
   deleteLicense,
   activateDevice,
   verifyDevice,

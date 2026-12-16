@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const dns = require("dns");
@@ -12,6 +13,7 @@ const auth = require("./core/auth-store");
 const userData = require("./core/user-data");
 const remoteBrowser = require("./core/remote-browser");
 const licenseStore = require("./core/license-store");
+const orderStore = require("./core/order-store");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
@@ -222,6 +224,16 @@ app.get("/register", (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "register.html"));
 });
 
+app.get("/forgot-password", (req, res) => {
+  if (auth.getSession(req)) return res.redirect("/app");
+  res.sendFile(path.join(PUBLIC_DIR, "forgot-password.html"));
+});
+
+app.get("/reset-password", (req, res) => {
+  if (auth.getSession(req)) return res.redirect("/app");
+  res.sendFile(path.join(PUBLIC_DIR, "reset-password.html"));
+});
+
 app.get(["/app", "/app/*"], (req, res) => {
   if (!auth.getSession(req)) return res.redirect("/login");
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
@@ -312,13 +324,29 @@ app.get("/api/desktop/releases", (_req, res) => {
   res.json({ ok: true, ...data });
 });
 
+app.get("/api/catalog", (_req, res) => {
+  res.json({
+    ok: true,
+    catalog: orderStore.getCatalog(),
+    paymentInfo: auth.getPaymentInfo(),
+  });
+});
+
 app.get("/api/auth/me", (req, res) => {
   const sess = auth.getSession(req);
   res.json({
     ok: true,
     authenticated: Boolean(sess),
     user: sess
-      ? { id: sess.userId, username: sess.username, name: sess.name, role: sess.role }
+      ? {
+          id: sess.userId,
+          username: sess.username,
+          email: sess.email || "",
+          name: sess.name,
+          role: sess.role,
+          googleLinked: Boolean(sess.googleLinked),
+          avatarUrl: sess.avatarUrl || "",
+        }
       : null,
   });
 });
@@ -339,14 +367,51 @@ app.post("/api/auth/register", (req, res) => {
     });
   }
 
-  const { name, username, password } = req.body || {};
-  const result = auth.registerUser({ name, username, password, role: "user" });
+  const { name, username, email, password } = req.body || {};
+  const result = auth.registerUser({ name, username, email, password, role: "user" });
   if (!result.ok) return res.status(400).json(result);
 
   const sid = auth.createSession(result.user);
   auth.setSessionCookie(req, res, sid);
-  userData.recordActivity(result.user.id, "system", "Akun workspace dibuat", `Pengguna: ${result.user.username}`, "success");
+  userData.recordActivity(result.user.id, "system", "Akun member dibuat", `Pengguna: ${result.user.username}`, "success");
   res.json({ ok: true, user: result.user, redirect: "/app" });
+});
+
+app.post("/api/auth/google", async (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!auth.checkRateLimit(`gauth:${ip}`, 20)) {
+    return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan. Coba lagi sebentar." });
+  }
+  const { credential } = req.body || {};
+  const result = await auth.authenticateWithGoogle(credential);
+  if (!result.ok) return res.status(401).json(result);
+
+  const sid = auth.createSession(result.user);
+  auth.setSessionCookie(req, res, sid);
+  userData.recordActivity(result.user.id, "system", "Login Google berhasil", `Email: ${result.user.email}`, "success");
+  res.json({ ok: true, user: result.user, redirect: "/app" });
+});
+
+app.post("/api/auth/forgot-password", async (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!auth.checkRateLimit(`reset:${ip}`, 8)) {
+    return res.status(429).json({ ok: false, message: "Terlalu banyak permintaan reset. Coba lagi nanti." });
+  }
+  const { identifier } = req.body || {};
+  const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+  const origin = `${proto}://${req.get("host")}`;
+  const result = await auth.requestPasswordReset(identifier, origin);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post("/api/auth/reset-password", (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!auth.checkRateLimit(`reset-do:${ip}`, 10)) {
+    return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan. Coba lagi nanti." });
+  }
+  const { token, newPassword } = req.body || {};
+  const result = auth.resetPasswordWithToken(token, newPassword);
+  res.status(result.ok ? 200 : 400).json(result);
 });
 
 app.post("/api/auth/login", (req, res) => {
@@ -386,6 +451,96 @@ app.post("/api/auth/password", (req, res) => {
   const result = auth.updatePassword(req.user.userId, currentPassword, newPassword);
   if (!result.ok) return res.status(400).json(result);
   userData.recordActivity(req.user.userId, "system", "Password login diperbarui", `Pengguna: ${req.user.username}`, "success");
+  res.json(result);
+});
+
+// ==================== CUSTOMER PORTAL (MEMBER AREA) APIs ====================
+
+app.get("/api/member/dashboard", (req, res) => {
+  const uid = req.user.userId;
+  const licenses = licenseStore.listLicensesByUser(uid);
+  const orders = orderStore.listOrdersByUser(uid);
+  const hasActiveLicense = licenses.some((l) => l.active);
+  res.json({
+    ok: true,
+    user: {
+      id: req.user.userId,
+      username: req.user.username,
+      email: req.user.email || "",
+      name: req.user.name,
+      role: req.user.role,
+      googleLinked: Boolean(req.user.googleLinked),
+      avatarUrl: req.user.avatarUrl || "",
+    },
+    hasActiveLicense,
+    licenses,
+    orders,
+    catalog: orderStore.getCatalog(),
+    paymentInfo: auth.getPaymentInfo(),
+    releases: loadDesktopReleases(),
+  });
+});
+
+app.post("/api/member/profile", (req, res) => {
+  const { email, name } = req.body || {};
+  const result = auth.updateProfileEmail(req.user.userId, email, name);
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.post("/api/member/licenses/:id/unbind", (req, res) => {
+  const { deviceId } = req.body || {};
+  if (!deviceId) return res.status(400).json({ ok: false, message: "ID perangkat wajib diisi." });
+  const result = licenseStore.unbindDeviceByOwner(req.params.id, req.user.userId, deviceId);
+  if (!result.ok) return res.status(404).json(result);
+  res.json(result);
+});
+
+app.post("/api/member/orders", (req, res) => {
+  const { quantity, includeAndroid, notes } = req.body || {};
+  const result = orderStore.createOrder({
+    userId: req.user.userId,
+    userName: req.user.name || req.user.username,
+    userEmail: req.user.email || "",
+    quantity,
+    includeAndroid,
+    notes,
+  });
+  res.json(result);
+});
+
+app.post("/api/member/orders/:id/confirm", (req, res) => {
+  const { senderName, paymentNote } = req.body || {};
+  const result = orderStore.confirmPayment(req.params.id, req.user.userId, { senderName, paymentNote });
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+// ==================== ADMIN ORDERS & PORTAL CONFIG APIs ====================
+
+app.get("/api/admin/orders", requireAdmin, (_req, res) => {
+  res.json({ ok: true, orders: orderStore.listAllOrders() });
+});
+
+app.post("/api/admin/orders/:id/approve", requireAdmin, (req, res) => {
+  const result = orderStore.approveOrder(req.params.id);
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.post("/api/admin/orders/:id/reject", requireAdmin, (req, res) => {
+  const { reason } = req.body || {};
+  const result = orderStore.rejectOrder(req.params.id, reason);
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.get("/api/admin/portal-config", requireAdmin, (_req, res) => {
+  res.json({ ok: true, config: auth.getAdminPortalConfig() });
+});
+
+app.post("/api/admin/portal-config", requireAdmin, (req, res) => {
+  const result = auth.updateAdminPortalConfig(req.body || {});
   res.json(result);
 });
 

@@ -12,6 +12,8 @@ import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -22,6 +24,8 @@ import java.net.URL
 import java.util.Properties
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 data class ProxyConnectResult(
     val ok: Boolean,
@@ -42,22 +46,30 @@ object SshSocksProxy {
     private var serverSocket: ServerSocket? = null
     private var activePort: Int = 1080
     private var activeVpsIp: String = ""
+    private var activeMode: String = "ssh"
+    private var activeProfile: VpsProfile? = null
     private val running = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool()
 
-    fun isConnected(): Boolean = running.get() && (sshSession?.isConnected == true)
+    fun isConnected(): Boolean = running.get() && (activeMode == "socks5udp" || sshSession?.isConnected == true)
     fun getActivePort(): Int = activePort
     fun getActiveVpsIp(): String = activeVpsIp
+    fun getActiveMode(): String = activeMode
 
     suspend fun connect(profile: VpsProfile): ProxyConnectResult = withContext(Dispatchers.IO) {
         if (profile.vpsIp.isBlank()) {
             return@withContext ProxyConnectResult(false, "Alamat Server (IP VPS) wajib diisi.")
         }
+
+        disconnect()
+
+        if (profile.connectionMode == "socks5udp") {
+            return@withContext connectSocks5Udp(profile)
+        }
+
         if (profile.sshPassword.isBlank()) {
             return@withContext ProxyConnectResult(false, "Password SSH wajib diisi.")
         }
-
-        disconnect()
 
         try {
             val jsch = JSch()
@@ -79,17 +91,139 @@ object SshSocksProxy {
             serverSocket = ss
             activePort = bindPort
             activeVpsIp = profile.vpsIp.trim()
+            activeMode = "ssh"
+            activeProfile = profile
             running.set(true)
 
-            executor.submit { acceptLoop(ss, session) }
+            executor.submit { acceptLoop(ss) }
             applyWebViewProxy(bindPort)
 
-            ProxyConnectResult(true, "Terhubung ke VPS ${profile.vpsIp} (SOCKS5 :$bindPort).")
+            ProxyConnectResult(true, "Terhubung ke VPS ${profile.vpsIp} (SSH TCP :$bindPort).")
         } catch (e: Exception) {
             disconnect()
             val msg = e.message?.take(140) ?: "Gagal terhubung ke server SSH."
             ProxyConnectResult(false, "Koneksi gagal: $msg")
         }
+    }
+
+    private fun connectSocks5Udp(profile: VpsProfile): ProxyConnectResult {
+        try {
+            // Uji autentikasi SOCKS5 ke VPS Relay TCP+UDP
+            val testSock = openUpstreamSocks5(profile, 0x01, "api.ipify.org", 80).first
+            runCatching { testSock.close() }
+
+            val bindPort = profile.localPort.coerceIn(1024, 65535)
+            val ss = ServerSocket(bindPort, 64, InetAddress.getByName("127.0.0.1"))
+
+            serverSocket = ss
+            activePort = bindPort
+            activeVpsIp = profile.vpsIp.trim()
+            activeMode = "socks5udp"
+            activeProfile = profile
+            running.set(true)
+
+            executor.submit { acceptLoop(ss) }
+            applyWebViewProxy(bindPort)
+
+            return ProxyConnectResult(true, "Terhubung (TCP+UDP Suara 2-Arah) ke VPS ${profile.vpsIp}:${profile.udpPort}.")
+        } catch (e: Exception) {
+            disconnect()
+            val msg = e.message?.take(140) ?: "Gagal terhubung ke Relay UDP VPS."
+            return ProxyConnectResult(false, "Koneksi Relay UDP gagal: $msg")
+        }
+    }
+
+    private fun openUpstreamSocks5(
+        profile: VpsProfile,
+        cmd: Int,
+        destHost: String,
+        destPort: Int
+    ): Pair<Socket, Pair<String, Int>> {
+        val sock = Socket()
+        sock.connect(InetSocketAddress(profile.vpsIp.trim(), profile.udpPort), 12000)
+        sock.soTimeout = 15000
+        sock.tcpNoDelay = true
+        val inp = DataInputStream(sock.getInputStream())
+        val out = sock.getOutputStream()
+
+        val hasAuth = profile.udpUser.isNotBlank() || profile.udpPassword.isNotBlank()
+        if (hasAuth) {
+            out.write(byteArrayOf(0x05, 0x02, 0x00, 0x02))
+        } else {
+            out.write(byteArrayOf(0x05, 0x01, 0x00))
+        }
+        out.flush()
+
+        val ver = inp.readUnsignedByte()
+        val method = inp.readUnsignedByte()
+        if (ver != 0x05 || method == 0xFF) {
+            sock.close()
+            throw IllegalStateException("Metode autentikasi SOCKS5 ditolak server.")
+        }
+        if (method == 0x02) {
+            val uBytes = profile.udpUser.toByteArray(Charsets.UTF_8)
+            val pBytes = profile.udpPassword.toByteArray(Charsets.UTF_8)
+            val authBuf = ByteArray(3 + uBytes.size + pBytes.size)
+            authBuf[0] = 0x01
+            authBuf[1] = uBytes.size.toByte()
+            System.arraycopy(uBytes, 0, authBuf, 2, uBytes.size)
+            authBuf[2 + uBytes.size] = pBytes.size.toByte()
+            System.arraycopy(pBytes, 0, authBuf, 3 + uBytes.size, pBytes.size)
+            out.write(authBuf)
+            out.flush()
+            inp.readUnsignedByte() // auth ver
+            val status = inp.readUnsignedByte()
+            if (status != 0x00) {
+                sock.close()
+                throw IllegalStateException("Username atau Password Relay VPS salah.")
+            }
+        }
+
+        val hostBytes = destHost.toByteArray(Charsets.UTF_8)
+        val req = if (cmd == 0x03) {
+            byteArrayOf(0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0)
+        } else {
+            ByteArray(7 + hostBytes.size).apply {
+                this[0] = 0x05
+                this[1] = 0x01
+                this[2] = 0x00
+                this[3] = 0x03
+                this[4] = hostBytes.size.toByte()
+                System.arraycopy(hostBytes, 0, this, 5, hostBytes.size)
+                this[5 + hostBytes.size] = ((destPort shr 8) and 0xFF).toByte()
+                this[6 + hostBytes.size] = (destPort and 0xFF).toByte()
+            }
+        }
+        out.write(req)
+        out.flush()
+
+        inp.readUnsignedByte() // ver
+        val rep = inp.readUnsignedByte()
+        inp.readUnsignedByte() // rsv
+        val atyp = inp.readUnsignedByte()
+        if (rep != 0x00) {
+            sock.close()
+            throw IllegalStateException("Relay VPS menolak permintaan (kode $rep).")
+        }
+        val bndHost = when (atyp) {
+            0x01 -> {
+                val b = ByteArray(4); inp.readFully(b)
+                InetAddress.getByAddress(b).hostAddress ?: profile.vpsIp.trim()
+            }
+            0x03 -> {
+                val l = inp.readUnsignedByte(); val b = ByteArray(l); inp.readFully(b)
+                String(b, Charsets.UTF_8)
+            }
+            0x04 -> {
+                val b = ByteArray(16); inp.readFully(b)
+                profile.vpsIp.trim()
+            }
+            else -> profile.vpsIp.trim()
+        }
+        val bndPort = inp.readUnsignedShort()
+        sock.soTimeout = 0
+        val resolvedHost = if (bndHost == "0.0.0.0" || bndHost == "::") profile.vpsIp.trim() else bndHost
+        return sock to (resolvedHost to bndPort)
     }
 
     fun disconnect() {
@@ -99,6 +233,7 @@ object SshSocksProxy {
         runCatching { sshSession?.disconnect() }
         sshSession = null
         activeVpsIp = ""
+        activeProfile = null
         clearWebViewProxy()
     }
 
@@ -118,40 +253,43 @@ object SshSocksProxy {
         }
     }
 
-    private fun acceptLoop(ss: ServerSocket, session: Session) {
-        while (running.get() && !ss.isClosed && session.isConnected) {
+    private fun acceptLoop(ss: ServerSocket) {
+        while (running.get() && !ss.isClosed) {
             try {
                 val client = ss.accept()
-                executor.submit { handleSocks5Client(client, session) }
+                executor.submit { handleSocks5Client(client) }
             } catch (_: Exception) {
                 if (!running.get()) break
             }
         }
     }
 
-    private fun handleSocks5Client(client: Socket, session: Session) {
+    private fun handleSocks5Client(client: Socket) {
         var channel: ChannelDirectTCPIP? = null
+        var upstreamTcp: Socket? = null
+        var localUdp: DatagramSocket? = null
+        var upstreamUdp: DatagramSocket? = null
         try {
             client.soTimeout = 20000
             client.tcpNoDelay = true
             val input = DataInputStream(client.getInputStream())
             val output = client.getOutputStream()
 
-            // 1. Greeting: VER(1) NMETHODS(1) METHODS(N)
+            // 1. Greeting
             val ver = input.readUnsignedByte()
             if (ver != 0x05) return
             val nMethods = input.readUnsignedByte()
             val methods = ByteArray(nMethods)
             input.readFully(methods)
-            output.write(byteArrayOf(0x05, 0x00)) // NO AUTH
+            output.write(byteArrayOf(0x05, 0x00))
             output.flush()
 
-            // 2. Request: VER(1) CMD(1) RSV(1) ATYP(1) DST.ADDR DST.PORT(2)
+            // 2. Request
             val rVer = input.readUnsignedByte()
             val cmd = input.readUnsignedByte()
             input.readUnsignedByte() // rsv
             val atyp = input.readUnsignedByte()
-            if (rVer != 0x05 || cmd != 0x01) {
+            if (rVer != 0x05 || (cmd != 0x01 && cmd != 0x03)) {
                 output.write(byteArrayOf(0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
                 output.flush()
                 return
@@ -159,15 +297,16 @@ object SshSocksProxy {
 
             val destHost = when (atyp) {
                 0x01 -> {
-                    val b = ByteArray(4)
-                    input.readFully(b)
+                    val b = ByteArray(4); input.readFully(b)
                     InetAddress.getByAddress(b).hostAddress ?: return
                 }
                 0x03 -> {
-                    val len = input.readUnsignedByte()
-                    val b = ByteArray(len)
-                    input.readFully(b)
+                    val len = input.readUnsignedByte(); val b = ByteArray(len); input.readFully(b)
                     String(b, Charsets.UTF_8)
+                }
+                0x04 -> {
+                    val b = ByteArray(16); input.readFully(b)
+                    "::"
                 }
                 else -> {
                     output.write(byteArrayOf(0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
@@ -177,29 +316,107 @@ object SshSocksProxy {
             }
             val destPort = input.readUnsignedShort()
 
-            // 3. Forward via SSH DirectTCPIP
-            channel = (session.openChannel("direct-tcpip") as ChannelDirectTCPIP).apply {
-                setHost(destHost)
-                setPort(destPort)
-                setOrgIPAddress("127.0.0.1")
-                setOrgPort(0)
-            }
-            val chIn = channel.inputStream
-            val chOut = channel.outputStream
-            channel.connect(15000)
+            // CMD 0x03: UDP ASSOCIATE (only in socks5udp mode)
+            if (cmd == 0x03) {
+                val prof = activeProfile
+                if (activeMode != "socks5udp" || prof == null) {
+                    output.write(byteArrayOf(0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+                    output.flush()
+                    return
+                }
+                val (ctrlSock, relayAddr) = openUpstreamSocks5(prof, 0x03, "0.0.0.0", 0)
+                upstreamTcp = ctrlSock
+                val lUdp = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+                val uUdp = DatagramSocket(0)
+                localUdp = lUdp
+                upstreamUdp = uUdp
 
-            // 4. Reply success
+                val lPort = lUdp.localPort
+                output.write(
+                    byteArrayOf(
+                        0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1,
+                        ((lPort shr 8) and 0xFF).toByte(), (lPort and 0xFF).toByte()
+                    )
+                )
+                output.flush()
+                client.soTimeout = 0
+
+                val relayInet = InetAddress.getByName(relayAddr.first)
+                val relayPort = relayAddr.second
+                val clientUdpAddr = AtomicReference<InetAddress?>(null)
+                val clientUdpPort = AtomicInteger(0)
+
+                executor.submit {
+                    val buf = ByteArray(65535)
+                    while (!lUdp.isClosed && running.get()) {
+                        try {
+                            val pkt = DatagramPacket(buf, buf.size)
+                            lUdp.receive(pkt)
+                            clientUdpAddr.set(pkt.address)
+                            clientUdpPort.set(pkt.port)
+                            uUdp.send(DatagramPacket(pkt.data, pkt.offset, pkt.length, relayInet, relayPort))
+                        } catch (_: Exception) {
+                            break
+                        }
+                    }
+                }
+                executor.submit {
+                    val buf = ByteArray(65535)
+                    while (!uUdp.isClosed && running.get()) {
+                        try {
+                            val pkt = DatagramPacket(buf, buf.size)
+                            uUdp.receive(pkt)
+                            val cAddr = clientUdpAddr.get()
+                            val cPort = clientUdpPort.get()
+                            if (cAddr != null && cPort > 0) {
+                                lUdp.send(DatagramPacket(pkt.data, pkt.offset, pkt.length, cAddr, cPort))
+                            }
+                        } catch (_: Exception) {
+                            break
+                        }
+                    }
+                }
+
+                // Keep control TCP socket open until client disconnects
+                while (input.read() != -1 && running.get()) { /* wait */ }
+                return
+            }
+
+            // CMD 0x01: TCP CONNECT
+            val chIn: InputStream
+            val chOut: OutputStream
+            if (activeMode == "socks5udp") {
+                val prof = activeProfile ?: return
+                val (uSock, _) = openUpstreamSocks5(prof, 0x01, destHost, destPort)
+                upstreamTcp = uSock
+                chIn = uSock.getInputStream()
+                chOut = uSock.getOutputStream()
+            } else {
+                val session = sshSession ?: return
+                channel = (session.openChannel("direct-tcpip") as ChannelDirectTCPIP).apply {
+                    setHost(destHost)
+                    setPort(destPort)
+                    setOrgIPAddress("127.0.0.1")
+                    setOrgPort(0)
+                }
+                chIn = channel.inputStream
+                chOut = channel.outputStream
+                channel.connect(15000)
+            }
+
             output.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
             output.flush()
             client.soTimeout = 0
 
-            // 5. Bidirectional pipe
             val t = executor.submit { pipe(chIn, output) }
             pipe(input, chOut)
             runCatching { t.get() }
         } catch (_: Exception) {
             /* connection closed */
         } finally {
+            runCatching { localUdp?.close() }
+            runCatching { upstreamUdp?.close() }
+            runCatching { upstreamTcp?.close() }
             runCatching { channel?.disconnect() }
             runCatching { client.close() }
         }

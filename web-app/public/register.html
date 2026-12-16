@@ -65,6 +65,15 @@
         <form id="registerForm" class="auth-form" autocomplete="on">
           <div id="regError" class="auth-alert hidden" role="alert"></div>
 
+          <div id="googleSignInBlock" class="hidden" style="margin-bottom:14px;">
+            <div id="googleBtnSlot" style="display:flex; justify-content:center;"></div>
+            <div style="display:flex; align-items:center; gap:10px; margin:14px 0 6px; color:var(--text-secondary); font-size:12px;">
+              <span style="flex:1; height:1px; background:var(--border);"></span>
+              <span>atau daftar manual</span>
+              <span style="flex:1; height:1px; background:var(--border);"></span>
+            </div>
+          </div>
+
           <div class="field">
             <label for="regName">Nama Lengkap</label>
             <input
@@ -76,6 +85,19 @@
               placeholder="Contoh: Budi Santoso"
               required
               autofocus
+            />
+          </div>
+
+          <div class="field">
+            <label for="regEmail">Email (untuk reset password &amp; lisensi)</label>
+            <input
+              id="regEmail"
+              name="email"
+              class="input"
+              type="email"
+              autocomplete="email"
+              placeholder="nama@gmail.com"
+              required
             />
           </div>
 
@@ -178,6 +200,46 @@
             if (cfg && cfg.allowSelfRegister === false) {
               form.classList.add("hidden");
               closedBox.classList.remove("hidden");
+              return;
+            }
+            if (cfg && cfg.googleSignInEnabled && cfg.googleClientId) {
+              document.getElementById("googleSignInBlock").classList.remove("hidden");
+              const s = document.createElement("script");
+              s.src = "https://accounts.google.com/gsi/client";
+              s.async = true;
+              s.defer = true;
+              s.onload = () => {
+                if (!window.google?.accounts?.id) return;
+                window.google.accounts.id.initialize({
+                  client_id: cfg.googleClientId,
+                  callback: async (resp) => {
+                    errBox.classList.add("hidden");
+                    try {
+                      const r = await fetch("/api/auth/google", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ credential: resp.credential }),
+                      });
+                      const d = await r.json().catch(() => ({}));
+                      if (!r.ok || !d.ok) throw new Error(d.message || "Daftar dengan Google gagal.");
+                      window.location.href = d.redirect || "/app";
+                    } catch (err) {
+                      errBox.textContent = err.message;
+                      errBox.classList.remove("hidden");
+                    }
+                  },
+                });
+                window.google.accounts.id.renderButton(document.getElementById("googleBtnSlot"), {
+                  type: "standard",
+                  theme: document.documentElement.getAttribute("data-theme") === "dark" ? "filled_black" : "outline",
+                  size: "large",
+                  text: "signup_with",
+                  shape: "rectangular",
+                  width: 320,
+                  locale: "id",
+                });
+              };
+              document.head.appendChild(s);
             }
           })
           .catch(() => {});
@@ -201,6 +263,7 @@
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 name: document.getElementById("regName").value.trim(),
+                email: document.getElementById("regEmail").value.trim().toLowerCase(),
                 username: document.getElementById("regUsername").value.trim().toLowerCase(),
                 password: pwd,
               }),

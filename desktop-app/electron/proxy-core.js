@@ -1,5 +1,6 @@
 /** SSH VPS -> SOCKS5 lokal untuk Arva Nexmus Desktop */
 
+const dgram = require("dgram");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
@@ -43,6 +44,7 @@ function normalizeMuseHomeUrl(url) {
 
 function defaultProfile() {
   return {
+    connectionMode: "ssh",
     vpsIp: "",
     sshPort: 22,
     sshUser: "root",
@@ -50,6 +52,9 @@ function defaultProfile() {
     sshPassword: "",
     privateKeyPath: "",
     keyPassphrase: "",
+    udpPort: 10808,
+    udpUser: "arva",
+    udpPassword: "",
     localPort: DEFAULT_LOCAL_PORT,
     museSignupUrl: "https://muse.ai/join",
     museHomeUrl: "https://muse.ai/",
@@ -111,7 +116,17 @@ function saveProfile(profile) {
 
 function profileTunnelKey(p) {
   if (!p) return "";
-  return [p.vpsIp || "", String(p.sshPort ?? 22), p.sshUser || "", p.sshAuth || "password", p.privateKeyPath || "", String(p.localPort ?? DEFAULT_LOCAL_PORT)].join("|");
+  return [
+    p.connectionMode || "ssh",
+    p.vpsIp || "",
+    String(p.sshPort ?? 22),
+    p.sshUser || "",
+    p.sshAuth || "password",
+    p.privateKeyPath || "",
+    String(p.udpPort ?? 10808),
+    p.udpUser || "",
+    String(p.localPort ?? DEFAULT_LOCAL_PORT),
+  ].join("|");
 }
 
 function tunnelTargetChanged(before, after) {
@@ -208,18 +223,24 @@ function socks5Ready(host, port) {
   });
 }
 
-function parseSocksConnectRequest(req) {
-  if (req.length < 4 || req[0] !== 0x05 || req[1] !== 0x01) return null;
+function parseSocksRequest(req) {
+  if (req.length < 4 || req[0] !== 0x05) return null;
+  const cmd = req[1];
+  if (cmd !== 0x01 && cmd !== 0x03) return null;
   const atyp = req[3];
   if (atyp === 0x01) {
     if (req.length < 10) return null;
-    return { addr: `${req[4]}.${req[5]}.${req[6]}.${req[7]}`, port: req.readUInt16BE(8) };
+    return { cmd, addr: `${req[4]}.${req[5]}.${req[6]}.${req[7]}`, port: req.readUInt16BE(8) };
   }
   if (atyp === 0x03) {
     if (req.length < 5) return null;
     const n = req[4];
     if (req.length < 7 + n) return null;
-    return { addr: req.slice(5, 5 + n).toString(), port: req.readUInt16BE(5 + n) };
+    return { cmd, addr: req.slice(5, 5 + n).toString(), port: req.readUInt16BE(5 + n) };
+  }
+  if (atyp === 0x04) {
+    if (req.length < 22) return null;
+    return { cmd, addr: "::", port: req.readUInt16BE(20) };
   }
   return null;
 }
@@ -233,15 +254,22 @@ function connectRequestLength(buf) {
     const need = 7 + buf[4];
     return buf.length >= need ? need : 0;
   }
+  if (atyp === 0x04) return buf.length >= 22 ? 22 : 0;
   return -1;
 }
 
-function handleSocksClient(clientSock, dial) {
+function handleSocksClient(clientSock, dial, udpAssociate) {
   let stream = null;
+  let udpCleanup = null;
   let buffer = Buffer.alloc(0);
   let phase = 0;
   const cleanup = () => {
     try { clientSock.destroy(); } catch {}
+    if (udpCleanup) {
+      const fn = udpCleanup;
+      udpCleanup = null;
+      try { fn(); } catch {}
+    }
     if (stream) {
       try { if (typeof stream.close === "function") stream.close(); else stream.destroy(); } catch {}
     }
@@ -268,10 +296,41 @@ function handleSocksClient(clientSock, dial) {
       if (reqLen < 0) { fail(Buffer.from([0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0])); return; }
       const req = buffer.slice(0, reqLen);
       buffer = buffer.slice(reqLen);
-      const dest = parseSocksConnectRequest(req);
-      if (!dest) { fail(); return; }
+      const dest = parseSocksRequest(req);
+      if (!dest) { fail(Buffer.from([0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0])); return; }
       phase = 2;
       clientSock.off("data", onData);
+
+      // CMD 0x03: UDP ASSOCIATE (WebRTC 2-Way Voice over VPS!)
+      if (dest.cmd === 0x03) {
+        if (typeof udpAssociate !== "function") {
+          fail(Buffer.from([0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+          return;
+        }
+        Promise.resolve()
+          .then(() => udpAssociate())
+          .then(({ localPort, close }) => {
+            udpCleanup = close;
+            const reply = Buffer.alloc(10);
+            reply[0] = 0x05;
+            reply[1] = 0x00;
+            reply[2] = 0x00;
+            reply[3] = 0x01;
+            reply[4] = 127; reply[5] = 0; reply[6] = 0; reply[7] = 1;
+            reply.writeUInt16BE(localPort, 8);
+            clientSock.write(reply);
+            clientSock.setTimeout(0);
+            clientSock.on("close", cleanup);
+            clientSock.on("error", cleanup);
+          })
+          .catch((err) => {
+            lastDialError = String(err?.message || err || "UDP associate gagal").slice(0, 180);
+            fail(Buffer.from([0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+          });
+        return;
+      }
+
+      // CMD 0x01: TCP CONNECT
       Promise.resolve()
         .then(() => dial(dest))
         .then((fwd) => {
@@ -311,9 +370,87 @@ function dialViaSsh(sshConn, dest) {
   });
 }
 
-function startSocksServer(dial, port) {
+async function dialViaUpstreamSocks5(profile, dest) {
+  const { socket } = await SocksClient.createConnection({
+    proxy: {
+      host: profile.vpsIp.trim(),
+      port: Number(profile.udpPort) || 10808,
+      type: 5,
+      userId: (profile.udpUser || "").trim() || undefined,
+      password: profile.udpPassword || undefined,
+    },
+    command: "connect",
+    destination: { host: dest.addr, port: dest.port },
+    timeout: 15000,
+  });
+  return socket;
+}
+
+async function createUpstreamUdpAssociate(profile) {
+  const vpsHost = profile.vpsIp.trim();
+  const { socket: controlSock, remoteHost } = await SocksClient.createConnection({
+    proxy: {
+      host: vpsHost,
+      port: Number(profile.udpPort) || 10808,
+      type: 5,
+      userId: (profile.udpUser || "").trim() || undefined,
+      password: profile.udpPassword || undefined,
+    },
+    command: "associate",
+    destination: { host: "0.0.0.0", port: 0 },
+    timeout: 12000,
+  });
+
+  const relayHost =
+    !remoteHost?.host || remoteHost.host === "0.0.0.0" || remoteHost.host === "::"
+      ? vpsHost
+      : remoteHost.host;
+  const relayPort = remoteHost?.port || Number(profile.udpPort) || 10808;
+
+  const localUdp = dgram.createSocket("udp4");
+  const upstreamUdp = dgram.createSocket("udp4");
+  let clientAddr = null;
+  let clientPort = 0;
+  let closed = false;
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try { localUdp.close(); } catch {}
+    try { upstreamUdp.close(); } catch {}
+    try { controlSock.destroy(); } catch {}
+  };
+
+  localUdp.on("message", (msg, rinfo) => {
+    clientAddr = rinfo.address;
+    clientPort = rinfo.port;
+    try { upstreamUdp.send(msg, relayPort, relayHost); } catch {}
+  });
+  upstreamUdp.on("message", (msg) => {
+    if (clientAddr && clientPort) {
+      try { localUdp.send(msg, clientPort, clientAddr); } catch {}
+    }
+  });
+  localUdp.on("error", close);
+  upstreamUdp.on("error", close);
+  controlSock.on("close", close);
+  controlSock.on("error", close);
+
+  await new Promise((resolve, reject) => {
+    localUdp.once("error", reject);
+    localUdp.bind(0, "127.0.0.1", () => resolve());
+  });
+  await new Promise((resolve, reject) => {
+    upstreamUdp.once("error", reject);
+    upstreamUdp.bind(0, "0.0.0.0", () => resolve());
+  });
+
+  return { localPort: localUdp.address().port, close };
+}
+
+function startSocksServer(dial, port, udpAssociate = null) {
   return new Promise((resolve, reject) => {
-    const server = net.createServer((sock) => handleSocksClient(sock, dial));
+    const server = net.createServer((sock) => handleSocksClient(sock, dial, udpAssociate));
     server.on("error", (err) => {
       if (err?.code === "EADDRINUSE") {
         reject(new Error(`Port SOCKS lokal ${port} sudah digunakan. Ubah Port Lokal SOCKS5 di Pengaturan Lanjutan.`));
@@ -340,6 +477,39 @@ async function waitLocalSocks(port) {
 }
 
 async function connect(profile) {
+  const mode = profile.connectionMode === "socks5udp" ? "socks5udp" : "ssh";
+  if (mode === "socks5udp") {
+    if (!profile.vpsIp?.trim()) return { ok: false, message: "Isi Alamat Server (IP VPS)." };
+    const udpPort = Number(profile.udpPort) || 10808;
+    const localPort = Number(profile.localPort) || DEFAULT_LOCAL_PORT;
+    await disconnect({ waitMs: 1200 });
+    stopRequested = false;
+    tunnelError = "";
+    try {
+      // Uji autentikasi & konektivitas ke relay SOCKS5 TCP+UDP di VPS
+      const testSock = await dialViaUpstreamSocks5(profile, { addr: "api.ipify.org", port: 80 });
+      try { testSock.destroy(); } catch {}
+      await startSocksServer(
+        (dest) => dialViaUpstreamSocks5(profile, dest),
+        localPort,
+        () => createUpstreamUdpAssociate(profile)
+      );
+      const waitMsg = await waitLocalSocks(localPort);
+      if (waitMsg) return { ok: false, message: waitMsg };
+      activeProfile = { ...profile, connectionMode: "socks5udp" };
+      return {
+        ok: true,
+        message: `Terhubung (TCP + UDP Suara 2-Arah) ke ${profile.vpsIp}:${udpPort} via socks5://127.0.0.1:${localPort}`,
+      };
+    } catch (e) {
+      tunnelError = String(e.message || e);
+      return {
+        ok: false,
+        message: `Gagal terhubung ke Relay UDP VPS (${profile.vpsIp}:${udpPort}): ${tunnelError}`,
+      };
+    }
+  }
+
   const validation = validateProfileForConnect(profile);
   if (validation) return { ok: false, message: validation };
   await disconnect({ waitMs: 1800 });

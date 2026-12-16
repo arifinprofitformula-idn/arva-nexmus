@@ -283,10 +283,18 @@
                         android:textStyle="bold"
                         android:layout_marginBottom="10dp" />
 
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swUdpMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Mode Suara 2-Arah (SOCKS5 TCP+UDP)"
+                        android:textSize="13.5sp"
+                        android:layout_marginBottom="8dp" />
+
                     <EditText android:id="@+id/etVpsIp" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Alamat Server (IP VPS), mis. 43.128.109.56" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etSshPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port SSH (default 22)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etSshUser" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Nama Pengguna Server (mis. ubuntu / root)" android:singleLine="true" android:layout_marginBottom="8dp" />
-                    <EditText android:id="@+id/etSshPassword" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Password SSH" android:inputType="textPassword" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etSshPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port SSH (default 22) / Port Relay UDP (10808)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etSshUser" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Username SSH / Username Relay (arva)" android:singleLine="true" android:layout_marginBottom="8dp" />
+                    <EditText android:id="@+id/etSshPassword" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Password SSH / Password Relay" android:inputType="textPassword" android:singleLine="true" android:layout_marginBottom="8dp" />
                     <EditText android:id="@+id/etLocalPort" android:layout_width="match_parent" android:layout_height="46dp" android:hint="Port Lokal SOCKS5 (default 1080)" android:inputType="number" android:singleLine="true" android:layout_marginBottom="12dp" />
 
                     <com.google.android.material.button.MaterialButton

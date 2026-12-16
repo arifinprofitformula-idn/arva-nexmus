@@ -297,39 +297,58 @@
                     <span>Nama Profil</span>
                     <input id="vpsProfileName" class="input" type="text" placeholder="VPS Singapura" />
                   </label>
+                  <label class="field span-2">
+                    <span>Mode Koneksi VPS</span>
+                    <select id="connectionMode" class="input">
+                      <option value="ssh">SSH Tunnel (TCP — Browsing &amp; Chat)</option>
+                      <option value="socks5udp">VPS Suara 2-Arah (SOCKS5 TCP + UDP — WebRTC Mic/Speaker tanpa bocor IP)</option>
+                    </select>
+                  </label>
                   <label class="field">
                     <span>Alamat Server (IP VPS)</span>
                     <input id="vpsIp" class="input mono" type="text" placeholder="43.128.109.56" />
                   </label>
-                  <label class="field">
+                  <label class="field ssh-only" id="wrapSshPort">
                     <span>Port SSH</span>
                     <input id="sshPort" class="input mono" type="number" value="22" />
                   </label>
-                  <label class="field">
+                  <label class="field ssh-only" id="wrapSshUser">
                     <span>Nama Pengguna Server</span>
                     <input id="sshUser" class="input mono" type="text" value="root" />
                   </label>
-                  <label class="field">
+                  <label class="field ssh-only" id="wrapSshAuth">
                     <span>Metode Autentikasi</span>
                     <select id="sshAuth" class="input">
                       <option value="password">Password SSH</option>
                       <option value="privateKey">Private Key (.pem/.key)</option>
                     </select>
                   </label>
-                  <label class="field span-2" id="wrapPass">
+                  <label class="field span-2 ssh-only" id="wrapPass">
                     <span>Password SSH</span>
                     <input id="sshPassword" class="input" type="password" />
                   </label>
-                  <label class="field span-2 hidden" id="wrapKey">
+                  <label class="field span-2 hidden ssh-only" id="wrapKey">
                     <span>File Private Key</span>
                     <div style="display:flex; gap:6px;">
                       <input id="privateKeyPath" class="input mono" type="text" readonly />
                       <button type="button" class="btn btn-secondary btn-sm" id="btnPickKey">Browse</button>
                     </div>
                   </label>
-                  <label class="field span-2 hidden" id="wrapKeyPass">
+                  <label class="field span-2 hidden ssh-only" id="wrapKeyPass">
                     <span>Passphrase Key (Opsional)</span>
                     <input id="keyPassphrase" class="input" type="password" />
+                  </label>
+                  <label class="field hidden udp-only" id="wrapUdpPort">
+                    <span>Port Relay UDP/TCP</span>
+                    <input id="udpPort" class="input mono" type="number" value="10808" />
+                  </label>
+                  <label class="field hidden udp-only" id="wrapUdpUser">
+                    <span>Username Relay</span>
+                    <input id="udpUser" class="input mono" type="text" value="arva" />
+                  </label>
+                  <label class="field hidden udp-only" id="wrapUdpPass">
+                    <span>Password Relay</span>
+                    <input id="udpPassword" class="input" type="password" placeholder="Password dari setup-udp-proxy.sh" />
                   </label>
                   <label class="field">
                     <span>Port Lokal SOCKS5</span>

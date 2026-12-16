@@ -59,6 +59,48 @@
 
         <nav class="sidebar-nav">
           <div class="nav-group">
+            <span class="nav-group-label">Member Area</span>
+            <button type="button" class="nav-item" data-nav="my-licenses">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="7.5" cy="15.5" r="5.5" />
+                <path d="m21 2-9.6 9.6" />
+                <path d="m15.5 7.5 3 3L22 7l-3-3" />
+              </svg>
+              <span class="nav-label">Produk &amp; Lisensi</span>
+              <span class="nav-badge" id="navMyLicenseCount">0</span>
+            </button>
+
+            <button type="button" class="nav-item" data-nav="buy-license">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="8" cy="21" r="1" />
+                <circle cx="19" cy="21" r="1" />
+                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+              </svg>
+              <span class="nav-label">Beli Lisensi</span>
+            </button>
+
+            <button type="button" class="nav-item" data-nav="bonuses">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="8" width="18" height="4" rx="1" />
+                <path d="M12 8v13" />
+                <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+                <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+              </svg>
+              <span class="nav-label">Bonus Member</span>
+              <span class="nav-badge">7</span>
+            </button>
+
+            <button type="button" class="nav-item hidden" data-nav="admin-orders" id="navAdminOrdersBtn">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <rect width="8" height="4" x="8" y="2" rx="1" />
+              </svg>
+              <span class="nav-label">Pesanan Masuk</span>
+              <span class="nav-badge" id="navPendingOrdersCount">0</span>
+            </button>
+          </div>
+
+          <div class="nav-group" id="workspaceNavGroup">
             <span class="nav-group-label">Workspace</span>
             <button type="button" class="nav-item active" data-nav="overview">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -983,6 +1025,189 @@
               </div>
             </div>
           </section>
+
+          <!-- ==================== MEMBER PAGE 1: PRODUK & LISENSI SAYA ==================== -->
+          <section class="page" id="page-my-licenses" data-page="my-licenses">
+            <div class="kpi-grid" style="margin-bottom:18px;">
+              <div class="card kpi-card">
+                <span class="kpi-label">Lisensi Aktif</span>
+                <strong class="kpi-value" id="mKpiLicenses">0</strong>
+              </div>
+              <div class="card kpi-card">
+                <span class="kpi-label">Perangkat Terpakai</span>
+                <strong class="kpi-value" id="mKpiDevices">0 / 0</strong>
+              </div>
+              <div class="card kpi-card">
+                <span class="kpi-label">Status Akses</span>
+                <strong class="kpi-value" id="mKpiStatus" style="font-size:18px;">Belum Aktif</strong>
+              </div>
+              <div class="card kpi-card">
+                <span class="kpi-label">Bonus Materi</span>
+                <strong class="kpi-value" id="mKpiBonus">7 Modul</strong>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:18px;">
+              <div class="card-header">
+                <div>
+                  <h2>Kunci Lisensi Saya</h2>
+                  <p class="card-subtitle">Salin kunci lisensi di bawah ini untuk aktivasi aplikasi Windows Desktop &amp; Android</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" data-nav="buy-license">+ Beli Lisensi Baru</button>
+              </div>
+              <div id="memberLicensesList" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Unduh Aplikasi Resmi</h2>
+                  <p class="card-subtitle">Unduh aplikasi versi terbaru langsung dari server resmi Arva Nexmus</p>
+                </div>
+              </div>
+              <div id="memberDownloadsGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px;"></div>
+            </div>
+          </section>
+
+          <!-- ==================== MEMBER PAGE 2: BELI LISENSI & RIWAYAT PESANAN ==================== -->
+          <section class="page" id="page-buy-license" data-page="buy-license">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:18px; align-items:start;">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <span class="badge badge-success" style="margin-bottom:6px;">LIFETIME · SEKALI BAYAR</span>
+                    <h2>Beli Lisensi Arva Nexmus</h2>
+                    <p class="card-subtitle">Pembelian per lisensi tanpa biaya langganan bulanan</p>
+                  </div>
+                </div>
+
+                <div style="padding:14px; border-radius:12px; background:var(--surface-muted); border:1px solid var(--border); margin-bottom:16px;">
+                  <div style="display:flex; justify-content:space-between; align-items:baseline;">
+                    <span style="font-weight:600;">1 Lisensi Desktop Windows</span>
+                    <strong style="font-size:20px; color:var(--primary);">Rp 149.000</strong>
+                  </div>
+                  <p style="margin:6px 0 0; font-size:12.5px; color:var(--text-secondary);">
+                    Sudah termasuk aplikasi Windows Portable (.exe) tanpa batas jendela + 7 Bonus Eksklusif Lifetime.
+                  </p>
+                </div>
+
+                <label style="display:flex; align-items:flex-start; gap:10px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); cursor:pointer; margin-bottom:14px;">
+                  <input type="checkbox" id="orderIncludeAndroid" style="margin-top:3px; width:18px; height:18px;" />
+                  <div>
+                    <strong style="display:block; font-size:14px;">+ Opsi Perangkat Smartphone Android (+Rp 50.000 / lisensi)</strong>
+                    <span style="font-size:12.5px; color:var(--text-secondary);">
+                      Tambahkan akses aplikasi Android (.apk) sehingga 1 lisensi aktif di 1 PC Windows + 1 Smartphone Android (Total Rp 199.000 · Lifetime).
+                    </span>
+                  </div>
+                </label>
+
+                <div class="field" style="margin-bottom:14px;">
+                  <label for="orderQuantity">Jumlah Lisensi</label>
+                  <input id="orderQuantity" class="input" type="number" min="1" max="20" value="1" />
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:14px; border-radius:12px; background:var(--surface-muted); margin-bottom:16px;">
+                  <span style="font-weight:600;">Total Pembayaran (Lifetime)</span>
+                  <strong id="orderTotalDisplay" style="font-size:22px; color:var(--primary);">Rp 149.000</strong>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-block" id="btnCreateOrder">
+                  Buat Pesanan Lisensi
+                </button>
+
+                <div id="orderPaymentInfoBox" style="margin-top:16px; padding:14px; border-radius:12px; border:1px dashed var(--border); font-size:13px; line-height:1.6;"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>7 Bonus Eksklusif Termasuk</h2>
+                    <p class="card-subtitle">Otomatis terbuka di menu Bonus Member setelah lisensi aktif</p>
+                  </div>
+                </div>
+                <ol id="buyBonusPreviewList" style="margin:0; padding-left:20px; display:flex; flex-direction:column; gap:10px; font-size:13.5px; line-height:1.55;"></ol>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:18px;">
+              <div class="card-header">
+                <div>
+                  <h2>Riwayat Pesanan Saya</h2>
+                  <p class="card-subtitle">Konfirmasi pembayaran Anda di sini agar Admin segera menerbitkan kunci lisensi</p>
+                </div>
+              </div>
+              <div id="memberOrdersList" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+          </section>
+
+          <!-- ==================== MEMBER PAGE 3: BONUS EKSLUSIF ==================== -->
+          <section class="page" id="page-bonuses" data-page="bonuses">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>7 Bonus Eksklusif Member Arva Nexmus</h2>
+                  <p class="card-subtitle" id="bonusAccessNotice">Memeriksa status lisensi Anda…</p>
+                </div>
+              </div>
+              <div id="memberBonusesGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(270px, 1fr)); gap:14px;"></div>
+            </div>
+          </section>
+
+          <!-- ==================== ADMIN PAGE: PESANAN MASUK & KONFIGURASI PORTAL ==================== -->
+          <section class="page" id="page-admin-orders" data-page="admin-orders">
+            <div class="card" style="margin-bottom:18px;">
+              <div class="card-header">
+                <div>
+                  <h2>Pesanan Lisensi Masuk (Admin)</h2>
+                  <p class="card-subtitle">Setujui pesanan yang sudah dibayar untuk menerbitkan kunci lisensi Lifetime secara otomatis ke akun pelanggan</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshAdminOrders">Muat Ulang</button>
+              </div>
+              <div id="adminOrdersList" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+
+            <form id="adminPortalConfigForm" class="card" autocomplete="off">
+              <div class="card-header">
+                <div>
+                  <h2>Konfigurasi Google Sign-In, Email Reset &amp; Info Pembayaran</h2>
+                  <p class="card-subtitle">Atur Client ID Google OAuth, rekening/QRIS pembayaran, dan API key email reset (Resend)</p>
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px;">
+                <div class="field">
+                  <label for="cfgGoogleClientId">Google OAuth Client ID (Gmail Sign-In)</label>
+                  <input id="cfgGoogleClientId" class="input" type="text" placeholder="xxxx.apps.googleusercontent.com" />
+                </div>
+                <div class="field">
+                  <label for="cfgBankName">Bank / Metode Pembayaran</label>
+                  <input id="cfgBankName" class="input" type="text" placeholder="BCA / QRIS Arva Kreasi Digital" />
+                </div>
+                <div class="field">
+                  <label for="cfgAccountNumber">Nomor Rekening / E-Wallet</label>
+                  <input id="cfgAccountNumber" class="input" type="text" placeholder="1234567890" />
+                </div>
+                <div class="field">
+                  <label for="cfgAccountHolder">Atas Nama</label>
+                  <input id="cfgAccountHolder" class="input" type="text" placeholder="Arva Kreasi Digital" />
+                </div>
+                <div class="field">
+                  <label for="cfgWhatsapp">Nomor WhatsApp Konfirmasi (628...)</label>
+                  <input id="cfgWhatsapp" class="input" type="text" placeholder="6281234567890" />
+                </div>
+                <div class="field">
+                  <label for="cfgResendKey">Resend API Key (Opsional, untuk kirim Email Reset)</label>
+                  <input id="cfgResendKey" class="input" type="password" placeholder="re_xxxxxxxx (kosongkan jika tidak diubah)" />
+                </div>
+              </div>
+              <div class="field" style="margin-top:12px;">
+                <label for="cfgPayInstructions">Instruksi Pembayaran untuk Pelanggan</label>
+                <textarea id="cfgPayInstructions" class="input textarea" rows="2"></textarea>
+              </div>
+              <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary">Simpan Konfigurasi Portal</button>
+              </div>
+            </form>
+          </section>
         </main>
       </div>
     </div>
@@ -1170,5 +1395,6 @@
 
     <script src="/qr.js"></script>
     <script src="/app.js"></script>
+    <script src="/portal.js"></script>
   </body>
 </html>

@@ -16,6 +16,7 @@ function ensureAppDir() {
 const CONFIG_FILE = path.join(APP_DIR, "proxy-profile.json");
 
 const VPS_KEYS = [
+  "connectionMode",
   "vpsIp",
   "sshPort",
   "sshUser",
@@ -23,6 +24,9 @@ const VPS_KEYS = [
   "sshPassword",
   "privateKeyPath",
   "keyPassphrase",
+  "udpPort",
+  "udpUser",
+  "udpPassword",
   "localPort",
 ];
 
@@ -48,6 +52,7 @@ function defaultVpsEntry(name = "Profil utama") {
   return {
     id: uuidv4(),
     name,
+    connectionMode: "ssh",
     vpsIp: "",
     sshPort: 22,
     sshUser: "root",
@@ -55,6 +60,9 @@ function defaultVpsEntry(name = "Profil utama") {
     sshPassword: "",
     privateKeyPath: "",
     keyPassphrase: "",
+    udpPort: 10808,
+    udpUser: "arva",
+    udpPassword: "",
     localPort: DEFAULT_LOCAL_PORT,
   };
 }

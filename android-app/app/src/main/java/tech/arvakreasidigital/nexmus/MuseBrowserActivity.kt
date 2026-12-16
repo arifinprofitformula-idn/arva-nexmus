@@ -2,7 +2,9 @@ package tech.arvakreasidigital.nexmus
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -102,6 +104,13 @@ class MuseBrowserActivity : AppCompatActivity() {
             "Terisolasi · Koneksi Lokal"
         }
 
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        runCatching {
+            audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION")
+            audioManager?.isSpeakerphoneOn = true
+        }
+
         val webView = binding.museWebView
 
         // Per-account isolated cookie & storage profile on AndroidX WebKit (WebView 119+)
@@ -186,6 +195,12 @@ class MuseBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        runCatching {
+            @Suppress("DEPRECATION")
+            audioManager?.isSpeakerphoneOn = false
+            audioManager?.mode = AudioManager.MODE_NORMAL
+        }
         CookieManager.getInstance().flush()
         binding.museWebView.destroy()
         super.onDestroy()

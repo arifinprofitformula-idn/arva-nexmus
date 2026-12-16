@@ -169,22 +169,49 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadVpsForm() {
         val p = store.loadVpsProfile()
+        val isUdp = p.connectionMode == "socks5udp"
+        binding.swUdpMode.isChecked = isUdp
         binding.etVpsIp.setText(p.vpsIp)
-        binding.etSshPort.setText(p.sshPort.toString())
-        binding.etSshUser.setText(p.sshUser)
-        binding.etSshPassword.setText(p.sshPassword)
+        binding.etSshPort.setText((if (isUdp) p.udpPort else p.sshPort).toString())
+        binding.etSshUser.setText(if (isUdp) p.udpUser else p.sshUser)
+        binding.etSshPassword.setText(if (isUdp) p.udpPassword else p.sshPassword)
         binding.etLocalPort.setText(p.localPort.toString())
+
+        binding.swUdpMode.setOnCheckedChangeListener { _, checked ->
+            val cur = store.loadVpsProfile()
+            binding.etSshPort.setText((if (checked) cur.udpPort else cur.sshPort).toString())
+            binding.etSshUser.setText(if (checked) cur.udpUser else cur.sshUser)
+            binding.etSshPassword.setText(if (checked) cur.udpPassword else cur.sshPassword)
+        }
     }
 
     private fun readVpsForm(): VpsProfile {
         val prev = store.loadVpsProfile()
-        return prev.copy(
-            vpsIp = binding.etVpsIp.text?.toString()?.trim().orEmpty(),
-            sshPort = binding.etSshPort.text?.toString()?.toIntOrNull() ?: 22,
-            sshUser = binding.etSshUser.text?.toString()?.trim().orEmpty().ifEmpty { "root" },
-            sshPassword = binding.etSshPassword.text?.toString().orEmpty(),
-            localPort = binding.etLocalPort.text?.toString()?.toIntOrNull() ?: 1080
-        )
+        val isUdp = binding.swUdpMode.isChecked
+        val ip = binding.etVpsIp.text?.toString()?.trim().orEmpty()
+        val portNum = binding.etSshPort.text?.toString()?.toIntOrNull() ?: if (isUdp) 10808 else 22
+        val userStr = binding.etSshUser.text?.toString()?.trim().orEmpty()
+        val passStr = binding.etSshPassword.text?.toString().orEmpty()
+        val localPort = binding.etLocalPort.text?.toString()?.toIntOrNull() ?: 1080
+        return if (isUdp) {
+            prev.copy(
+                connectionMode = "socks5udp",
+                vpsIp = ip,
+                udpPort = portNum,
+                udpUser = userStr.ifEmpty { "arva" },
+                udpPassword = passStr,
+                localPort = localPort
+            )
+        } else {
+            prev.copy(
+                connectionMode = "ssh",
+                vpsIp = ip,
+                sshPort = portNum,
+                sshUser = userStr.ifEmpty { "root" },
+                sshPassword = passStr,
+                localPort = localPort
+            )
+        }
     }
 
     private fun refreshUi() {

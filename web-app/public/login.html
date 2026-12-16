@@ -61,22 +61,34 @@
         <form id="loginForm" class="auth-form" autocomplete="on">
           <div id="loginError" class="auth-alert hidden" role="alert"></div>
 
+          <div id="googleSignInBlock" class="hidden" style="margin-bottom:14px;">
+            <div id="googleBtnSlot" style="display:flex; justify-content:center;"></div>
+            <div style="display:flex; align-items:center; gap:10px; margin:14px 0 6px; color:var(--text-secondary); font-size:12px;">
+              <span style="flex:1; height:1px; background:var(--border);"></span>
+              <span>atau masuk dengan akun</span>
+              <span style="flex:1; height:1px; background:var(--border);"></span>
+            </div>
+          </div>
+
           <div class="field">
-            <label for="username">Username</label>
+            <label for="username">Email atau Username</label>
             <input
               id="username"
               name="username"
               class="input"
               type="text"
               autocomplete="username"
-              placeholder="admin"
+              placeholder="nama@gmail.com atau username"
               required
               autofocus
             />
           </div>
 
           <div class="field">
-            <label for="password">Password</label>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <label for="password" style="margin:0;">Password</label>
+              <a href="/forgot-password" style="font-size:12.5px; color:var(--primary); text-decoration:none; font-weight:600;">Lupa password?</a>
+            </div>
             <div class="input-wrap">
               <input
                 id="password"
@@ -142,6 +154,45 @@
           .then((cfg) => {
             if (cfg && cfg.allowSelfRegister === false) {
               document.getElementById("registerLinkWrap").classList.add("hidden");
+            }
+            if (cfg && cfg.googleSignInEnabled && cfg.googleClientId) {
+              document.getElementById("googleSignInBlock").classList.remove("hidden");
+              const s = document.createElement("script");
+              s.src = "https://accounts.google.com/gsi/client";
+              s.async = true;
+              s.defer = true;
+              s.onload = () => {
+                if (!window.google?.accounts?.id) return;
+                window.google.accounts.id.initialize({
+                  client_id: cfg.googleClientId,
+                  callback: async (resp) => {
+                    errBox.classList.add("hidden");
+                    try {
+                      const r = await fetch("/api/auth/google", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ credential: resp.credential }),
+                      });
+                      const d = await r.json().catch(() => ({}));
+                      if (!r.ok || !d.ok) throw new Error(d.message || "Login Google gagal.");
+                      window.location.href = d.redirect || "/app";
+                    } catch (err) {
+                      errBox.textContent = err.message;
+                      errBox.classList.remove("hidden");
+                    }
+                  },
+                });
+                window.google.accounts.id.renderButton(document.getElementById("googleBtnSlot"), {
+                  type: "standard",
+                  theme: document.documentElement.getAttribute("data-theme") === "dark" ? "filled_black" : "outline",
+                  size: "large",
+                  text: "continue_with",
+                  shape: "rectangular",
+                  width: 320,
+                  locale: "id",
+                });
+              };
+              document.head.appendChild(s);
             }
           })
           .catch(() => {});

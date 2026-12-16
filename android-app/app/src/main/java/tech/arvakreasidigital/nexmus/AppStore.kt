@@ -15,10 +15,14 @@ data class MuseAccount(
 )
 
 data class VpsProfile(
+    val connectionMode: String = "ssh",
     val vpsIp: String = "",
     val sshPort: Int = 22,
     val sshUser: String = "root",
     val sshPassword: String = "",
+    val udpPort: Int = 10808,
+    val udpUser: String = "arva",
+    val udpPassword: String = "",
     val localPort: Int = 1080,
     val museSignupUrl: String = "https://muse.ai/join",
     val museHomeUrl: String = "https://muse.ai/"
@@ -100,10 +104,14 @@ class AppStore(context: Context) {
         return runCatching {
             val o = JSONObject(vpsFile.readText(Charsets.UTF_8))
             VpsProfile(
+                connectionMode = o.optString("connectionMode", "ssh"),
                 vpsIp = o.optString("vpsIp", ""),
                 sshPort = o.optInt("sshPort", 22),
                 sshUser = o.optString("sshUser", "root"),
                 sshPassword = o.optString("sshPassword", ""),
+                udpPort = o.optInt("udpPort", 10808),
+                udpUser = o.optString("udpUser", "arva"),
+                udpPassword = o.optString("udpPassword", ""),
                 localPort = o.optInt("localPort", 1080),
                 museSignupUrl = o.optString("museSignupUrl", "https://muse.ai/join"),
                 museHomeUrl = o.optString("museHomeUrl", "https://muse.ai/")
@@ -113,10 +121,14 @@ class AppStore(context: Context) {
 
     fun saveVpsProfile(profile: VpsProfile) {
         val o = JSONObject().apply {
+            put("connectionMode", if (profile.connectionMode == "socks5udp") "socks5udp" else "ssh")
             put("vpsIp", profile.vpsIp.trim())
             put("sshPort", profile.sshPort.coerceIn(1, 65535))
             put("sshUser", profile.sshUser.trim().ifEmpty { "root" })
             put("sshPassword", profile.sshPassword)
+            put("udpPort", profile.udpPort.coerceIn(1, 65535))
+            put("udpUser", profile.udpUser.trim().ifEmpty { "arva" })
+            put("udpPassword", profile.udpPassword)
             put("localPort", profile.localPort.coerceIn(1024, 65535))
             put("museSignupUrl", profile.museSignupUrl.trim().ifEmpty { "https://muse.ai/join" })
             put("museHomeUrl", profile.museHomeUrl.trim().ifEmpty { "https://muse.ai/" })

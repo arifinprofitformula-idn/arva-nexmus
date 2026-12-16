@@ -101,9 +101,14 @@ function hardenMuseSession(ses) {
   hardenedSessions.add(ses);
   ses.setPermissionRequestHandler((wc, permission, callback) => {
     const url = wc?.getURL?.() || "";
-    const isMuseOrigin = isAllowedHttpsUrl(url);
-    // Izinkan mikrofon & speaker (media / audioCapture) pada domain Muse/Meta untuk fitur suara/telepon
-    if (permission === "media" || permission === "audioCapture") {
+    const isMuseOrigin = !url || url === "about:blank" || isAllowedHttpsUrl(url);
+    // Izinkan mikrofon & speaker pada domain Muse/Meta untuk panggilan suara 2 arah
+    if (
+      permission === "media" ||
+      permission === "audioCapture" ||
+      permission === "speaker-selection" ||
+      permission === "mediaKeySystem"
+    ) {
       return callback(isMuseOrigin);
     }
     const block = ["geolocation", "notifications", "midi", "pointerLock"];
@@ -111,8 +116,13 @@ function hardenMuseSession(ses) {
   });
   if (typeof ses.setPermissionCheckHandler === "function") {
     ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
-      if (permission === "media" || permission === "audioCapture") {
-        return isAllowedHttpsUrl(requestingOrigin || "");
+      if (
+        permission === "media" ||
+        permission === "audioCapture" ||
+        permission === "speaker-selection" ||
+        permission === "mediaKeySystem"
+      ) {
+        return !requestingOrigin || isAllowedHttpsUrl(requestingOrigin);
       }
       return true;
     });
@@ -378,6 +388,7 @@ async function openMuseWindow({ account, portalUrl }) {
 
   const ses = win.webContents.session;
   win.webContents.setUserAgent(CHROME_UA);
+  try { win.webContents.setAudioMuted(false); } catch {}
   attachContextMenu(win.webContents);
   wireMuseNavigation(win);
 
