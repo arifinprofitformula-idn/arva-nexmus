@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.1",
+  "latest": "1.0.0",
   "android": {
     "version": "1.0.1",
     "releaseDate": "2026-12-16",
@@ -10,6 +10,22 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.0",
+      "releaseDate": "2026-12-16",
+      "title": "Pembaruan Arva Nexmus Desktop v1.0.0",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.0-portable.exe",
+      "sha256": "964d24b1895d0a13dd2babcc04c87fc4923a11d84730204a8390d82197e657ec",
+      "changes": [
+        "Publish Downloads, Changelog, Disclaimer & Mic/Speaker support",
+        "Add official Downloads, Live Changelog, and Terms/Disclaimer to website",
+        "Fix Android 15 status bar insets and bottom nav contrast (v1.0.1)",
+        "Add Arva Nexmus Android APK, Desktop Level 1 Security, and Redesign",
+        "feat: add per-device license server and Arva Nexmus Desktop Electron portable app"
+      ]
+    },
     {
       "version": "1.0.1",
       "releaseDate": "2026-12-16",
@@ -23,21 +39,6 @@
         "Desktop Edition: Modal input resmi untuk Tambah Akun & Profil VPS, jendela Muse tanpa batas (default 0), dan ikon resmi di seluruh jendela popup.",
         "Keamanan Level 1: Tanda tangan HMAC-SHA256 pada server lisensi dan pipeline obfuscator rilis portable.",
         "Website: Penambahan halaman Unduh Resmi (APK & EXE), Log Pembaruan otomatis, serta Aturan Penggunaan & Disclaimer."
-      ]
-    },
-    {
-      "version": "1.0.0",
-      "releaseDate": "2026-12-16",
-      "title": "Rilis Perdana Arva Nexmus Desktop & Android Edition",
-      "mandatory": false,
-      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
-      "fileName": "Arva-Nexmus-1.0.0-portable.exe",
-      "sha256": "",
-      "changes": [
-        "Aplikasi desktop portable Windows dengan jendela Muse ukuran mobile terisolasi per akun.",
-        "Aplikasi Android native (.apk) dengan SSH SOCKS5 lokal di HP (0 beban RAM server) dan izin minimal hanya INTERNET.",
-        "Koneksi SSH SOCKS5 lokal ke VPS dengan verifikasi bukti egress 3-lapis.",
-        "Aktivasi lisensi per perangkat dengan Hardware ID dan tampilan aktivasi modern Midnight Navy."
       ]
     }
   ]

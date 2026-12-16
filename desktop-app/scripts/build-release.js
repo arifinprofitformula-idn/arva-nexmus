@@ -24,7 +24,7 @@ const { execSync, spawnSync } = require("child_process");
 const DESKTOP_DIR = path.resolve(__dirname, "..");
 const REPO_ROOT = path.resolve(DESKTOP_DIR, "..");
 const STAGE_DIR = path.join(DESKTOP_DIR, ".secure-stage");
-const RELEASE_DIR = path.join(DESKTOP_DIR, "release");
+const RELEASE_DIR = path.join(DESKTOP_DIR, "release-portable");
 const RELEASES_JSON = path.join(REPO_ROOT, "web-app", "releases.json");
 const CHANGELOG_MD = path.join(REPO_ROOT, "CHANGELOG.md");
 
@@ -204,6 +204,15 @@ function main() {
 
   console.log(`\n=== Arva Nexmus Secure Release Builder (v${version}) ===`);
 
+  // Tutup proses Arva Nexmus lama bila masih berjalan agar tidak mengunci folder output
+  if (process.platform === "win32") {
+    try {
+      execSync('taskkill /F /IM "Arva Nexmus.exe"', { stdio: "ignore" });
+    } catch {
+      /* tidak ada proses yang sedang berjalan */
+    }
+  }
+
   // 1. Prepare clean staging directory
   fs.rmSync(STAGE_DIR, { recursive: true, force: true });
   fs.mkdirSync(STAGE_DIR, { recursive: true });
@@ -256,18 +265,13 @@ function main() {
     fs.symlinkSync(srcNodeModules, dstNodeModules, "junction");
   }
 
-  // 4. Run electron-builder portable from staging
+  // 4. Run electron-builder portable from staging (invoke via Node directly to handle spaces in path)
   console.log("[2/4] Membungkus ASAR + Portable .exe...");
-  const ebBin = path.join(
-    DESKTOP_DIR,
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "electron-builder.cmd" : "electron-builder"
-  );
-  const buildRes = spawnSync(ebBin, ["--win", "portable"], {
+  const ebCliJs = path.join(DESKTOP_DIR, "node_modules", "electron-builder", "cli.js");
+  const buildRes = spawnSync(process.execPath, [ebCliJs, "--win", "portable"], {
     cwd: STAGE_DIR,
     stdio: "inherit",
-    shell: process.platform === "win32",
+    shell: false,
   });
 
   // Clean up temporary staging folder
