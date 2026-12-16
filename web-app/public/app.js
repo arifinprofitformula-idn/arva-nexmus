@@ -536,7 +536,7 @@ function renderAccounts() {
           <td class="cell-muted">${escapeHtml(formatDate(acc.updatedAt || acc.createdAt))}</td>
           <td class="text-right">
             <div style="display:inline-flex; align-items:center; gap:6px;">
-              <a class="btn btn-primary btn-xs" href="/browser/${encodeURIComponent(acc.id)}" target="_blank" rel="noopener">Buka Browser</a>
+              <button type="button" class="btn btn-primary btn-xs btn-open-browser" data-id="${escapeHtml(acc.id)}" data-mode="home">Buka Browser</button>
               <div class="action-menu-wrap">
                 <button type="button" class="icon-btn btn-row-menu" data-menu-id="${escapeHtml(acc.id)}" aria-label="Menu tindakan">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -546,9 +546,8 @@ function renderAccounts() {
                   </svg>
                 </button>
                 <div class="dropdown-menu row-dropdown hidden" id="rowMenu-${escapeHtml(acc.id)}">
-                  <a class="dropdown-item" href="/browser/${encodeURIComponent(acc.id)}" target="_blank" rel="noopener">Buka Browser Terisolasi</a>
-                  <a class="dropdown-item" href="/browser/${encodeURIComponent(acc.id)}?mode=signup" target="_blank" rel="noopener">Buka Daftar (Terisolasi)</a>
-                  <a class="dropdown-item" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka di Tab Biasa</a>
+                  <button type="button" class="dropdown-item btn-open-browser" data-id="${escapeHtml(acc.id)}" data-mode="home">Buka Browser Terisolasi</button>
+                  <button type="button" class="dropdown-item btn-open-browser" data-id="${escapeHtml(acc.id)}" data-mode="signup">Buka Daftar (Terisolasi)</button>
                   <button type="button" class="dropdown-item btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit Akun</button>
                   <button type="button" class="dropdown-item btn-reset-session" data-id="${escapeHtml(acc.id)}">Reset Session &amp; Cookie</button>
                   <div class="dropdown-divider"></div>
@@ -580,8 +579,8 @@ function renderAccounts() {
           </div>
           ${acc.notes ? `<p class="body-muted">${escapeHtml(acc.notes)}</p>` : ""}
           <div class="acc-grid-actions">
-            <a class="btn btn-primary btn-xs" href="/browser/${encodeURIComponent(acc.id)}" target="_blank" rel="noopener">Buka Browser</a>
-            <a class="btn btn-secondary btn-xs" href="/browser/${encodeURIComponent(acc.id)}?mode=signup" target="_blank" rel="noopener">Daftar</a>
+            <button type="button" class="btn btn-primary btn-xs btn-open-browser" data-id="${escapeHtml(acc.id)}" data-mode="home">Buka Browser</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-open-browser" data-id="${escapeHtml(acc.id)}" data-mode="signup">Daftar</button>
             ${acc.email ? `<button type="button" class="btn btn-secondary btn-xs btn-copy-email" data-email="${escapeHtml(acc.email)}">Salin</button>` : ""}
             <button type="button" class="btn btn-secondary btn-xs btn-reset-session" data-id="${escapeHtml(acc.id)}">Reset Session</button>
             <button type="button" class="btn btn-secondary btn-xs btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit</button>
@@ -967,6 +966,15 @@ function bindEvents() {
     const copyUrl = e.target.closest(".btn-copy-url");
     if (copyUrl) {
       copyText(copyUrl.dataset.url).then(() => toast("Alamat resmi disalin.", "success"));
+      return;
+    }
+
+    const openBrowserBtn = e.target.closest(".btn-open-browser");
+    if (openBrowserBtn) {
+      closeAllActionMenus();
+      const id = openBrowserBtn.dataset.id;
+      const mode = openBrowserBtn.dataset.mode === "signup" ? "signup" : "home";
+      openInAppRemoteBrowser(id, mode);
       return;
     }
 
@@ -1493,6 +1501,34 @@ function initPWA() {
     $("btnTriggerInstall").classList.add("hidden");
   });
 }
+
+function openInAppRemoteBrowser(accountId, mode = "home") {
+  const overlay = $("remoteBrowserOverlay");
+  const frame = $("remoteBrowserFrame");
+  if (!overlay || !frame) return;
+  frame.src = `/browser/${encodeURIComponent(accountId)}?mode=${encodeURIComponent(mode)}`;
+  overlay.classList.remove("hidden");
+  document.body.classList.add("no-scroll");
+}
+
+function closeInAppRemoteBrowser(refresh = true) {
+  const overlay = $("remoteBrowserOverlay");
+  const frame = $("remoteBrowserFrame");
+  if (overlay) overlay.classList.add("hidden");
+  if (frame) frame.src = "about:blank";
+  document.body.classList.remove("no-scroll");
+  if (refresh) {
+    void loadState(false);
+    void loadActivity();
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== window.location.origin) return;
+  if (e.data && e.data.type === "arva-close-browser-overlay") {
+    closeInAppRemoteBrowser(true);
+  }
+});
 
 // ==================== BOOTSTRAP ====================
 document.addEventListener("DOMContentLoaded", () => {

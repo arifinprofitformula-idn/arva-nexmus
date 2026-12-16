@@ -170,7 +170,7 @@
   <body>
     <header class="rb-toolbar">
       <div class="rb-left">
-        <a href="/app#accounts" class="rb-btn">&larr; Workspace</a>
+        <button type="button" class="rb-btn" id="btnBackWorkspace">&larr; Workspace</button>
         <div class="rb-title">
           <strong id="rbAccountName">Memuat sesi browser...</strong>
           <span id="rbSessionMeta">Arva Nexmus Cloud Browser</span>
@@ -331,12 +331,24 @@
       document.getElementById("btnReconnect").addEventListener("click", startAndConnect);
       document.getElementById("btnRetryOverlay").addEventListener("click", startAndConnect);
 
+      document.getElementById("btnBackWorkspace").addEventListener("click", () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "arva-close-browser-overlay" }, window.location.origin);
+        } else {
+          window.location.href = "/app#accounts";
+        }
+      });
+
       document.getElementById("btnCloseSession").addEventListener("click", async () => {
         if (!confirm("Tutup sesi browser akun ini untuk membebaskan RAM server?")) return;
         try {
           await fetch(`/api/browser/${encodeURIComponent(accountId)}/close`, { method: "POST" });
         } finally {
-          window.location.href = "/app#accounts";
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "arva-close-browser-overlay", refresh: true }, window.location.origin);
+          } else {
+            window.location.href = "/app#accounts";
+          }
         }
       });
 

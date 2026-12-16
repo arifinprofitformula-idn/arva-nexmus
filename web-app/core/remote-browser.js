@@ -297,6 +297,7 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
       "--no-default-browser-check",
       "--disable-sync",
       "--disable-translate",
+      "--disable-features=TranslateUI",
       "--start-maximized",
       `--window-size=${width},${height}`,
       "--window-position=0,0",
@@ -312,7 +313,8 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
         "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"
       );
     }
-    chromeArgs.push(targetUrl);
+    // Launch in clean app-window mode (like Electron BrowserWindow, without Chrome tabs/welcome bar)
+    chromeArgs.push(`--app=${targetUrl}`);
 
     const chrome = spawn(envCheck.chromium, chromeArgs, {
       env: { ...process.env, DISPLAY: displayStr, LANG: "en_US.UTF-8" },
