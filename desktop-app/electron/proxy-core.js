@@ -1,0 +1,560 @@
+/** SSH VPS -> SOCKS5 lokal untuk Arva Nexmus Desktop */
+
+const fs = require("fs");
+const net = require("net");
+const path = require("path");
+const tls = require("tls");
+const { Client } = require("ssh2");
+const { SocksClient } = require("socks");
+
+const APP_DIR =
+  process.env.ARVA_NEXMUS_APP_DIR ||
+  process.env.TERNAK_MUSE_APP_DIR ||
+  path.join(__dirname, "..", "Arva-Nexmus-data");
+const DEFAULT_LOCAL_PORT = 1080;
+
+let tunnelClient = null;
+let tunnelServer = null;
+let tunnelRunning = false;
+let tunnelError = "";
+let lastDialError = "";
+let stopRequested = false;
+let activeProfile = null;
+
+function ensureAppDir() {
+  fs.mkdirSync(APP_DIR, { recursive: true });
+  return APP_DIR;
+}
+
+function normalizeMusePortalUrl(url) {
+  const fallback = "https://muse.ai/join";
+  if (!url || typeof url !== "string") return fallback;
+  const trimmed = url.trim();
+  if (!trimmed) return fallback;
+  if (/muse\.ai\/signup/i.test(trimmed) || /www\.muse\.ai/i.test(trimmed)) return fallback;
+  return trimmed;
+}
+
+function normalizeMuseHomeUrl(url) {
+  const fallback = "https://muse.ai/";
+  if (!url || typeof url !== "string") return fallback;
+  return url.trim() || fallback;
+}
+
+function defaultProfile() {
+  return {
+    vpsIp: "",
+    sshPort: 22,
+    sshUser: "root",
+    sshAuth: "password",
+    sshPassword: "",
+    privateKeyPath: "",
+    keyPassphrase: "",
+    localPort: DEFAULT_LOCAL_PORT,
+    museSignupUrl: "https://muse.ai/join",
+    museHomeUrl: "https://muse.ai/",
+    museSimpleMode: true,
+    museLightMode: false,
+    museMaxWindows: 4,
+    museIdleMinutes: 10,
+    museLeakGuard: false,
+  };
+}
+
+function museSimpleModeEnabled() {
+  return true;
+}
+
+function museLightModeEnabled() {
+  return false;
+}
+
+function getMuseMaxWindows() {
+  const RUNTIME_CAP = 6;
+  const n = Number(loadProfile().museMaxWindows);
+  const pref = Number.isFinite(n) && n >= 1 ? Math.floor(n) : 4;
+  return Math.min(RUNTIME_CAP, pref);
+}
+
+function getMuseIdleMinutes() {
+  const n = Number(loadProfile().museIdleMinutes);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(120, Math.max(1, Math.floor(n)));
+}
+
+async function assertMuseLeakGuard() {
+  if (!isConnected()) return null;
+  const local = await getPublicIpDirect();
+  const via = await getPublicIpViaProxy();
+  if (via === "—") {
+    return "Tunnel ON tapi pemeriksaan IP gagal. Putuskan lalu Hubungkan kembali.";
+  }
+  if (local !== "—" && via === local) {
+    return `Bocor IP: keluar ${via} sama dengan IP PC. Tutup Muse, Putuskan koneksi, lalu Hubungkan lagi.`;
+  }
+  return null;
+}
+
+const vpsProfiles = require("./vps-profiles-store");
+
+function loadProfile() {
+  const profile = { ...defaultProfile(), ...vpsProfiles.loadMergedProfile() };
+  profile.museSignupUrl = normalizeMusePortalUrl(profile.museSignupUrl);
+  profile.museHomeUrl = normalizeMuseHomeUrl(profile.museHomeUrl);
+  return profile;
+}
+
+function saveProfile(profile) {
+  vpsProfiles.saveMergedProfile(profile);
+}
+
+function profileTunnelKey(p) {
+  if (!p) return "";
+  return [p.vpsIp || "", String(p.sshPort ?? 22), p.sshUser || "", p.sshAuth || "password", p.privateKeyPath || "", String(p.localPort ?? DEFAULT_LOCAL_PORT)].join("|");
+}
+
+function tunnelTargetChanged(before, after) {
+  return profileTunnelKey(before) !== profileTunnelKey(after);
+}
+
+function buildSshConnectConfig(profile) {
+  const base = {
+    host: profile.vpsIp,
+    port: profile.sshPort || 22,
+    username: profile.sshUser,
+    readyTimeout: 20000,
+    tryKeyboard: false,
+    keepaliveInterval: 12000,
+    keepaliveCountMax: 4,
+  };
+  if (profile.sshAuth === "privateKey") {
+    const keyPath = profile.privateKeyPath?.trim();
+    if (!keyPath) throw new Error("Pilih file private key (.pem/.key).");
+    if (!fs.existsSync(keyPath)) throw new Error(`Private key tidak ditemukan: ${keyPath}`);
+    base.privateKey = fs.readFileSync(keyPath);
+    if (profile.keyPassphrase?.trim()) base.passphrase = profile.keyPassphrase.trim();
+  } else {
+    if (!profile.sshPassword) throw new Error("Isi password SSH server.");
+    base.password = profile.sshPassword;
+  }
+  return base;
+}
+
+function validateProfileForConnect(profile) {
+  if (!profile.vpsIp) return "Isi Alamat Server VPS.";
+  if (!profile.sshUser) return "Isi Nama Pengguna Server.";
+  try {
+    buildSshConnectConfig(profile);
+    return "";
+  } catch (e) {
+    return String(e.message || e);
+  }
+}
+
+function getSocksProxyOptions(profile) {
+  return { host: "127.0.0.1", port: Number(profile?.localPort) || DEFAULT_LOCAL_PORT, type: 5 };
+}
+
+function getElectronProxyRules(profile) {
+  if (!tunnelRunning) return null;
+  const p = profile || activeProfile || loadProfile();
+  return `socks5://127.0.0.1:${Number(p.localPort) || DEFAULT_LOCAL_PORT}`;
+}
+
+function getActiveProfile() {
+  return activeProfile || loadProfile();
+}
+
+function isConnected() {
+  return tunnelRunning;
+}
+
+function getLastDialError() {
+  return lastDialError || tunnelError || "";
+}
+
+function getLastError() {
+  return tunnelError || lastDialError || "";
+}
+
+async function verifyRelayReady() {
+  if (!tunnelRunning) return "Koneksi belum aktif — klik Hubungkan.";
+  const port = Number(getActiveProfile().localPort) || DEFAULT_LOCAL_PORT;
+  if (!(await socks5Ready("127.0.0.1", port))) {
+    return `SOCKS lokal 127.0.0.1:${port} tidak merespons. Putuskan lalu Hubungkan lagi.`;
+  }
+  return "";
+}
+
+function socks5Ready(host, port) {
+  return new Promise((resolve) => {
+    const s = net.createConnection({ host, port, timeout: 4000 });
+    let buf = Buffer.alloc(0);
+    const done = (ok) => {
+      try { s.destroy(); } catch {}
+      resolve(ok);
+    };
+    const timer = setTimeout(() => done(false), 4000);
+    s.on("connect", () => s.write(Buffer.from([0x05, 0x01, 0x00])));
+    s.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (buf.length < 2) return;
+      clearTimeout(timer);
+      done(buf[0] === 0x05 && buf[1] === 0x00);
+    });
+    s.on("error", () => { clearTimeout(timer); done(false); });
+    s.on("timeout", () => { clearTimeout(timer); done(false); });
+  });
+}
+
+function parseSocksConnectRequest(req) {
+  if (req.length < 4 || req[0] !== 0x05 || req[1] !== 0x01) return null;
+  const atyp = req[3];
+  if (atyp === 0x01) {
+    if (req.length < 10) return null;
+    return { addr: `${req[4]}.${req[5]}.${req[6]}.${req[7]}`, port: req.readUInt16BE(8) };
+  }
+  if (atyp === 0x03) {
+    if (req.length < 5) return null;
+    const n = req[4];
+    if (req.length < 7 + n) return null;
+    return { addr: req.slice(5, 5 + n).toString(), port: req.readUInt16BE(5 + n) };
+  }
+  return null;
+}
+
+function connectRequestLength(buf) {
+  if (buf.length < 4) return 0;
+  const atyp = buf[3];
+  if (atyp === 0x01) return buf.length >= 10 ? 10 : 0;
+  if (atyp === 0x03) {
+    if (buf.length < 5) return 0;
+    const need = 7 + buf[4];
+    return buf.length >= need ? need : 0;
+  }
+  return -1;
+}
+
+function handleSocksClient(clientSock, dial) {
+  let stream = null;
+  let buffer = Buffer.alloc(0);
+  let phase = 0;
+  const cleanup = () => {
+    try { clientSock.destroy(); } catch {}
+    if (stream) {
+      try { if (typeof stream.close === "function") stream.close(); else stream.destroy(); } catch {}
+    }
+  };
+  const fail = (rep) => {
+    if (rep) { try { clientSock.write(rep); } catch {} }
+    cleanup();
+  };
+  clientSock.setTimeout(30000);
+  const onData = (chunk) => {
+    if (phase >= 2) return;
+    buffer = Buffer.concat([buffer, chunk]);
+    if (phase === 0) {
+      if (buffer.length < 2 || buffer[0] !== 0x05) { fail(); return; }
+      const greetLen = 2 + buffer[1];
+      if (buffer.length < greetLen) return;
+      clientSock.write(Buffer.from([0x05, 0x00]));
+      buffer = buffer.slice(greetLen);
+      phase = 1;
+    }
+    if (phase === 1) {
+      const reqLen = connectRequestLength(buffer);
+      if (reqLen === 0) return;
+      if (reqLen < 0) { fail(Buffer.from([0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0])); return; }
+      const req = buffer.slice(0, reqLen);
+      buffer = buffer.slice(reqLen);
+      const dest = parseSocksConnectRequest(req);
+      if (!dest) { fail(); return; }
+      phase = 2;
+      clientSock.off("data", onData);
+      Promise.resolve()
+        .then(() => dial(dest))
+        .then((fwd) => {
+          stream = fwd;
+          const reply = Buffer.alloc(10);
+          reply[0] = 0x05; reply[3] = 0x01;
+          clientSock.write(reply);
+          if (buffer.length) fwd.write(buffer);
+          buffer = Buffer.alloc(0);
+          clientSock.setTimeout(0);
+          clientSock.setNoDelay(true);
+          if (typeof fwd.setNoDelay === "function") fwd.setNoDelay(true);
+          clientSock.pipe(fwd);
+          fwd.pipe(clientSock);
+          clientSock.on("close", cleanup);
+          clientSock.on("error", cleanup);
+          fwd.on("close", cleanup);
+          fwd.on("error", cleanup);
+        })
+        .catch((err) => {
+          lastDialError = String(err?.message || err || "dial gagal").slice(0, 180);
+          fail(Buffer.from([0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+        });
+    }
+  };
+  clientSock.on("data", onData);
+  clientSock.on("error", cleanup);
+  clientSock.on("timeout", cleanup);
+}
+
+function dialViaSsh(sshConn, dest) {
+  return new Promise((resolve, reject) => {
+    sshConn.forwardOut("127.0.0.1", 0, dest.addr, dest.port, (err, fwd) => {
+      if (err || !fwd) reject(err || new Error("SSH forward gagal"));
+      else resolve(fwd);
+    });
+  });
+}
+
+function startSocksServer(dial, port) {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer((sock) => handleSocksClient(sock, dial));
+    server.on("error", (err) => {
+      if (err?.code === "EADDRINUSE") {
+        reject(new Error(`Port SOCKS lokal ${port} sudah digunakan. Ubah Port Lokal SOCKS5 di Pengaturan Lanjutan.`));
+        return;
+      }
+      reject(err);
+    });
+    server.listen(port, "127.0.0.1", () => {
+      tunnelServer = server;
+      tunnelRunning = true;
+      tunnelError = "";
+      resolve();
+    });
+  });
+}
+
+async function waitLocalSocks(port) {
+  for (let i = 0; i < 30; i++) {
+    if (stopRequested) return "Dibatalkan.";
+    if (await socks5Ready("127.0.0.1", port)) return "";
+    await sleep(200);
+  }
+  return tunnelError || "Timeout koneksi SOCKS.";
+}
+
+async function connect(profile) {
+  const validation = validateProfileForConnect(profile);
+  if (validation) return { ok: false, message: validation };
+  await disconnect({ waitMs: 1800 });
+
+  let connectConfig;
+  try {
+    connectConfig = buildSshConnectConfig(profile);
+  } catch (e) {
+    return { ok: false, message: String(e.message || e) };
+  }
+
+  stopRequested = false;
+  tunnelError = "";
+  const conn = new Client();
+
+  return new Promise((resolve) => {
+    const port = profile.localPort || DEFAULT_LOCAL_PORT;
+    conn
+      .on("ready", async () => {
+        tunnelClient = conn;
+        try {
+          await startSocksServer((dest) => dialViaSsh(conn, dest), port);
+          const waitMsg = await waitLocalSocks(port);
+          if (waitMsg) { resolve({ ok: false, message: waitMsg }); return; }
+          activeProfile = { ...profile };
+          resolve({ ok: true, message: `Terhubung melalui socks5://127.0.0.1:${port}` });
+        } catch (e) {
+          tunnelError = String(e.message || e);
+          resolve({ ok: false, message: tunnelError });
+        }
+      })
+      .on("error", (err) => {
+        tunnelError = String(err.message || err);
+        tunnelRunning = false;
+        resolve({ ok: false, message: tunnelError });
+      })
+      .on("close", () => {
+        tunnelRunning = false;
+      });
+    conn.connect(connectConfig);
+  });
+}
+
+function closeSshClient(client, waitMs = 2500) {
+  return new Promise((resolve) => {
+    if (!client) return resolve();
+    let settled = false;
+    const done = () => { if (!settled) { settled = true; resolve(); } };
+    const timer = setTimeout(() => { try { client.destroy(); } catch {} done(); }, waitMs);
+    try {
+      client.once("close", () => { clearTimeout(timer); done(); });
+      client.end();
+    } catch {
+      clearTimeout(timer);
+      try { client.destroy(); } catch {}
+      done();
+    }
+  });
+}
+
+async function disconnect(options = {}) {
+  const waitMs = options.waitMs ?? 2500;
+  stopRequested = true;
+  const was = tunnelRunning;
+  const server = tunnelServer;
+  const client = tunnelClient;
+  tunnelServer = null;
+  tunnelClient = null;
+  tunnelRunning = false;
+  activeProfile = null;
+  if (server) { try { server.close(); } catch {} }
+  if (client) await closeSshClient(client, waitMs);
+  return { ok: true, message: was ? "Koneksi diputuskan." : "Koneksi sudah nonaktif." };
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function wrapSocketTls(socket, servername) {
+  return new Promise((resolve, reject) => {
+    const tlsSock = tls.connect({ socket, servername });
+    tlsSock.once("secureConnect", () => resolve(tlsSock));
+    tlsSock.once("error", reject);
+  });
+}
+
+function httpGetOverSocket(socket, host, pathStr) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const done = (err, body) => {
+      socket.removeAllListeners();
+      try { socket.destroy(); } catch {}
+      if (err) reject(err);
+      else resolve(body);
+    };
+    socket.setTimeout(12000, () => done(new Error("timeout")));
+    socket.on("data", (buf) => chunks.push(buf));
+    socket.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const splitAt = raw.indexOf("\r\n\r\n");
+      const header = splitAt === -1 ? "" : raw.slice(0, splitAt);
+      let body = splitAt === -1 ? raw : raw.slice(splitAt + 4);
+      if (/transfer-encoding:\s*chunked/i.test(header)) {
+        const m = body.match(/^[0-9a-fA-F]+\r?\n([\s\S]*?)\r?\n/);
+        if (m) body = m[1];
+      }
+      done(null, body.trim());
+    });
+    socket.on("error", (e) => done(e));
+    socket.write(`GET ${pathStr} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\nUser-Agent: ArvaNexmus/1.0\r\n\r\n`);
+  });
+}
+
+async function socksConnectDest(profile, destHost, destPort) {
+  const { socket } = await SocksClient.createConnection({
+    proxy: getSocksProxyOptions(profile),
+    command: "connect",
+    destination: { host: destHost, port: destPort },
+    timeout: 20000,
+  });
+  return socket;
+}
+
+async function httpGetViaSocks(profile, host, pathStr) {
+  let lastErr;
+  for (const { port, tls: useTls } of [{ port: 443, tls: true }, { port: 80, tls: false }]) {
+    try {
+      let sock = await socksConnectDest(profile, host, port);
+      if (useTls) sock = await wrapSocketTls(sock, host);
+      return await httpGetOverSocket(sock, host, pathStr);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("Gagal lewat proxy.");
+}
+
+async function getGeoViaProfile(profile) {
+  const parsers = [
+    async () => {
+      const data = JSON.parse(await httpGetViaSocks(profile, "ipapi.co", "/json/"));
+      if (!data.ip) return null;
+      return { ip: data.ip, country: data.country_name || data.country, countryCode: data.country_code || data.country, isp: data.org || "" };
+    },
+    async () => {
+      const data = JSON.parse(await httpGetViaSocks(profile, "ip-api.com", "/json/?fields=status,country,countryCode,query,isp"));
+      if (data.status !== "success") return null;
+      return { ip: data.query, country: data.country, countryCode: data.countryCode, isp: data.isp };
+    },
+  ];
+  for (const parse of parsers) {
+    try { const geo = await parse(); if (geo) return geo; } catch {}
+  }
+  return null;
+}
+
+async function getPublicIpViaProfile(profile) {
+  for (const t of [{ host: "api.ipify.org", path: "/?format=text" }, { host: "icanhazip.com", path: "/" }]) {
+    try {
+      const ip = (await httpGetViaSocks(profile, t.host, t.path)).split(/\s+/)[0]?.trim();
+      if (ip && /^[\d.:a-fA-F]+$/.test(ip)) return ip;
+    } catch {}
+  }
+  return "—";
+}
+
+async function getPublicIpViaProxy() {
+  return tunnelRunning ? getPublicIpViaProfile(getActiveProfile()) : "—";
+}
+
+async function getGeoViaProxy() {
+  return tunnelRunning ? getGeoViaProfile(getActiveProfile()) : null;
+}
+
+function getPublicIpDirect() {
+  return new Promise((resolve) => {
+    const https = require("https");
+    const req = https.get("https://api.ipify.org", { timeout: 8000 }, (res) => {
+      let data = "";
+      res.on("data", (c) => (data += c));
+      res.on("end", () => resolve(data.trim() || "—"));
+    });
+    req.on("error", () => resolve("—"));
+    req.on("timeout", () => { req.destroy(); resolve("—"); });
+  });
+}
+
+module.exports = {
+  APP_DIR,
+  ensureAppDir,
+  loadProfile,
+  saveProfile,
+  tunnelTargetChanged,
+  connect,
+  disconnect,
+  isConnected,
+  getLastError,
+  getLastDialError,
+  getPublicIpViaProxy,
+  getPublicIpDirect,
+  normalizeMusePortalUrl,
+  normalizeMuseHomeUrl,
+  getGeoViaProxy,
+  getElectronProxyRules,
+  getActiveProfile,
+  verifyRelayReady,
+  museSimpleModeEnabled,
+  museLightModeEnabled,
+  getMuseMaxWindows,
+  getMuseIdleMinutes,
+  assertMuseLeakGuard,
+  listVpsProfiles: () => vpsProfiles.listProfiles(),
+  setActiveVpsProfileId: (id) => vpsProfiles.setActiveProfileId(id),
+  createVpsProfile: (name) => vpsProfiles.createProfile(name),
+  deleteVpsProfile: (id) => vpsProfiles.deleteProfile(id),
+  saveLastGeo: (geo, viaIp) => vpsProfiles.saveLastGeo(geo, viaIp),
+  getVpsHeaderInfo: () => vpsProfiles.getHeaderInfo(),
+  getActiveVpsProfileId: () => vpsProfiles.getActiveProfileId(),
+  DEFAULT_LOCAL_PORT,
+};

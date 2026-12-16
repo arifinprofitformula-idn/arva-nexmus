@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Arva Nexmus — Desktop Workspace</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- ==================== LICENSE ACTIVATION GATE ==================== -->
+    <div id="licenseGate" class="gate-screen">
+      <div class="gate-card">
+        <div class="gate-brand">
+          <div class="gate-badge">ARVA <span>NEXMUS</span></div>
+          <small>by Arva Kreasi Digital · Desktop Edition</small>
+        </div>
+
+        <h1>Aktivasi Lisensi Perangkat</h1>
+        <p class="muted">
+          Masukkan kunci lisensi Arva Nexmus Anda. Lisensi akan diikat ke perangkat ini sesuai kuota perangkat yang diizinkan.
+        </p>
+
+        <div class="device-box">
+          <span>ID Perangkat Ini</span>
+          <code id="gateDeviceId">Memuat...</code>
+        </div>
+
+        <form id="licenseForm" autocomplete="off">
+          <div id="gateError" class="alert-error hidden"></div>
+          <label class="field">
+            <span>Kunci Lisensi</span>
+            <input
+              id="licenseKeyInput"
+              class="input mono"
+              type="text"
+              placeholder="ARVA-XXXX-XXXX-XXXX"
+              required
+              autofocus
+            />
+          </label>
+          <button type="submit" class="btn btn-primary btn-block" id="btnActivateLicense">
+            Aktivasi Perangkat Ini
+          </button>
+        </form>
+
+        <p class="gate-foot">Server Lisensi: <span id="gateServerUrl">—</span></p>
+      </div>
+    </div>
+
+    <!-- ==================== DESKTOP WORKSPACE ==================== -->
+    <div id="desktopApp" class="app-shell hidden">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div class="brand-wordmark">ARVA <span>NEXMUS</span></div>
+          <small>by Arva Kreasi Digital</small>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button type="button" class="nav-item active" data-nav="overview">Ringkasan</button>
+          <button type="button" class="nav-item" data-nav="accounts">
+            <span>Kelola Akun</span>
+            <span class="nav-badge" id="navAccCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="connection">
+            <span>Koneksi VPS</span>
+            <span class="nav-dot" id="navConnDot"></span>
+          </button>
+          <button type="button" class="nav-item" data-nav="license">Lisensi &amp; Pengaturan</button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="mini-status">
+            <span class="dot" id="sideDot"></span>
+            <div>
+              <strong id="sideConnText">Tidak Terhubung</strong>
+              <small id="sideRuntimeText">Muse 0/4</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main-col">
+        <header class="topbar">
+          <div>
+            <h1 id="pageTitle">Ringkasan</h1>
+            <p id="pageSub">Kelola akun Muse multi-session secara lokal lewat proxy VPS</p>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCloseAllMuse">Tutup Semua Muse</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnThemeToggle">Tema: Light</button>
+          </div>
+        </header>
+
+        <main class="content">
+          <!-- PAGE 1: RINGKASAN -->
+          <section class="page active" id="page-overview" data-page="overview">
+            <div class="kpi-grid">
+              <div class="card kpi"><span>Total Akun</span><strong id="kpiTotal">0</strong></div>
+              <div class="card kpi"><span>Siap Pakai</span><strong id="kpiReady">0</strong></div>
+              <div class="card kpi"><span>Jendela Muse Aktif</span><strong id="kpiOpen">0/4</strong></div>
+              <div class="card kpi"><span>Status Koneksi</span><strong id="kpiConn" style="font-size:18px;">Tidak Terhubung</strong></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Aksi Cepat</h2>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btnQuickAdd">+ Tambah Akun</button>
+                <button type="button" class="btn btn-secondary" data-nav="connection">Atur Koneksi VPS</button>
+                <button type="button" class="btn btn-secondary" id="btnQuickPrune">Bersihkan Cache</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Akun Terkini</h2>
+                <button type="button" class="btn btn-ghost btn-sm" data-nav="accounts">Lihat Semua</button>
+              </div>
+              <div id="recentAccountsList" class="list-stack"></div>
+            </div>
+          </section>
+
+          <!-- PAGE 2: KELOLA AKUN -->
+          <section class="page" id="page-accounts" data-page="accounts">
+            <div class="card">
+              <div class="toolbar">
+                <input id="accSearch" class="input" type="search" placeholder="Cari label atau email..." style="max-width:260px;" />
+                <select id="accFilter" class="input" style="max-width:160px;">
+                  <option value="all">Semua Status</option>
+                  <option value="ready">Siap Pakai</option>
+                  <option value="registering">Sedang Daftar</option>
+                  <option value="draft">Draft</option>
+                  <option value="blocked">Diblokir</option>
+                </select>
+                <div style="margin-left:auto; display:flex; gap:8px;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnPruneCache">Bersihkan Cache</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnNewAccount">+ Tambah Akun</button>
+                </div>
+              </div>
+
+              <div id="accountsList" class="accounts-grid"></div>
+            </div>
+          </section>
+
+          <!-- PAGE 3: KONEKSI VPS -->
+          <section class="page" id="page-connection" data-page="connection">
+            <div class="two-col">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2>Status Koneksi &amp; Bukti Egress</h2>
+                    <p class="muted">Verifikasi 3-lapis: IP PC vs IP Tunnel vs IP Jendela Muse</p>
+                  </div>
+                </div>
+                <div class="btn-row" style="margin-bottom:14px;">
+                  <button type="button" class="btn btn-primary" id="btnToggleProxy">Hubungkan</button>
+                  <button type="button" class="btn btn-secondary" id="btnCheckIp">Periksa Koneksi (3-Lapis)</button>
+                </div>
+                <div class="metrics-stack">
+                  <div class="metric"><span>IP PC (Lokal)</span><strong id="ipLocal" class="mono">—</strong></div>
+                  <div class="metric"><span>IP Tunnel SOCKS5</span><strong id="ipProxy" class="mono">—</strong></div>
+                  <div class="metric"><span>Negara Keluar</span><strong id="ipCountry">—</strong></div>
+                  <div class="metric"><span>IP Jendela Muse</span><strong id="ipMuse" class="mono">—</strong></div>
+                </div>
+                <div id="egressBox" class="egress-box hidden"></div>
+              </div>
+
+              <form id="proxyForm" class="card" autocomplete="off">
+                <div class="card-head">
+                  <h2>Profil &amp; Pengaturan Server VPS</h2>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnNewVps">+ Profil</button>
+                    <button type="button" class="btn btn-danger-ghost btn-sm" id="btnDelVps">Hapus</button>
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <label class="field">
+                    <span>Profil Aktif</span>
+                    <select id="vpsProfileSelect" class="input"></select>
+                  </label>
+                  <label class="field">
+                    <span>Nama Profil</span>
+                    <input id="vpsProfileName" class="input" type="text" placeholder="VPS Singapura" />
+                  </label>
+                  <label class="field">
+                    <span>Alamat Server (IP VPS)</span>
+                    <input id="vpsIp" class="input mono" type="text" placeholder="43.128.109.56" />
+                  </label>
+                  <label class="field">
+                    <span>Port SSH</span>
+                    <input id="sshPort" class="input mono" type="number" value="22" />
+                  </label>
+                  <label class="field">
+                    <span>Nama Pengguna Server</span>
+                    <input id="sshUser" class="input mono" type="text" value="root" />
+                  </label>
+                  <label class="field">
+                    <span>Metode Autentikasi</span>
+                    <select id="sshAuth" class="input">
+                      <option value="password">Password SSH</option>
+                      <option value="privateKey">Private Key (.pem/.key)</option>
+                    </select>
+                  </label>
+                  <label class="field span-2" id="wrapPass">
+                    <span>Password SSH</span>
+                    <input id="sshPassword" class="input" type="password" />
+                  </label>
+                  <label class="field span-2 hidden" id="wrapKey">
+                    <span>File Private Key</span>
+                    <div style="display:flex; gap:6px;">
+                      <input id="privateKeyPath" class="input mono" type="text" readonly />
+                      <button type="button" class="btn btn-secondary btn-sm" id="btnPickKey">Browse</button>
+                    </div>
+                  </label>
+                  <label class="field span-2 hidden" id="wrapKeyPass">
+                    <span>Passphrase Key (Opsional)</span>
+                    <input id="keyPassphrase" class="input" type="password" />
+                  </label>
+                  <label class="field">
+                    <span>Port Lokal SOCKS5</span>
+                    <input id="localPort" class="input mono" type="number" value="1080" />
+                  </label>
+                  <label class="field">
+                    <span>Maks Jendela Muse</span>
+                    <input id="museMaxWindows" class="input" type="number" min="1" max="6" value="4" />
+                  </label>
+                  <label class="field">
+                    <span>Auto-Tutup Idle (menit)</span>
+                    <input id="museIdleMinutes" class="input" type="number" min="0" max="120" value="10" />
+                  </label>
+                  <label class="field">
+                    <span>URL Daftar Muse</span>
+                    <input id="museSignupUrl" class="input" type="url" value="https://muse.ai/join" />
+                  </label>
+                </div>
+
+                <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- PAGE 4: LISENSI & PENGATURAN -->
+          <section class="page" id="page-license" data-page="license">
+            <div class="card" style="max-width:640px;">
+              <div class="card-head">
+                <div>
+                  <h2>Status Lisensi Perangkat</h2>
+                  <p class="muted">Lisensi ini terikat secara eksklusif ke Hardware ID komputer Anda</p>
+                </div>
+                <span class="badge badge-success">Aktif</span>
+              </div>
+
+              <div class="metrics-stack" style="margin-bottom:18px;">
+                <div class="metric"><span>Kunci Lisensi</span><strong id="licKey" class="mono">—</strong></div>
+                <div class="metric"><span>Pemilik</span><strong id="licOwner">—</strong></div>
+                <div class="metric"><span>Kuota Perangkat</span><strong id="licDevices">—</strong></div>
+                <div class="metric"><span>ID Perangkat Ini</span><strong id="licDeviceId" class="mono">—</strong></div>
+              </div>
+
+              <button type="button" class="btn btn-danger" id="btnDeactivateLicense">
+                Lepas Lisensi dari Perangkat Ini
+              </button>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <div id="toastBox" class="toast-box"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

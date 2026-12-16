@@ -185,7 +185,7 @@ function closeMobileDrawer() {
 // ==================== NAVIGATION & TABS ====================
 
 function setSettingsTab(tab) {
-  if (tab === "users" && state.data?.currentUser?.role !== "admin") {
+  if ((tab === "users" || tab === "licenses") && state.data?.currentUser?.role !== "admin") {
     tab = "appearance";
   }
   state.settingsTab = tab;
@@ -197,6 +197,9 @@ function setSettingsTab(tab) {
   });
   if (tab === "users" && state.data?.currentUser?.role === "admin") {
     void loadAdminUsers();
+  }
+  if (tab === "licenses" && state.data?.currentUser?.role === "admin") {
+    void loadAdminLicenses();
   }
 }
 
@@ -331,6 +334,7 @@ function renderUserIdentity(data) {
   $("dropUserHandle").textContent = `@${u.username} · ${roleLabel}`;
   $("sysCurrentUser").textContent = `${u.name || u.username} (@${u.username}) · ${roleLabel}`;
   $("tabBtnAdminUsers").classList.toggle("hidden", u.role !== "admin");
+  $("tabBtnAdminLicenses")?.classList.toggle("hidden", u.role !== "admin");
 }
 
 function renderConnectionIndicators(data) {
@@ -813,6 +817,52 @@ async function loadAdminUsers() {
   }
 }
 
+async function loadAdminLicenses() {
+  try {
+    const res = await api("/api/admin/licenses");
+    const tbody = $("adminLicensesTableBody");
+    if (!tbody) return;
+    const list = res.licenses || [];
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="cell-muted" style="text-align:center; padding:24px;">Belum ada kunci lisensi. Klik "+ Buat Lisensi" untuk membuat kunci pertama.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list
+      .map((l) => {
+        const used = (l.devices || []).length;
+        const devNames = (l.devices || []).map((d) => d.deviceName).join(", ");
+        return `
+        <tr>
+          <td>
+            <code style="font-weight:700; color:var(--primary);">${escapeHtml(l.key)}</code>
+            <button type="button" class="link-btn btn-copy-url" data-url="${escapeHtml(l.key)}">Salin</button>
+          </td>
+          <td>
+            <div class="cell-primary">${escapeHtml(l.ownerName)}</div>
+            ${l.notes ? `<div class="cell-sub">${escapeHtml(l.notes)}</div>` : ""}
+          </td>
+          <td>
+            <strong>${used} / ${l.maxDevices}</strong>
+            ${devNames ? `<div class="cell-sub">${escapeHtml(devNames)}</div>` : ""}
+          </td>
+          <td>
+            <span class="badge ${l.active ? "badge-success" : "badge-error"}">${l.active ? "Aktif" : "Nonaktif"}</span>
+          </td>
+          <td class="text-right">
+            <div style="display:inline-flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary btn-xs btn-lic-reset" data-id="${escapeHtml(l.id)}">Reset PC</button>
+              <button type="button" class="btn btn-secondary btn-xs btn-lic-toggle" data-id="${escapeHtml(l.id)}" data-active="${!l.active}">${l.active ? "Matikan" : "Aktifkan"}</button>
+              <button type="button" class="btn btn-danger-ghost btn-xs btn-lic-del" data-id="${escapeHtml(l.id)}" data-key="${escapeHtml(l.key)}">Hapus</button>
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  } catch {
+    /* ignore */
+  }
+}
+
 // ==================== BACKUP RESTORE PREVIEW ====================
 
 function handleRestoreFile(file) {
@@ -1052,6 +1102,59 @@ function bindEvents() {
           const res = await api(`/api/admin/users/${uid}`, { method: "DELETE" });
           toast(res.message, "info");
           void loadAdminUsers();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
+
+    const licReset = e.target.closest(".btn-lic-reset");
+    if (licReset) {
+      openConfirmModal({
+        title: "Reset Perangkat Lisensi?",
+        desc: "Semua perangkat yang terikat pada lisensi ini akan dilepas sehingga bisa diaktifkan ulang di perangkat baru.",
+        okLabel: "Ya, Reset Perangkat",
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          const res = await api(`/api/admin/licenses/${licReset.dataset.id}/reset-devices`, { method: "POST" });
+          toast(res.message, "success");
+          void loadAdminLicenses();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
+
+    const licToggle = e.target.closest(".btn-lic-toggle");
+    if (licToggle) {
+      const active = licToggle.dataset.active === "true";
+      api(`/api/admin/licenses/${licToggle.dataset.id}/toggle`, {
+        method: "POST",
+        body: JSON.stringify({ active }),
+      })
+        .then(() => {
+          toast(active ? "Lisensi diaktifkan." : "Lisensi dinonaktifkan.", "info");
+          void loadAdminLicenses();
+        })
+        .catch((err) => toast(err.message, "error"));
+      return;
+    }
+
+    const licDel = e.target.closest(".btn-lic-del");
+    if (licDel) {
+      openConfirmModal({
+        title: "Hapus Lisensi?",
+        desc: `Kunci "${licDel.dataset.key}" akan dihapus permanen dan tidak bisa digunakan lagi.`,
+        okLabel: "Hapus Lisensi",
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          await api(`/api/admin/licenses/${licDel.dataset.id}`, { method: "DELETE" });
+          toast("Lisensi dihapus.", "info");
+          void loadAdminLicenses();
         } catch (err) {
           toast(err.message, "error");
         }
@@ -1417,6 +1520,43 @@ function bindEvents() {
   $("btnCancelAddUserDrawer").addEventListener("click", closeAddUserDrawer);
   $("addUserDrawerBackdrop").addEventListener("click", (e) => {
     if (e.target === $("addUserDrawerBackdrop")) closeAddUserDrawer();
+  });
+
+  // License drawer
+  const openLicDrawer = () => {
+    $("adminAddLicenseForm")?.reset();
+    $("addLicenseDrawerBackdrop")?.classList.remove("hidden");
+    setTimeout(() => $("licOwnerName")?.focus(), 40);
+  };
+  const closeLicDrawer = () => $("addLicenseDrawerBackdrop")?.classList.add("hidden");
+  $("btnOpenAddLicenseDrawer")?.addEventListener("click", openLicDrawer);
+  $("btnCloseAddLicenseDrawer")?.addEventListener("click", closeLicDrawer);
+  $("btnCancelAddLicenseDrawer")?.addEventListener("click", closeLicDrawer);
+  $("addLicenseDrawerBackdrop")?.addEventListener("click", (e) => {
+    if (e.target === $("addLicenseDrawerBackdrop")) closeLicDrawer();
+  });
+  $("adminAddLicenseForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("btnAdminAddLicense");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/admin/licenses", {
+        method: "POST",
+        body: JSON.stringify({
+          ownerName: $("licOwnerName").value.trim(),
+          maxDevices: Number($("licMaxDevices").value) || 1,
+          expiresAt: $("licExpiresAt").value || null,
+          notes: $("licNotes").value.trim(),
+        }),
+      });
+      closeLicDrawer();
+      toast(`Lisensi ${res.license.key} dibuat!`, "success");
+      void loadAdminLicenses();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   document.querySelectorAll("[data-self-reg]").forEach((btn) => {

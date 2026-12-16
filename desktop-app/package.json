@@ -1,0 +1,44 @@
+{
+  "name": "arva-nexmus-desktop",
+  "version": "1.0.0",
+  "description": "Arva Nexmus Desktop by Arva Kreasi Digital — Multi-session Muse mobile view lewat proxy VPS dengan kunci lisensi per perangkat",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:portable": "electron-builder --win portable"
+  },
+  "dependencies": {
+    "socks": "^2.8.11",
+    "ssh2": "^1.16.0",
+    "uuid": "^11.0.3"
+  },
+  "devDependencies": {
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "tech.arvakreasidigital.nexmus",
+    "productName": "Arva Nexmus",
+    "copyright": "Copyright © 2026 Arva Kreasi Digital",
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/ssh2/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Arva-Nexmus-${version}-portable.exe"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

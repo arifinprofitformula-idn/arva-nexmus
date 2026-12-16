@@ -11,6 +11,7 @@ const proxy = require("./core/proxy-core");
 const auth = require("./core/auth-store");
 const userData = require("./core/user-data");
 const remoteBrowser = require("./core/remote-browser");
+const licenseStore = require("./core/license-store");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
@@ -240,6 +241,30 @@ app.get("/api/health", (_req, res) => {
 
 app.get("/api/auth/public-config", (_req, res) => {
   res.json({ ok: true, ...auth.getAuthSettings() });
+});
+
+// ==================== PUBLIC DESKTOP LICENSE APIs ====================
+
+app.post("/api/license/activate", (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!auth.checkRateLimit(`lic:${ip}`, 30)) {
+    return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan aktivasi. Coba beberapa menit lagi." });
+  }
+  const result = licenseStore.activateDevice(req.body || {});
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  res.json(result);
+});
+
+app.post("/api/license/verify", (req, res) => {
+  const result = licenseStore.verifyDevice(req.body || {});
+  if (!result.ok) return res.status(403).json(result);
+  res.json(result);
+});
+
+app.post("/api/license/deactivate", (req, res) => {
+  const result = licenseStore.deactivateDevice(req.body || {});
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
 });
 
 app.get("/api/auth/me", (req, res) => {
@@ -831,6 +856,43 @@ app.post("/api/admin/settings", requireAdmin, (req, res) => {
       ? "Pendaftaran mandiri (/register) sekarang dibuka."
       : "Pendaftaran mandiri (/register) sekarang ditutup.",
   });
+});
+
+// --- Admin License Management ---
+
+app.get("/api/admin/licenses", requireAdmin, (_req, res) => {
+  res.json({ ok: true, licenses: licenseStore.listLicenses() });
+});
+
+app.post("/api/admin/licenses", requireAdmin, (req, res) => {
+  const { ownerName, maxDevices, expiresAt, notes } = req.body || {};
+  const created = licenseStore.createLicense({ ownerName, maxDevices, expiresAt, notes });
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Kunci lisensi dibuat",
+    `${created.key} (${created.ownerName} · maks ${created.maxDevices} perangkat)`,
+    "success"
+  );
+  res.json({ ok: true, license: created, licenses: licenseStore.listLicenses() });
+});
+
+app.post("/api/admin/licenses/:id/toggle", requireAdmin, (req, res) => {
+  const result = licenseStore.toggleLicense(req.params.id, Boolean(req.body?.active));
+  if (!result.ok) return res.status(404).json(result);
+  res.json({ ok: true, licenses: licenseStore.listLicenses() });
+});
+
+app.post("/api/admin/licenses/:id/reset-devices", requireAdmin, (req, res) => {
+  const result = licenseStore.resetLicenseDevices(req.params.id);
+  if (!result.ok) return res.status(404).json(result);
+  res.json({ ok: true, message: result.message, licenses: licenseStore.listLicenses() });
+});
+
+app.delete("/api/admin/licenses/:id", requireAdmin, (req, res) => {
+  const result = licenseStore.deleteLicense(req.params.id);
+  if (!result.ok) return res.status(404).json(result);
+  res.json({ ok: true, licenses: licenseStore.listLicenses() });
 });
 
 // Fallback

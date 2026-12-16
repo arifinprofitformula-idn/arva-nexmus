@@ -1,2 +1,3 @@
-2026/12/16-15:04:38.112 6c5c Creating DB D:\AI WORKSPACE\Website\ARVA NEXMUS\Ternak-Muse-data\Partitions\muse-bd51b072-4e39-48a8-ae96-4e89b5f89e51\File System\Origins since it was missing.
-2026/12/16-15:04:38.116 6c5c Reusing MANIFEST D:\AI WORKSPACE\Website\ARVA NEXMUS\Ternak-Muse-data\Partitions\muse-bd51b072-4e39-48a8-ae96-4e89b5f89e51\File System\Origins/MANIFEST-000001
+2026/12/16-16:04:38.117 12cc Reusing MANIFEST D:\AI WORKSPACE\Website\ARVA NEXMUS\Ternak-Muse-data\Partitions\muse-bd51b072-4e39-48a8-ae96-4e89b5f89e51\File System\Origins/MANIFEST-000001
+2026/12/16-16:04:38.118 12cc Recovering log #3
+2026/12/16-16:04:38.118 12cc Reusing old log D:\AI WORKSPACE\Website\ARVA NEXMUS\Ternak-Muse-data\Partitions\muse-bd51b072-4e39-48a8-ae96-4e89b5f89e51\File System\Origins/000003.log 

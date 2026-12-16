@@ -2,8 +2,10 @@
 node_modules/
 npm-debug.log*
 
-# Sensitive runtime data (credentials, accounts, activity logs)
+# Sensitive runtime data (credentials, accounts, activity logs, licenses)
 web-app/data/
+desktop-app/Arva-Nexmus-data/
+desktop-app/dist/
 data/
 .env
 .env.*
