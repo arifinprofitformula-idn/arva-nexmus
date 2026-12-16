@@ -12,6 +12,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
@@ -30,6 +33,27 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // Ensure light status bar icons on Midnight Navy header & safe Android 15 edge-to-edge insets
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        val headerBaseTop = binding.headerBar.paddingTop
+        val navBaseBottom = binding.bottomNav.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            binding.headerBar.setPadding(
+                binding.headerBar.paddingLeft,
+                headerBaseTop + sys.top,
+                binding.headerBar.paddingRight,
+                binding.headerBar.paddingBottom
+            )
+            binding.bottomNav.setPadding(
+                binding.bottomNav.paddingLeft,
+                binding.bottomNav.paddingTop,
+                binding.bottomNav.paddingRight,
+                navBaseBottom + sys.bottom
+            )
+            insets
+        }
 
         store = AppStore(this)
         licenseClient = LicenseClient(this)

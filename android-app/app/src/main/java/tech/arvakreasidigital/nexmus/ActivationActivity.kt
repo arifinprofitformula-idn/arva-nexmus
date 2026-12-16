@@ -9,6 +9,9 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import tech.arvakreasidigital.nexmus.databinding.ActivityActivationBinding
@@ -23,6 +26,13 @@ class ActivationActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityActivationBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
+            insets
+        }
 
         licenseClient = LicenseClient(this)
         binding.tvDeviceId.text = licenseClient.getDeviceId()

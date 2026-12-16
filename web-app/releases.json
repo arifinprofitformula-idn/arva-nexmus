@@ -1,6 +1,14 @@
 {
   "product": "Arva Nexmus Desktop",
   "latest": "1.0.0",
+  "android": {
+    "version": "1.0.0",
+    "releaseDate": "2026-12-16",
+    "fileName": "Arva-Nexmus-Android-1.0.0.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.0.0.apk",
+    "sha256": "18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c",
+    "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
+  },
   "releases": [
     {
       "version": "1.0.0",

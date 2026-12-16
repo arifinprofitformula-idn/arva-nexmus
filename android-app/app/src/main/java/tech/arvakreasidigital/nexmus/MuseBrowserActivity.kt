@@ -12,6 +12,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import tech.arvakreasidigital.nexmus.databinding.ActivityMuseBrowserBinding
@@ -56,6 +59,20 @@ class MuseBrowserActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMuseBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        val topBase = binding.browserTopBar.paddingTop
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            binding.browserTopBar.setPadding(
+                binding.browserTopBar.paddingLeft,
+                topBase + sys.top,
+                binding.browserTopBar.paddingRight,
+                binding.browserTopBar.paddingBottom
+            )
+            binding.museWebView.setPadding(0, 0, 0, sys.bottom)
+            insets
+        }
 
         val accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID) ?: "default"
         val accountLabel = intent.getStringExtra(EXTRA_ACCOUNT_LABEL) ?: "Muse"

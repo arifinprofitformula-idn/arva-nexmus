@@ -1,4 +1,4 @@
-const CACHE_NAME = "arva-nexmus-pwa-v11";
+const CACHE_NAME = "arva-nexmus-pwa-v12";
 const APP_SHELL = [
   "/",
   "/login",
@@ -33,6 +33,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  if (url.pathname.startsWith("/downloads/")) {
+    return; // Biarkan browser mengunduh file APK/EXE langsung tanpa di-cache SW
+  }
 
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(

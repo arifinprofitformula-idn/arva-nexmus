@@ -6,14 +6,17 @@
     android:orientation="vertical"
     android:background="@color/brand_cloud">
 
-    <!-- Branded Top Header -->
+    <!-- Branded Top Header (extends cleanly under status bar with dynamic top inset) -->
     <LinearLayout
+        android:id="@+id/headerBar"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="wrap_content"
+        android:minHeight="60dp"
         android:background="@color/brand_navy"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
 
         <ImageView
             android:layout_width="28dp"
@@ -344,11 +347,19 @@
         </FrameLayout>
     </ScrollView>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/brand_border" />
+
     <!-- Bottom Navigation -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/brand_surface"
+        app:labelVisibilityMode="labeled"
+        app:itemIconTint="@color/bottom_nav_tint"
+        app:itemTextColor="@color/bottom_nav_tint"
         app:menu="@menu/bottom_nav" />
 </LinearLayout>

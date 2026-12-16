@@ -7,12 +7,15 @@
 
     <!-- Compact Browser Topbar (no address bar, locked to Muse) -->
     <LinearLayout
+        android:id="@+id/browserTopBar"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="wrap_content"
+        android:minHeight="52dp"
         android:background="@color/brand_navy"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="12dp">
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp">
 
         <ImageView
             android:layout_width="22dp"

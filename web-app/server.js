@@ -235,6 +235,21 @@ app.get("/browser/:accountId", (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "browser.html"));
 });
 
+app.get("/downloads/:filename", (req, res) => {
+  const safeName = path.basename(req.params.filename || "");
+  if (!safeName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
+    return res.status(400).send("Nama file tidak valid.");
+  }
+  const filePath = path.join(PUBLIC_DIR, "downloads", safeName);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).send("File unduhan belum tersedia di server.");
+  }
+  if (safeName.endsWith(".apk")) {
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+  }
+  res.download(filePath, safeName);
+});
+
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, status: "running" });
 });
