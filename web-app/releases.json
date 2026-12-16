@@ -17,13 +17,13 @@
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
       "fileName": "Arva-Nexmus-1.0.0-portable.exe",
-      "sha256": "964d24b1895d0a13dd2babcc04c87fc4923a11d84730204a8390d82197e657ec",
+      "sha256": "e0ac07d631a871d67d4f551557c60f8f94437316b36f331b33360341f9327886",
       "changes": [
+        "Grant full unrestricted portal access to Administrator role",
+        "Add authenticated SOCKS5 TCP+UDP relay for zero-leak 2-way WebRTC voice",
+        "Update Windows portable SHA-256 and release notes",
         "Publish Downloads, Changelog, Disclaimer & Mic/Speaker support",
-        "Add official Downloads, Live Changelog, and Terms/Disclaimer to website",
-        "Fix Android 15 status bar insets and bottom nav contrast (v1.0.1)",
-        "Add Arva Nexmus Android APK, Desktop Level 1 Security, and Redesign",
-        "feat: add per-device license server and Arva Nexmus Desktop Electron portable app"
+        "Add official Downloads, Live Changelog, and Terms/Disclaimer to website"
       ]
     },
     {
