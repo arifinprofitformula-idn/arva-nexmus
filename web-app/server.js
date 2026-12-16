@@ -174,6 +174,7 @@ async function buildEgressProof(userId) {
 
 function getFullState(session) {
   const userId = session.userId;
+  const isAdmin = session.role === "admin";
   const profile = userData.loadMergedProfile(userId);
   return {
     currentUser: {
@@ -190,12 +191,13 @@ function getFullState(session) {
     activeVpsProfileId: userData.getActiveVpsProfileId(userId),
     vpsHeader: userData.getVpsHeaderInfo(userId),
     activityCount: userData.getActivities(userId).length,
-    serverInfo: {
-      port: PORT,
-      lanUrls: getLanUrls(PORT),
-      hostname: os.hostname(),
-      platform: process.platform,
-    },
+    serverInfo: isAdmin
+      ? {
+          port: PORT,
+          hostname: os.hostname(),
+          platform: process.platform,
+        }
+      : null,
   };
 }
 

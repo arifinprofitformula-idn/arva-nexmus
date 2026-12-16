@@ -1,4 +1,7 @@
-/* Arva Nexmus — by Arva Kreasi Digital (Frontend Workspace) */
+/* =====================================================================
+   ARVA NEXMUS — PREMIUM MODERN SAAS WORKSPACE CLIENT
+   Single source of truth: BRAND_GUIDELINES.md v1.0
+   ===================================================================== */
 
 const PAGE_META = {
   overview: {
@@ -7,7 +10,7 @@ const PAGE_META = {
   },
   accounts: {
     title: "Kelola Akun",
-    subtitle: "Atur daftar akun yang Anda miliki dengan pencarian dan filter status",
+    subtitle: "Cari, saring, dan kelola daftar akun milik Anda secara terstruktur",
   },
   connection: {
     title: "Pengaturan Koneksi",
@@ -15,11 +18,11 @@ const PAGE_META = {
   },
   activity: {
     title: "Aktivitas",
-    subtitle: "Riwayat tindakan aktual yang tercatat oleh sistem",
+    subtitle: "Timeline riwayat tindakan aktual yang tercatat oleh sistem",
   },
   backup: {
     title: "Cadangan Data",
-    subtitle: "Cadangkan dan pulihkan data akun tanpa menyertakan kredensial sensitif",
+    subtitle: "Ekspor dan pulihkan data workspace tanpa kredensial sensitif",
   },
   install: {
     title: "Pasang Aplikasi",
@@ -27,7 +30,7 @@ const PAGE_META = {
   },
   settings: {
     title: "Pengaturan",
-    subtitle: "Preferensi tampilan, navigasi, dan informasi sistem",
+    subtitle: "Tampilan, keamanan login, informasi sistem, dan manajemen pengguna",
   },
 };
 
@@ -38,12 +41,32 @@ const STATUS_META = {
   blocked: { label: "Diblokir", cls: "badge-error" },
 };
 
+const CAT_META = {
+  account: "Akun",
+  connection: "Koneksi",
+  backup: "Cadangan",
+  system: "Sistem",
+};
+
+const PAGE_SIZE = 10;
+
 const state = {
   page: "overview",
+  settingsTab: "appearance",
   data: null,
   activities: [],
-  search: "",
-  statusFilter: "all",
+  // Accounts state
+  accSearch: "",
+  accStatus: "all",
+  accView: localStorage.getItem("tm_acc_view") || "table",
+  accPage: 1,
+  // Activity filters
+  actSearch: "",
+  actCategory: "all",
+  actDate: "all",
+  // Restore preview payload
+  pendingRestore: null,
+  // PWA & Modals
   deferredPrompt: null,
   promptResolver: null,
   confirmResolver: null,
@@ -57,6 +80,11 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function getInitials(name) {
+  const parts = String(name || "A").trim().split(/\s+/);
+  return ((parts[0]?.[0] || "") + (parts[1]?.[0] || parts[0]?.[1] || "")).toUpperCase() || "A";
 }
 
 function formatDate(iso) {
@@ -88,7 +116,6 @@ async function copyText(text) {
   ta.remove();
 }
 
-// --- Toast ---
 function toast(message, type = "info") {
   const container = $("toastContainer");
   const el = document.createElement("div");
@@ -97,11 +124,10 @@ function toast(message, type = "info") {
   container.appendChild(el);
   setTimeout(() => {
     el.classList.add("toast-out");
-    setTimeout(() => el.remove(), 220);
+    setTimeout(() => el.remove(), 180);
   }, 3400);
 }
 
-// --- API Wrapper ---
 async function api(url, options = {}) {
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
@@ -118,7 +144,8 @@ async function api(url, options = {}) {
   return json;
 }
 
-// --- Theme (Light Default, Dark Optional) ---
+// ==================== THEME & SIDEBAR ====================
+
 function applyTheme(theme) {
   const next = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
@@ -127,8 +154,7 @@ function applyTheme(theme) {
   const isDark = next === "dark";
   $("iconSun").classList.toggle("hidden", !isDark);
   $("iconMoon").classList.toggle("hidden", isDark);
-  const meta = $("metaThemeColor");
-  if (meta) meta.setAttribute("content", isDark ? "#0B1120" : "#F8FAFC");
+  $("metaThemeColor")?.setAttribute("content", isDark ? "#0B1120" : "#0B1120");
 
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.setTheme === next);
@@ -144,21 +170,37 @@ function applySidebarMode(mode) {
   });
 }
 
-// --- Mobile Drawer ---
-function openDrawer() {
+function openMobileDrawer() {
   $("sidebar").classList.add("drawer-open");
   $("drawerBackdrop").classList.remove("hidden");
   document.body.classList.add("no-scroll");
 }
 
-function closeDrawer() {
+function closeMobileDrawer() {
   $("sidebar").classList.remove("drawer-open");
   $("drawerBackdrop").classList.add("hidden");
   document.body.classList.remove("no-scroll");
 }
 
-// --- Navigation / Routing ---
-function navigate(page) {
+// ==================== NAVIGATION & TABS ====================
+
+function setSettingsTab(tab) {
+  if (tab === "users" && state.data?.currentUser?.role !== "admin") {
+    tab = "appearance";
+  }
+  state.settingsTab = tab;
+  document.querySelectorAll(".settings-tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.settingsTab === tab);
+  });
+  document.querySelectorAll(".settings-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `settings-panel-${tab}`);
+  });
+  if (tab === "users" && state.data?.currentUser?.role === "admin") {
+    void loadAdminUsers();
+  }
+}
+
+function navigate(page, opts = {}) {
   if (!PAGE_META[page]) page = "overview";
   state.page = page;
   if (window.location.hash !== `#${page}`) {
@@ -176,18 +218,60 @@ function navigate(page) {
     btn.classList.toggle("active", btn.dataset.nav === page);
   });
 
-  closeDrawer();
+  closeMobileDrawer();
+  closeUserDropdown();
   window.scrollTo({ top: 0, behavior: "instant" });
 
-  if (page === "activity") {
+  if (page === "activity" || page === "overview") {
     void loadActivity();
   }
-  if (page === "settings" && state.data?.currentUser?.role === "admin") {
-    void loadAdminUsers();
+  if (page === "settings") {
+    setSettingsTab(opts.settingsTab || state.settingsTab);
   }
 }
 
-// --- Custom Modals (Prompt & Confirm) ---
+function closeUserDropdown() {
+  $("userDropdown")?.classList.add("hidden");
+  $("btnUserMenu")?.setAttribute("aria-expanded", "false");
+}
+
+function closeAllActionMenus() {
+  document.querySelectorAll(".row-dropdown").forEach((m) => m.classList.add("hidden"));
+}
+
+// ==================== DRAWERS & MODALS ====================
+
+function openAccountDrawer(account = null) {
+  const isEdit = Boolean(account);
+  $("accountDrawerTitle").textContent = isEdit ? "Edit Akun" : "Tambah Akun";
+  $("btnSubmitAccountDrawer").textContent = isEdit ? "Simpan Perubahan" : "Simpan Akun";
+  $("accFormId").value = isEdit ? account.id : "";
+  $("accFormLabel").value = isEdit ? account.label || "" : "";
+  $("accFormEmail").value = isEdit ? account.email || "" : "";
+  $("accFormStatus").value = isEdit ? account.status || "draft" : "draft";
+  $("accFormNotes").value = isEdit ? account.notes || "" : "";
+  $("accountDrawerBackdrop").classList.remove("hidden");
+  $("accountDrawerBackdrop").setAttribute("aria-hidden", "false");
+  setTimeout(() => $("accFormLabel").focus(), 40);
+}
+
+function closeAccountDrawer() {
+  $("accountDrawerBackdrop").classList.add("hidden");
+  $("accountDrawerBackdrop").setAttribute("aria-hidden", "true");
+}
+
+function openAddUserDrawer() {
+  $("adminAddUserForm").reset();
+  $("addUserDrawerBackdrop").classList.remove("hidden");
+  $("addUserDrawerBackdrop").setAttribute("aria-hidden", "false");
+  setTimeout(() => $("newUserName").focus(), 40);
+}
+
+function closeAddUserDrawer() {
+  $("addUserDrawerBackdrop").classList.add("hidden");
+  $("addUserDrawerBackdrop").setAttribute("aria-hidden", "true");
+}
+
 function openPromptModal({ title, desc, placeholder, okLabel }) {
   return new Promise((resolve) => {
     $("promptModalTitle").textContent = title;
@@ -196,7 +280,6 @@ function openPromptModal({ title, desc, placeholder, okLabel }) {
     $("promptModalInput").placeholder = placeholder || "";
     $("btnOkPromptModal").textContent = okLabel || "Simpan";
     $("promptModalBackdrop").classList.remove("hidden");
-    $("promptModalBackdrop").setAttribute("aria-hidden", "false");
     setTimeout(() => $("promptModalInput").focus(), 40);
     state.promptResolver = resolve;
   });
@@ -204,7 +287,6 @@ function openPromptModal({ title, desc, placeholder, okLabel }) {
 
 function closePromptModal(val) {
   $("promptModalBackdrop").classList.add("hidden");
-  $("promptModalBackdrop").setAttribute("aria-hidden", "true");
   if (state.promptResolver) {
     const fn = state.promptResolver;
     state.promptResolver = null;
@@ -218,14 +300,12 @@ function openConfirmModal({ title, desc, okLabel = "Hapus" }) {
     $("confirmModalDesc").textContent = desc;
     $("btnOkConfirm").textContent = okLabel;
     $("confirmModalBackdrop").classList.remove("hidden");
-    $("confirmModalBackdrop").setAttribute("aria-hidden", "false");
     state.confirmResolver = resolve;
   });
 }
 
 function closeConfirmModal(ok) {
   $("confirmModalBackdrop").classList.add("hidden");
-  $("confirmModalBackdrop").setAttribute("aria-hidden", "true");
   if (state.confirmResolver) {
     const fn = state.confirmResolver;
     state.confirmResolver = null;
@@ -233,102 +313,151 @@ function closeConfirmModal(ok) {
   }
 }
 
-// --- Account Add / Edit Modal ---
-function openAccountModal(account = null) {
-  const isEdit = Boolean(account);
-  $("accountModalTitle").textContent = isEdit ? "Edit Akun" : "Tambah Akun";
-  $("btnSubmitAccountModal").textContent = isEdit ? "Simpan Perubahan" : "Simpan Akun";
-  $("accFormId").value = isEdit ? account.id : "";
-  $("accFormLabel").value = isEdit ? account.label || "" : "";
-  $("accFormEmail").value = isEdit ? account.email || "" : "";
-  $("accFormStatus").value = isEdit ? account.status || "draft" : "draft";
-  $("accFormNotes").value = isEdit ? account.notes || "" : "";
-  $("accountModalBackdrop").classList.remove("hidden");
-  $("accountModalBackdrop").setAttribute("aria-hidden", "false");
-  setTimeout(() => $("accFormLabel").focus(), 40);
+// ==================== RENDERERS ====================
+
+function renderBadge(status) {
+  const m = STATUS_META[status] || STATUS_META.draft;
+  return `<span class="badge ${m.cls}">${escapeHtml(m.label)}</span>`;
 }
 
-function closeAccountModal() {
-  $("accountModalBackdrop").classList.add("hidden");
-  $("accountModalBackdrop").setAttribute("aria-hidden", "true");
+function renderUserIdentity(data) {
+  const u = data.currentUser;
+  if (!u) return;
+  const roleLabel = u.role === "admin" ? "Administrator" : "Pengguna";
+  $("headerUserAvatar").textContent = getInitials(u.name || u.username);
+  $("headerUserName").textContent = u.name || u.username;
+  $("headerUserRole").textContent = roleLabel;
+  $("dropUserName").textContent = u.name || u.username;
+  $("dropUserHandle").textContent = `@${u.username} · ${roleLabel}`;
+  $("sysCurrentUser").textContent = `${u.name || u.username} (@${u.username}) · ${roleLabel}`;
+  $("tabBtnAdminUsers").classList.toggle("hidden", u.role !== "admin");
 }
 
-// --- Renderers ---
-function renderStatusBadge(status) {
-  const meta = STATUS_META[status] || STATUS_META.draft;
-  return `<span class="badge ${meta.cls}">${escapeHtml(meta.label)}</span>`;
-}
-
-function renderGlobalConnectionIndicators(data) {
+function renderConnectionIndicators(data) {
   const on = Boolean(data.proxyOn);
-  const label = on ? "Terhubung" : "Tidak Terhubung";
+  const statusText = on ? "Terhubung" : "Tidak Terhubung";
   const profileName = data.vpsHeader?.name || "Profil utama";
   const serverIp = data.vpsHeader?.vpsIp && data.vpsHeader.vpsIp !== "—" ? data.vpsHeader.vpsIp : "";
 
-  // Header chip
-  $("headerConnectionChip").classList.toggle("is-connected", on);
-  $("headerStatusLabel").textContent = label;
-
-  // Sidebar footer & nav dot
   $("sidebarStatusDot").classList.toggle("on", on);
   $("navConnectionDot").classList.toggle("on", on);
-  $("sidebarStatusTitle").textContent = label;
+  $("sidebarStatusTitle").textContent = statusText;
   $("sidebarProfileName").textContent = serverIp ? `${profileName} · ${serverIp}` : profileName;
 
-  // Overview KPI #4
-  $("kpiConnStatus").textContent = label;
+  $("kpiConnStatus").textContent = statusText;
   $("kpiConnIcon").className = `kpi-icon ${on ? "success" : "neutral"}`;
-  $("kpiConnProfile").textContent = serverIp ? `${profileName} (${serverIp})` : `Profil: ${profileName}`;
+  $("kpiConnProfile").textContent = serverIp ? `${profileName} (${serverIp})` : profileName;
 
-  // Connection page banner
   $("connectionBanner").classList.toggle("is-connected", on);
   $("connBannerDot").classList.toggle("on", on);
-  $("connBannerStatus").textContent = label;
+  $("connBannerStatus").textContent = statusText;
   $("connBannerTitle").textContent = profileName;
   $("connBannerSubtitle").textContent = on
     ? `Koneksi aktif melalui server ${serverIp || "tujuan"}.`
     : serverIp
-      ? `Server ${serverIp} siap dihubungkan. Klik Hubungkan untuk memulai.`
-      : "Alamat server belum diatur. Lengkapi konfigurasi di bawah lalu klik Hubungkan.";
+      ? `Server ${serverIp} siap dihubungkan.`
+      : "Alamat server belum diatur. Lengkapi formulir di samping.";
 
-  const toggleBtn = $("btnToggleConnection");
-  toggleBtn.classList.toggle("btn-danger", on);
-  toggleBtn.classList.toggle("btn-primary", !on);
+  const btn = $("btnToggleConnection");
+  btn.classList.toggle("btn-danger", on);
+  btn.classList.toggle("btn-primary", !on);
   $("btnToggleConnectionLabel").textContent = on ? "Putuskan Koneksi" : "Hubungkan";
 }
 
 function renderOverview(data) {
   const list = data.accounts || [];
+  const total = list.length;
   const ready = list.filter((a) => a.status === "ready").length;
-  const pending = list.filter((a) => a.status === "draft" || a.status === "registering").length;
+  const registering = list.filter((a) => a.status === "registering").length;
+  const draft = list.filter((a) => a.status === "draft").length;
+  const blocked = list.filter((a) => a.status === "blocked").length;
+  const pending = registering + draft;
 
-  $("kpiTotal").textContent = list.length;
+  $("kpiTotal").textContent = total;
   $("kpiReady").textContent = ready;
+  $("kpiReadyPct").textContent = total > 0 ? `${Math.round((ready / total) * 100)}% dari total akun` : "Belum ada akun";
   $("kpiPending").textContent = pending;
-  $("navAccountsCount").textContent = list.length;
+  $("navAccountsCount").textContent = total;
 
+  // Backup counters
+  $("backupAccCount").textContent = total;
+  $("backupProfCount").textContent = (data.vpsProfiles || []).length;
+
+  // Onboarding checklist: show when no accounts yet
+  const hasServer = Boolean(data.profile?.vpsIp && data.profile.vpsIp.trim());
+  $("onboardingCard").classList.toggle("hidden", total > 0);
+  $("chkStepAccount").classList.toggle("done", total > 0);
+  $("chkCircleAccount").textContent = total > 0 ? "✓" : "1";
+  $("chkStepConnection").classList.toggle("done", hasServer);
+  $("chkCircleConnection").textContent = hasServer ? "✓" : "2";
+
+  // Account Distribution Chart: ONLY render when total > 0 (never empty uninformative chart)
+  const distCard = $("distributionCard");
+  if (total === 0) {
+    distCard.classList.add("hidden");
+  } else {
+    distCard.classList.remove("hidden");
+    const segs = [
+      { key: "ready", label: "Siap Pakai", count: ready, color: "#10b981" },
+      { key: "registering", label: "Sedang Daftar", count: registering, color: "#f59e0b" },
+      { key: "draft", label: "Draft", count: draft, color: "#64748b" },
+      { key: "blocked", label: "Diblokir", count: blocked, color: "#ef4444" },
+    ];
+    $("distBar").innerHTML = segs
+      .filter((s) => s.count > 0)
+      .map((s) => `<div class="dist-seg ${s.key}" style="width:${(s.count / total) * 100}%"></div>`)
+      .join("");
+    $("distLegend").innerHTML = segs
+      .map(
+        (s) => `
+        <span class="dist-legend-item">
+          <span class="dist-swatch" style="background:${s.color}"></span>
+          <span>${s.label}: <strong>${s.count}</strong></span>
+        </span>`
+      )
+      .join("");
+  }
+
+  // Recent accounts
   const recentBox = $("overviewRecentList");
   const recent = list.slice(0, 5);
   if (!recent.length) {
-    recentBox.innerHTML = `
-      <div class="empty-inline">
-        <p>Belum ada akun yang ditambahkan.</p>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnOverviewEmptyAdd">+ Tambah Akun</button>
-      </div>`;
-    const btn = $("btnOverviewEmptyAdd");
-    if (btn) btn.addEventListener("click", () => openAccountModal(null));
+    recentBox.innerHTML = `<p class="body-muted" style="padding:12px 0;">Belum ada akun. Klik <strong>Tambah Akun</strong> untuk memulai.</p>`;
+  } else {
+    recentBox.innerHTML = recent
+      .map(
+        (a) => `
+        <div class="compact-row">
+          <div class="compact-row-left">
+            <span class="acc-avatar">${escapeHtml(getInitials(a.label))}</span>
+            <div class="compact-row-text">
+              <strong>${escapeHtml(a.label)}</strong>
+              <span>${escapeHtml(a.email || "Email belum diisi")}</span>
+            </div>
+          </div>
+          ${renderBadge(a.status)}
+        </div>`
+      )
+      .join("");
+  }
+}
+
+function renderOverviewActivities() {
+  const box = $("overviewActivityList");
+  const items = (state.activities || []).slice(0, 5);
+  if (!items.length) {
+    box.innerHTML = `<p class="body-muted" style="padding:12px 0;">Belum ada aktivitas tercatat.</p>`;
     return;
   }
-
-  recentBox.innerHTML = recent
+  box.innerHTML = items
     .map(
-      (acc) => `
-      <div class="recent-item">
-        <div class="recent-info">
-          <strong>${escapeHtml(acc.label)}</strong>
-          <span>${escapeHtml(acc.email || "Email belum diisi")}</span>
+      (it) => `
+      <div class="compact-row">
+        <div class="compact-row-text">
+          <strong>${escapeHtml(it.title)}</strong>
+          <span>${escapeHtml(it.detail || formatDate(it.timestamp))}</span>
         </div>
-        ${renderStatusBadge(acc.status)}
+        <span class="cell-muted">${escapeHtml(formatDate(it.timestamp))}</span>
       </div>`
     )
     .join("");
@@ -336,9 +465,9 @@ function renderOverview(data) {
 
 function renderAccounts() {
   const all = state.data?.accounts || [];
-  const q = state.search.toLowerCase();
+  const q = state.accSearch.toLowerCase();
   const filtered = all.filter((acc) => {
-    if (state.statusFilter !== "all" && acc.status !== state.statusFilter) return false;
+    if (state.accStatus !== "all" && acc.status !== state.accStatus) return false;
     if (q) {
       const hay = `${acc.label || ""} ${acc.email || ""} ${acc.notes || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -346,91 +475,119 @@ function renderAccounts() {
     return true;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (state.accPage > totalPages) state.accPage = totalPages;
+  const start = (state.accPage - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
   const tableWrap = $("accountsTableWrap");
-  const tbody = $("accountsTableBody");
-  const mobileList = $("accountsMobileList");
+  const gridView = $("accountsGridView");
   const emptyState = $("accountsEmptyState");
+  const pagBar = $("accountsPagination");
 
   if (!filtered.length) {
     tableWrap.classList.add("hidden");
-    mobileList.innerHTML = "";
-    tbody.innerHTML = "";
+    gridView.classList.add("hidden");
+    pagBar.classList.add("hidden");
     emptyState.classList.remove("hidden");
-    $("accountsEmptyTitle").textContent =
-      all.length === 0 ? "Belum ada akun" : "Akun tidak ditemukan";
+    $("accountsEmptyTitle").textContent = all.length === 0 ? "Belum ada akun" : "Akun tidak ditemukan";
     $("accountsEmptyDesc").textContent =
       all.length === 0
         ? "Belum ada akun. Tambahkan akun pertama untuk mulai mengelola daftar akun Anda."
-        : "Coba ubah kata kunci pencarian atau filter status.";
+        : "Ubah kata kunci pencarian atau filter status untuk melihat akun lain.";
     return;
   }
 
   emptyState.classList.add("hidden");
-  tableWrap.classList.remove("hidden");
+  const isMobile = window.innerWidth <= 768;
+  const showGrid = isMobile || state.accView === "grid";
+
+  $("btnViewTable").classList.toggle("active", !showGrid);
+  $("btnViewGrid").classList.toggle("active", showGrid);
+  tableWrap.classList.toggle("hidden", showGrid);
+  gridView.classList.toggle("hidden", !showGrid);
 
   const homeUrl = state.data?.profile?.museHomeUrl || "https://muse.ai/";
   const signupUrl = state.data?.profile?.museSignupUrl || "https://muse.ai/join";
 
-  // Desktop Table rows
-  tbody.innerHTML = filtered
-    .map(
-      (acc) => `
-      <tr data-id="${escapeHtml(acc.id)}">
-        <td>
-          <div class="cell-primary">${escapeHtml(acc.label)}</div>
-          ${acc.notes ? `<div class="cell-sub">${escapeHtml(acc.notes)}</div>` : ""}
-        </td>
-        <td>
-          <div class="email-cell">
+  if (!showGrid) {
+    $("accountsTableBody").innerHTML = pageItems
+      .map(
+        (acc) => `
+        <tr>
+          <td>
+            <div class="cell-with-avatar">
+              <span class="acc-avatar">${escapeHtml(getInitials(acc.label))}</span>
+              <div>
+                <div class="cell-primary">${escapeHtml(acc.label)}</div>
+                ${acc.notes ? `<div class="cell-sub">${escapeHtml(acc.notes)}</div>` : ""}
+              </div>
+            </div>
+          </td>
+          <td>
             <span>${escapeHtml(acc.email || "—")}</span>
-            ${
-              acc.email
-                ? `<button type="button" class="link-btn btn-copy-email" data-email="${escapeHtml(acc.email)}">Salin</button>`
-                : ""
-            }
+            ${acc.email ? `<button type="button" class="link-btn btn-copy-email" data-email="${escapeHtml(acc.email)}">Salin</button>` : ""}
+          </td>
+          <td>${renderBadge(acc.status)}</td>
+          <td class="cell-muted">${escapeHtml(formatDate(acc.updatedAt || acc.createdAt))}</td>
+          <td class="text-right">
+            <div class="action-menu-wrap">
+              <button type="button" class="icon-btn btn-row-menu" data-menu-id="${escapeHtml(acc.id)}" aria-label="Menu tindakan">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="5" r="1" />
+                  <circle cx="12" cy="12" r="1" />
+                  <circle cx="12" cy="19" r="1" />
+                </svg>
+              </button>
+              <div class="dropdown-menu row-dropdown hidden" id="rowMenu-${escapeHtml(acc.id)}">
+                <a class="dropdown-item" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka Layanan</a>
+                <a class="dropdown-item" href="${escapeHtml(signupUrl)}" target="_blank" rel="noopener">Buka Pendaftaran</a>
+                <button type="button" class="dropdown-item btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit Akun</button>
+                <div class="dropdown-divider"></div>
+                <button type="button" class="dropdown-item danger btn-del-acc" data-id="${escapeHtml(acc.id)}">Hapus Akun</button>
+              </div>
+            </div>
+          </td>
+        </tr>`
+      )
+      .join("");
+  } else {
+    gridView.innerHTML = pageItems
+      .map(
+        (acc) => `
+        <article class="acc-grid-card">
+          <div class="acc-grid-top">
+            <div class="cell-with-avatar">
+              <span class="acc-avatar">${escapeHtml(getInitials(acc.label))}</span>
+              <div>
+                <div class="cell-primary">${escapeHtml(acc.label)}</div>
+                <div class="cell-sub">${escapeHtml(acc.email || "Email belum diisi")}</div>
+              </div>
+            </div>
+            ${renderBadge(acc.status)}
           </div>
-        </td>
-        <td>${renderStatusBadge(acc.status)}</td>
-        <td class="cell-muted">${escapeHtml(formatDate(acc.updatedAt || acc.createdAt))}</td>
-        <td>
-          <div class="row-actions">
-            <a class="btn btn-secondary btn-xs" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka</a>
-            <a class="btn btn-ghost btn-xs" href="${escapeHtml(signupUrl)}" target="_blank" rel="noopener">Daftar</a>
-            <button type="button" class="btn btn-ghost btn-xs btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit</button>
+          ${acc.notes ? `<p class="body-muted">${escapeHtml(acc.notes)}</p>` : ""}
+          <div class="acc-grid-actions">
+            <a class="btn btn-primary btn-xs" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka</a>
+            ${acc.email ? `<button type="button" class="btn btn-secondary btn-xs btn-copy-email" data-email="${escapeHtml(acc.email)}">Salin</button>` : ""}
+            <button type="button" class="btn btn-secondary btn-xs btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit</button>
             <button type="button" class="btn btn-danger-ghost btn-xs btn-del-acc" data-id="${escapeHtml(acc.id)}">Hapus</button>
           </div>
-        </td>
-      </tr>`
-    )
-    .join("");
+        </article>`
+      )
+      .join("");
+  }
 
-  // Mobile Card list
-  mobileList.innerHTML = filtered
-    .map(
-      (acc) => `
-      <article class="account-mobile-card" data-id="${escapeHtml(acc.id)}">
-        <div class="amc-top">
-          <div>
-            <strong>${escapeHtml(acc.label)}</strong>
-            <div class="amc-email">${escapeHtml(acc.email || "Email belum diisi")}</div>
-          </div>
-          ${renderStatusBadge(acc.status)}
-        </div>
-        ${acc.notes ? `<p class="amc-notes">${escapeHtml(acc.notes)}</p>` : ""}
-        <div class="amc-actions">
-          <a class="btn btn-primary btn-sm" href="${escapeHtml(homeUrl)}" target="_blank" rel="noopener">Buka Muse</a>
-          <a class="btn btn-secondary btn-sm" href="${escapeHtml(signupUrl)}" target="_blank" rel="noopener">Daftar</a>
-          ${
-            acc.email
-              ? `<button type="button" class="btn btn-secondary btn-sm btn-copy-email" data-email="${escapeHtml(acc.email)}">Salin Email</button>`
-              : ""
-          }
-          <button type="button" class="btn btn-ghost btn-sm btn-edit-acc" data-id="${escapeHtml(acc.id)}">Edit</button>
-          <button type="button" class="btn btn-danger-ghost btn-sm btn-del-acc" data-id="${escapeHtml(acc.id)}">Hapus</button>
-        </div>
-      </article>`
-    )
-    .join("");
+  // Pagination
+  if (filtered.length > PAGE_SIZE) {
+    pagBar.classList.remove("hidden");
+    const end = Math.min(start + PAGE_SIZE, filtered.length);
+    $("paginationInfo").textContent = `Menampilkan ${start + 1}–${end} dari ${filtered.length} akun`;
+    $("btnPrevPage").disabled = state.accPage <= 1;
+    $("btnNextPage").disabled = state.accPage >= totalPages;
+  } else {
+    pagBar.classList.add("hidden");
+  }
 }
 
 function syncAuthFields() {
@@ -457,24 +614,14 @@ function fillConnectionForm(profile, profilesList, activeId) {
   $("sshPort").value = profile.sshPort ?? 22;
   $("sshUser").value = profile.sshUser || "root";
   $("sshAuth").value = profile.sshAuth || "password";
-  // Security: never pre-fill passwords/passphrases in the DOM
   $("sshPassword").value = "";
   $("sshPassword").placeholder = profile.hasSshPassword
     ? "Tersimpan aman — kosongkan jika tidak diubah"
     : "Masukkan password server";
-  $("passwordSavedHint").textContent = profile.hasSshPassword
-    ? "Password sudah tersimpan di server."
-    : "";
-
+  $("passwordSavedHint").textContent = profile.hasSshPassword ? "Password sudah tersimpan di server." : "";
   $("privateKeyPath").value = profile.privateKeyPath || "";
   $("keyPassphrase").value = "";
-  $("keyPassphrase").placeholder = profile.hasKeyPassphrase
-    ? "Tersimpan aman — kosongkan jika tidak diubah"
-    : "Kosongkan jika key tidak memiliki passphrase";
-  $("passphraseSavedHint").textContent = profile.hasKeyPassphrase
-    ? "Passphrase sudah tersimpan di server."
-    : "";
-
+  $("passphraseSavedHint").textContent = profile.hasKeyPassphrase ? "Passphrase tersimpan di server." : "";
   $("localPort").value = profile.localPort ?? 1080;
   $("museSignupUrl").value = profile.museSignupUrl || "https://muse.ai/join";
   $("museHomeUrl").value = profile.museHomeUrl || "https://muse.ai/";
@@ -497,138 +644,244 @@ function readConnectionForm() {
   };
 }
 
-function renderInstallAndSettings(data) {
-  const host = window.location.hostname;
-  const isLocalHost = host === "localhost" || host === "127.0.0.1";
-  const urls =
-    isLocalHost && data.serverInfo?.lanUrls?.length
-      ? data.serverInfo.lanUrls
-      : [window.location.origin];
-
-  const descEl = $("lanUrlDesc");
-  if (descEl) {
-    descEl.textContent = isLocalHost
-      ? "Pastikan ponsel dan komputer berada di jaringan Wi-Fi yang sama, lalu buka alamat berikut di browser ponsel"
-      : "Buka alamat resmi berikut di browser ponsel Anda untuk mengakses dan memasang Arva Nexmus";
-  }
-
-  const container = $("lanUrlList");
-  container.innerHTML = urls
-    .map(
-      (u) => `
-      <div class="lan-url-row">
-        <code>${escapeHtml(u)}</code>
-        <button type="button" class="btn btn-secondary btn-sm btn-copy-url" data-url="${escapeHtml(u)}">Salin Alamat</button>
-      </div>`
-    )
-    .join("");
-
-  $("sysHostname").textContent = data.serverInfo?.hostname || "—";
-  $("sysPort").textContent = data.serverInfo?.port ? String(data.serverInfo.port) : "—";
-
-  const curUser = data.currentUser;
-  const userEl = $("sysCurrentUser");
-  if (userEl && curUser) {
-    userEl.textContent = `${curUser.name} (@${curUser.username}) · ${curUser.role === "admin" ? "Administrator" : "Pengguna"}`;
-  }
-
-  const adminCard = $("adminUsersCard");
-  if (adminCard) {
-    const isAdmin = curUser?.role === "admin";
-    adminCard.classList.toggle("hidden", !isAdmin);
-    if (isAdmin && state.page === "settings") {
-      void loadAdminUsers();
+function renderActivityTimeline() {
+  const q = state.actSearch.toLowerCase();
+  const now = Date.now();
+  const filtered = (state.activities || []).filter((item) => {
+    if (state.actCategory !== "all" && item.category !== state.actCategory) return false;
+    if (state.actDate !== "all" && item.timestamp) {
+      const diffMs = now - new Date(item.timestamp).getTime();
+      const dayMs = 24 * 60 * 60 * 1000;
+      if (state.actDate === "today" && diffMs > dayMs) return false;
+      if (state.actDate === "7d" && diffMs > 7 * dayMs) return false;
+      if (state.actDate === "30d" && diffMs > 30 * dayMs) return false;
     }
-  }
-}
+    if (q) {
+      const hay = `${item.title || ""} ${item.detail || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 
-async function loadAdminUsers() {
-  try {
-    const res = await api("/api/admin/users");
-    renderAdminUsers(res.users || [], Boolean(res.allowSelfRegister));
-  } catch {
-    /* ignore if non-admin */
-  }
-}
-
-function renderAdminUsers(users, allowSelfRegister) {
-  $("btnRegOpen")?.classList.toggle("active", allowSelfRegister);
-  $("btnRegClosed")?.classList.toggle("active", !allowSelfRegister);
-
-  const tbody = $("adminUsersTableBody");
-  if (!tbody) return;
-  const meId = state.data?.currentUser?.id;
-  tbody.innerHTML = users
-    .map(
-      (u) => `
-      <tr>
-        <td><div class="cell-primary">${escapeHtml(u.name || u.username)}</div></td>
-        <td class="cell-muted">@${escapeHtml(u.username)}</td>
-        <td><span class="badge ${u.role === "admin" ? "badge-success" : "badge-neutral"}">${u.role === "admin" ? "Admin" : "Pengguna"}</span></td>
-        <td class="cell-muted">${escapeHtml(formatDate(u.createdAt))}</td>
-        <td class="text-right">
-          ${
-            u.id === meId
-              ? `<span class="cell-muted">Anda</span>`
-              : `<button type="button" class="btn btn-danger-ghost btn-xs btn-del-user" data-userid="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}">Hapus</button>`
-          }
-        </td>
-      </tr>`
-    )
-    .join("");
-}
-
-function renderActivityList(items) {
-  const list = $("activityList");
+  const list = $("activityTimeline");
   const empty = $("activityEmptyState");
-  if (!items || !items.length) {
+  if (!filtered.length) {
     list.innerHTML = "";
     empty.classList.remove("hidden");
     return;
   }
   empty.classList.add("hidden");
-  const catLabel = {
-    account: "Akun",
-    connection: "Koneksi",
-    backup: "Backup",
-    system: "Sistem",
-  };
-  list.innerHTML = items
+
+  list.innerHTML = filtered
     .map(
-      (item) => `
-      <div class="activity-item">
-        <span class="activity-dot level-${escapeHtml(item.level || "info")}"></span>
-        <div class="activity-body">
-          <div class="activity-top">
-            <strong>${escapeHtml(item.title)}</strong>
-            <span class="activity-time">${escapeHtml(formatDate(item.timestamp))}</span>
+      (it) => `
+      <div class="timeline-item">
+        <span class="timeline-dot level-${escapeHtml(it.level || "info")}"></span>
+        <button type="button" class="timeline-trigger" aria-expanded="false" data-tl-id="${escapeHtml(it.id)}">
+          <div class="timeline-head-main">
+            <strong>${escapeHtml(it.title)}</strong>
+            <span>${escapeHtml(it.detail || "Klik untuk melihat detail")}</span>
           </div>
-          ${item.detail ? `<p class="activity-detail">${escapeHtml(item.detail)}</p>` : ""}
+          <div class="timeline-head-right">
+            <span class="badge badge-neutral">${escapeHtml(CAT_META[it.category] || "Sistem")}</span>
+            <span class="cell-muted">${escapeHtml(formatDate(it.timestamp))}</span>
+          </div>
+        </button>
+        <div class="timeline-details hidden" id="tl-detail-${escapeHtml(it.id)}">
+          <div><strong>Kategori:</strong> ${escapeHtml(CAT_META[it.category] || "Sistem")}</div>
+          <div><strong>Level:</strong> ${escapeHtml(it.level || "info")}</div>
+          <div><strong>Waktu:</strong> ${escapeHtml(formatDate(it.timestamp))}</div>
+          <div><strong>Keterangan:</strong> ${escapeHtml(it.detail || "—")}</div>
         </div>
-        <span class="badge badge-neutral">${escapeHtml(catLabel[item.category] || "Sistem")}</span>
       </div>`
     )
     .join("");
 }
 
+const OFFICIAL_APP_URL = "https://nexmus.arvakreasidigital.tech";
+
+function isPrivateOrLocalHost(hostname) {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    /^10\./.test(hostname) ||
+    /^192\.168\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname)
+  );
+}
+
+function renderInstallAndSystem(data) {
+  const officialUrl = isPrivateOrLocalHost(window.location.hostname)
+    ? OFFICIAL_APP_URL
+    : window.location.origin;
+
+  $("lanUrlDesc").textContent =
+    "Pindai QR Code atau buka alamat resmi berikut di browser ponsel Anda untuk mengakses dan memasang Arva Nexmus";
+
+  $("lanUrlList").innerHTML = `
+      <div class="lan-url-row">
+        <code>${escapeHtml(officialUrl)}</code>
+        <button type="button" class="btn btn-secondary btn-xs btn-copy-url" data-url="${escapeHtml(officialUrl)}">Salin Alamat</button>
+      </div>`;
+
+  // Render QR Code SVG from official URL
+  if (typeof window.renderQrSvg === "function") {
+    $("installQrBox").innerHTML = window.renderQrSvg(officialUrl, 168);
+  }
+
+  const isAdmin = data.currentUser?.role === "admin" && Boolean(data.serverInfo);
+  $("sysHostnameRow")?.classList.toggle("hidden", !isAdmin);
+  $("sysPortRow")?.classList.toggle("hidden", !isAdmin);
+  if (isAdmin) {
+    $("sysHostname").textContent = data.serverInfo.hostname || "—";
+    $("sysPort").textContent = data.serverInfo.port ? String(data.serverInfo.port) : "—";
+  }
+}
+
+function initDeviceAwareInstall() {
+  const ua = navigator.userAgent || "";
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+
+  const selectDeviceTab = (tab) => {
+    $("tabAndroid").classList.toggle("active", tab === "android");
+    $("tabIos").classList.toggle("active", tab === "ios");
+    $("guideAndroid").classList.toggle("hidden", tab !== "android");
+    $("guideIos").classList.toggle("hidden", tab !== "ios");
+  };
+
+  if (isIos) {
+    selectDeviceTab("ios");
+    $("deviceDetectNote").textContent = "Perangkat iOS terdeteksi. Gunakan panduan Safari di bawah untuk menambahkan ke Home Screen.";
+  } else if (isAndroid) {
+    selectDeviceTab("android");
+    $("deviceDetectNote").textContent = "Perangkat Android terdeteksi. Gunakan panduan Chrome / Edge di bawah untuk memasang aplikasi.";
+  }
+
+  document.querySelectorAll("[data-device-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => selectDeviceTab(btn.dataset.deviceTab));
+  });
+}
+
+// ==================== ADMIN USERS ====================
+
+async function loadAdminUsers() {
+  try {
+    const res = await api("/api/admin/users");
+    $("btnRegOpen")?.classList.toggle("active", Boolean(res.allowSelfRegister));
+    $("btnRegClosed")?.classList.toggle("active", !res.allowSelfRegister);
+
+    const meId = state.data?.currentUser?.id;
+    $("adminUsersTableBody").innerHTML = (res.users || [])
+      .map(
+        (u) => `
+        <tr>
+          <td>
+            <div class="cell-with-avatar">
+              <span class="acc-avatar">${escapeHtml(getInitials(u.name || u.username))}</span>
+              <span class="cell-primary">${escapeHtml(u.name || u.username)}</span>
+            </div>
+          </td>
+          <td class="cell-muted">@${escapeHtml(u.username)}</td>
+          <td><span class="badge ${u.role === "admin" ? "badge-success" : "badge-neutral"}">${u.role === "admin" ? "Admin" : "Pengguna"}</span></td>
+          <td class="cell-muted">${escapeHtml(formatDate(u.createdAt))}</td>
+          <td class="text-right">
+            ${
+              u.id === meId
+                ? `<span class="cell-muted">Anda</span>`
+                : `<button type="button" class="btn btn-danger-ghost btn-xs btn-del-user" data-userid="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}">Hapus</button>`
+            }
+          </td>
+        </tr>`
+      )
+      .join("");
+  } catch {
+    /* ignore */
+  }
+}
+
+// ==================== BACKUP RESTORE PREVIEW ====================
+
+function handleRestoreFile(file) {
+  const errBox = $("restoreValidationError");
+  const prevBox = $("restorePreviewBox");
+  errBox.classList.add("hidden");
+  prevBox.classList.add("hidden");
+  state.pendingRestore = null;
+
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith(".json")) {
+    errBox.textContent = "Format file harus .json dari ekspor Arva Nexmus.";
+    errBox.classList.remove("hidden");
+    return;
+  }
+
+  file
+    .text()
+    .then((text) => {
+      const parsed = JSON.parse(text);
+      if (!parsed || !Array.isArray(parsed.accounts)) {
+        throw new Error("Struktur JSON tidak memiliki daftar akun yang valid.");
+      }
+
+      const existing = state.data?.accounts || [];
+      const existingKeys = new Set(
+        existing.map((a) => `${(a.label || "").toLowerCase()}|${(a.email || "").toLowerCase()}`)
+      );
+
+      let newCount = 0;
+      let dupCount = 0;
+      const previewRows = parsed.accounts.slice(0, 6).map((a) => {
+        const key = `${(a.label || "").toLowerCase()}|${(a.email || "").toLowerCase()}`;
+        const isDup = existingKeys.has(key);
+        return `
+          <div class="compact-row" style="background:var(--surface);">
+            <div class="compact-row-text">
+              <strong>${escapeHtml(a.label || "Tanpa Label")}</strong>
+              <span>${escapeHtml(a.email || "—")}</span>
+            </div>
+            <span class="badge ${isDup ? "badge-neutral" : "badge-success"}">${isDup ? "Sudah ada" : "Baru"}</span>
+          </div>`;
+      });
+
+      parsed.accounts.forEach((a) => {
+        const key = `${(a.label || "").toLowerCase()}|${(a.email || "").toLowerCase()}`;
+        if (existingKeys.has(key)) dupCount++;
+        else newCount++;
+      });
+
+      state.pendingRestore = parsed;
+      $("restorePreviewTitle").textContent = `File valid: ${file.name}`;
+      $("restorePreviewMeta").textContent = `Total ${parsed.accounts.length} akun ditemukan (${newCount} akun baru akan ditambahkan, ${dupCount} sudah ada).`;
+      $("restorePreviewList").innerHTML = previewRows.join("");
+      prevBox.classList.remove("hidden");
+    })
+    .catch((err) => {
+      errBox.textContent = `File tidak valid: ${err.message}`;
+      errBox.classList.remove("hidden");
+    });
+}
+
+// ==================== LOADERS ====================
+
 function applyState(data, refillForm = true) {
   state.data = data;
-  renderGlobalConnectionIndicators(data);
+  renderUserIdentity(data);
+  renderConnectionIndicators(data);
   renderOverview(data);
   renderAccounts();
-  renderInstallAndSettings(data);
+  renderInstallAndSystem(data);
   if (refillForm) {
     fillConnectionForm(data.profile, data.vpsProfiles, data.activeVpsProfileId);
   }
 }
 
-// --- Data Loaders ---
 async function loadState(refillForm = true) {
   try {
     const data = await api("/api/state");
     applyState(data, refillForm);
   } catch (e) {
-    toast(`Tidak dapat memuat data server: ${e.message}`, "error");
+    toast(e.message, "error");
   }
 }
 
@@ -636,58 +889,87 @@ async function loadActivity() {
   try {
     const res = await api("/api/activity");
     state.activities = res.items || [];
-    renderActivityList(state.activities);
-  } catch (e) {
-    toast(`Gagal memuat riwayat aktivitas: ${e.message}`, "error");
+    renderOverviewActivities();
+    renderActivityTimeline();
+  } catch {
+    /* ignore */
   }
 }
 
-// --- Bind All Events ---
+// ==================== EVENT BINDINGS ====================
+
 function bindEvents() {
-  // Navigation clicks
+  // Delegated clicks
   document.addEventListener("click", (e) => {
-    const navTarget = e.target.closest("[data-nav]");
-    if (navTarget) {
+    // Close dropdowns if clicking outside
+    if (!e.target.closest("#userMenuWrap")) closeUserDropdown();
+    if (!e.target.closest(".action-menu-wrap")) closeAllActionMenus();
+
+    const navEl = e.target.closest("[data-nav]");
+    if (navEl) {
       e.preventDefault();
-      navigate(navTarget.dataset.nav);
+      navigate(navEl.dataset.nav, { settingsTab: navEl.dataset.settingsTab });
       return;
     }
 
-    const copyEmailBtn = e.target.closest(".btn-copy-email");
-    if (copyEmailBtn) {
-      copyText(copyEmailBtn.dataset.email).then(() => toast("Email disalin ke clipboard.", "success"));
+    const rowMenuBtn = e.target.closest(".btn-row-menu");
+    if (rowMenuBtn) {
+      const id = rowMenuBtn.dataset.menuId;
+      const menu = $(`rowMenu-${id}`);
+      const wasOpen = menu && !menu.classList.contains("hidden");
+      closeAllActionMenus();
+      if (menu && !wasOpen) menu.classList.remove("hidden");
       return;
     }
 
-    const copyUrlBtn = e.target.closest(".btn-copy-url");
-    if (copyUrlBtn) {
-      copyText(copyUrlBtn.dataset.url).then(() => toast("Alamat berhasil disalin.", "success"));
+    const tlBtn = e.target.closest(".timeline-trigger");
+    if (tlBtn) {
+      const id = tlBtn.dataset.tlId;
+      const panel = $(`tl-detail-${id}`);
+      const expanded = tlBtn.getAttribute("aria-expanded") === "true";
+      tlBtn.setAttribute("aria-expanded", String(!expanded));
+      panel?.classList.toggle("hidden", expanded);
       return;
     }
 
-    const editBtn = e.target.closest(".btn-edit-acc");
-    if (editBtn) {
-      const acc = (state.data?.accounts || []).find((a) => a.id === editBtn.dataset.id);
-      if (acc) openAccountModal(acc);
+    const copyEmail = e.target.closest(".btn-copy-email");
+    if (copyEmail) {
+      copyText(copyEmail.dataset.email).then(() => toast("Email disalin.", "success"));
       return;
     }
 
-    const delBtn = e.target.closest(".btn-del-acc");
-    if (delBtn) {
-      const acc = (state.data?.accounts || []).find((a) => a.id === delBtn.dataset.id);
+    const copyUrl = e.target.closest(".btn-copy-url");
+    if (copyUrl) {
+      copyText(copyUrl.dataset.url).then(() => toast("Alamat resmi disalin.", "success"));
+      return;
+    }
+
+    const editAcc = e.target.closest(".btn-edit-acc");
+    if (editAcc) {
+      closeAllActionMenus();
+      const acc = (state.data?.accounts || []).find((a) => a.id === editAcc.dataset.id);
+      if (acc) openAccountDrawer(acc);
+      return;
+    }
+
+    const delAcc = e.target.closest(".btn-del-acc");
+    if (delAcc) {
+      closeAllActionMenus();
+      const acc = (state.data?.accounts || []).find((a) => a.id === delAcc.dataset.id);
       if (!acc) return;
       openConfirmModal({
         title: "Hapus Akun?",
-        desc: `Akun "${acc.label}" akan dihapus dari daftar. Tindakan ini tidak dapat dibatalkan.`,
+        desc: `Akun "${acc.label}" akan dihapus permanen dari workspace Anda.`,
         okLabel: "Ya, Hapus",
-      }).then(async (confirmed) => {
-        if (!confirmed) return;
+      }).then(async (ok) => {
+        if (!ok) return;
         try {
           const res = await api(`/api/accounts/${acc.id}`, { method: "DELETE" });
           state.data.accounts = res.accounts;
           renderOverview(state.data);
           renderAccounts();
-          toast(`Akun "${acc.label}" telah dihapus.`, "info");
+          void loadActivity();
+          toast(`Akun "${acc.label}" dihapus.`, "info");
         } catch (err) {
           toast(err.message, "error");
         }
@@ -695,19 +977,19 @@ function bindEvents() {
       return;
     }
 
-    const delUserBtn = e.target.closest(".btn-del-user");
-    if (delUserBtn) {
-      const uid = delUserBtn.dataset.userid;
-      const uname = delUserBtn.dataset.username;
+    const delUser = e.target.closest(".btn-del-user");
+    if (delUser) {
+      const uid = delUser.dataset.userid;
+      const uname = delUser.dataset.username;
       openConfirmModal({
         title: "Hapus Pengguna?",
         desc: `Pengguna "@${uname}" beserta seluruh data workspace miliknya akan dihapus permanen.`,
         okLabel: "Hapus Pengguna",
-      }).then(async (confirmed) => {
-        if (!confirmed) return;
+      }).then(async (ok) => {
+        if (!ok) return;
         try {
           const res = await api(`/api/admin/users/${uid}`, { method: "DELETE" });
-          toast(res.message || "Pengguna dihapus.", "info");
+          toast(res.message, "info");
           void loadAdminUsers();
         } catch (err) {
           toast(err.message, "error");
@@ -716,20 +998,28 @@ function bindEvents() {
     }
   });
 
-  // Sidebar & Drawer toggles
+  // Sidebar & User Menu
   $("btnToggleSidebar").addEventListener("click", () => {
-    const isCollapsed = $("appShell").classList.contains("sidebar-collapsed");
-    applySidebarMode(isCollapsed ? "expanded" : "collapsed");
+    applySidebarMode($("appShell").classList.contains("sidebar-collapsed") ? "expanded" : "collapsed");
   });
-  $("btnOpenDrawer").addEventListener("click", openDrawer);
-  $("btnCloseDrawer").addEventListener("click", closeDrawer);
-  $("drawerBackdrop").addEventListener("click", closeDrawer);
+  $("btnOpenDrawer").addEventListener("click", openMobileDrawer);
+  $("btnCloseDrawer").addEventListener("click", closeMobileDrawer);
+  $("drawerBackdrop").addEventListener("click", closeMobileDrawer);
 
-  // Theme toggles
-  $("btnThemeToggle").addEventListener("click", () => {
-    const cur = document.documentElement.getAttribute("data-theme");
-    applyTheme(cur === "dark" ? "light" : "dark");
+  $("btnUserMenu").addEventListener("click", () => {
+    const drop = $("userDropdown");
+    const open = drop.classList.contains("hidden");
+    drop.classList.toggle("hidden", !open);
+    $("btnUserMenu").setAttribute("aria-expanded", String(open));
   });
+
+  // Theme & Settings Tabs
+  $("btnThemeToggle").addEventListener("click", () => {
+    applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+  document.querySelectorAll("[data-set-theme]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.setTheme)));
+  document.querySelectorAll("[data-set-sidebar]").forEach((b) => b.addEventListener("click", () => applySidebarMode(b.dataset.setSidebar)));
+  document.querySelectorAll(".settings-tab-btn").forEach((b) => b.addEventListener("click", () => setSettingsTab(b.dataset.settingsTab)));
 
   // Logout
   $("btnLogout").addEventListener("click", async () => {
@@ -740,54 +1030,21 @@ function bindEvents() {
     }
   });
 
-  // Change admin login password
-  const changePassForm = $("changePasswordForm");
-  if (changePassForm) {
-    changePassForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const btn = $("btnSaveLoginPass");
-      btn.disabled = true;
-      try {
-        const res = await api("/api/auth/password", {
-          method: "POST",
-          body: JSON.stringify({
-            currentPassword: $("curLoginPass").value,
-            newPassword: $("newLoginPass").value,
-          }),
-        });
-        $("curLoginPass").value = "";
-        $("newLoginPass").value = "";
-        toast(res.message || "Password login berhasil diperbarui.", "success");
-      } catch (err) {
-        toast(err.message, "error");
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  }
-  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
-  });
-  document.querySelectorAll("[data-set-sidebar]").forEach((btn) => {
-    btn.addEventListener("click", () => applySidebarMode(btn.dataset.setSidebar));
+  // Account Drawer & Controls
+  $("btnOverviewAddAccount").addEventListener("click", () => openAccountDrawer(null));
+  $("chkStepAccount").addEventListener("click", () => openAccountDrawer(null));
+  $("btnAddAccount").addEventListener("click", () => openAccountDrawer(null));
+  $("btnEmptyAddAccount").addEventListener("click", () => openAccountDrawer(null));
+  $("btnCloseAccountDrawer").addEventListener("click", closeAccountDrawer);
+  $("btnCancelAccountDrawer").addEventListener("click", closeAccountDrawer);
+  $("accountDrawerBackdrop").addEventListener("click", (e) => {
+    if (e.target === $("accountDrawerBackdrop")) closeAccountDrawer();
   });
 
-  // Add account triggers
-  $("btnOverviewAddAccount").addEventListener("click", () => openAccountModal(null));
-  $("btnAddAccount").addEventListener("click", () => openAccountModal(null));
-  $("btnEmptyAddAccount").addEventListener("click", () => openAccountModal(null));
-
-  // Account Modal
-  $("btnCloseAccountModal").addEventListener("click", closeAccountModal);
-  $("btnCancelAccountModal").addEventListener("click", closeAccountModal);
-  $("accountModalBackdrop").addEventListener("click", (e) => {
-    if (e.target === $("accountModalBackdrop")) closeAccountModal();
-  });
-
-  $("accountModalForm").addEventListener("submit", async (e) => {
+  $("accountDrawerForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const submitBtn = $("btnSubmitAccountModal");
-    submitBtn.disabled = true;
+    const btn = $("btnSubmitAccountDrawer");
+    btn.disabled = true;
     const id = $("accFormId").value;
     const payload = {
       label: $("accFormLabel").value.trim(),
@@ -802,45 +1059,56 @@ function bindEvents() {
       state.data.accounts = res.accounts;
       renderOverview(state.data);
       renderAccounts();
-      closeAccountModal();
-      toast(id ? "Perubahan akun disimpan." : "Akun baru berhasil ditambahkan.", "success");
+      void loadActivity();
+      closeAccountDrawer();
+      toast(id ? "Perubahan akun disimpan." : "Akun baru ditambahkan.", "success");
     } catch (err) {
       toast(err.message, "error");
     } finally {
-      submitBtn.disabled = false;
+      btn.disabled = false;
     }
   });
 
-  // Account search & filter
+  // Accounts Search, Filter, View Switcher, Pagination
   $("accountSearch").addEventListener("input", (e) => {
-    state.search = e.target.value.trim();
+    state.accSearch = e.target.value.trim();
+    state.accPage = 1;
     renderAccounts();
   });
   $("accountStatusFilter").addEventListener("change", (e) => {
-    state.statusFilter = e.target.value;
+    state.accStatus = e.target.value;
+    state.accPage = 1;
     renderAccounts();
   });
-
-  // Prompt & Confirm modals
-  $("btnClosePromptModal").addEventListener("click", () => closePromptModal(null));
-  $("btnCancelPromptModal").addEventListener("click", () => closePromptModal(null));
-  $("btnOkPromptModal").addEventListener("click", () => closePromptModal($("promptModalInput").value.trim()));
-  $("promptModalInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") closePromptModal($("promptModalInput").value.trim());
-    if (e.key === "Escape") closePromptModal(null);
+  document.querySelectorAll("[data-acc-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.accView = btn.dataset.accView;
+      localStorage.setItem("tm_acc_view", state.accView);
+      renderAccounts();
+    });
+  });
+  $("btnPrevPage").addEventListener("click", () => {
+    if (state.accPage > 1) {
+      state.accPage--;
+      renderAccounts();
+    }
+  });
+  $("btnNextPage").addEventListener("click", () => {
+    state.accPage++;
+    renderAccounts();
+  });
+  window.addEventListener("resize", () => {
+    if (state.page === "accounts") renderAccounts();
   });
 
-  $("btnCancelConfirm").addEventListener("click", () => closeConfirmModal(false));
-  $("btnOkConfirm").addEventListener("click", () => closeConfirmModal(true));
-
-  // Connection form & accordion
+  // Connection Page
   $("sshAuth").addEventListener("change", syncAuthFields);
   $("btnAdvancedAccordion").addEventListener("click", () => {
     const panel = $("advancedPanel");
-    const expanded = !panel.classList.contains("hidden");
-    panel.classList.toggle("hidden", expanded);
-    $("btnAdvancedAccordion").setAttribute("aria-expanded", String(!expanded));
-    $("btnAdvancedAccordion").classList.toggle("is-open", !expanded);
+    const open = panel.classList.contains("hidden");
+    panel.classList.toggle("hidden", !open);
+    $("btnAdvancedAccordion").setAttribute("aria-expanded", String(open));
+    $("btnAdvancedAccordion").classList.toggle("is-open", open);
   });
 
   $("connectionForm").addEventListener("submit", async (e) => {
@@ -853,7 +1121,7 @@ function bindEvents() {
         body: JSON.stringify(readConnectionForm()),
       });
       if (res.state) applyState(res.state, true);
-      toast(res.message || "Pengaturan koneksi disimpan.", "success");
+      toast(res.message || "Perubahan berhasil disimpan.", "success");
     } catch (err) {
       toast(err.message, "error");
     } finally {
@@ -861,29 +1129,21 @@ function bindEvents() {
     }
   });
 
-  // Hubungkan / Putuskan
   $("btnToggleConnection").addEventListener("click", async () => {
     const btn = $("btnToggleConnection");
     btn.disabled = true;
     try {
-      const isConnected = Boolean(state.data?.proxyOn);
-      if (!isConnected) {
-        await api("/api/proxy/profile", {
-          method: "POST",
-          body: JSON.stringify(readConnectionForm()),
-        });
+      const on = Boolean(state.data?.proxyOn);
+      if (!on) {
+        await api("/api/proxy/profile", { method: "POST", body: JSON.stringify(readConnectionForm()) });
         $("btnToggleConnectionLabel").textContent = "Sedang menghubungkan...";
-        toast("Sedang menghubungkan ke server...", "info");
         const res = await api("/api/proxy/start", { method: "POST" });
         if (res.state) applyState(res.state, true);
-        toast(
-          res.ok ? "Berhasil terhubung ke server." : res.message || "Koneksi belum berhasil. Periksa pengaturan Anda dan coba lagi.",
-          res.ok ? "success" : "error"
-        );
+        toast(res.message, res.ok ? "success" : "error");
       } else {
         const res = await api("/api/proxy/stop", { method: "POST" });
         if (res.state) applyState(res.state, false);
-        toast(res.message || "Koneksi diputuskan.", "info");
+        toast(res.message, "info");
       }
     } catch (err) {
       toast(err.message, "error");
@@ -892,48 +1152,39 @@ function bindEvents() {
     }
   });
 
-  // Periksa Koneksi
   $("btnCheckConnection").addEventListener("click", async () => {
     const btn = $("btnCheckConnection");
     btn.disabled = true;
-    const origText = btn.querySelector("span").textContent;
     btn.querySelector("span").textContent = "Memeriksa...";
     try {
       const res = await api("/api/proxy/check-ip");
       $("ipLocal").textContent = res.local || "—";
       $("ipProxy").textContent = res.viaProxy || "—";
-      $("ipCountry").textContent = res.geo?.countryCode
-        ? `${res.geo.countryCode}${res.geo.country ? ` (${res.geo.country})` : ""}`
-        : "—";
-
+      $("ipCountry").textContent = res.geo?.countryCode ? `${res.geo.countryCode} (${res.geo.country || ""})` : "—";
       const proof = res.egressProof;
       const box = $("egressResultBox");
       if (proof) {
-        const levelMap = { ok: "success", warn: "warning", leak: "error", error: "error", off: "neutral" };
-        box.className = `alert-box alert-${levelMap[proof.verdict] || "neutral"}`;
-        box.innerHTML = `<strong>${escapeHtml(proof.title)}</strong>${(proof.lines || [])
-          .map((l) => `<div>${escapeHtml(l)}</div>`)
-          .join("")}`;
+        const map = { ok: "success", warn: "warning", leak: "error", error: "error", off: "neutral" };
+        box.className = `alert-box alert-${map[proof.verdict] || "neutral"}`;
+        box.innerHTML = `<strong>${escapeHtml(proof.title)}</strong>${(proof.lines || []).map((l) => `<div>${escapeHtml(l)}</div>`).join("")}`;
       }
       toast("Pemeriksaan koneksi selesai.", "success");
     } catch (err) {
       toast(err.message, "error");
     } finally {
       btn.disabled = false;
-      btn.querySelector("span").textContent = origText;
+      btn.querySelector("span").textContent = "Periksa Koneksi";
     }
   });
 
-  // Switch / Create / Delete VPS Profile
   $("vpsProfileSelect").addEventListener("change", async () => {
-    const id = $("vpsProfileSelect").value;
     try {
       const res = await api("/api/vps-profiles/active", {
         method: "POST",
-        body: JSON.stringify({ id, formPatch: readConnectionForm() }),
+        body: JSON.stringify({ id: $("vpsProfileSelect").value, formPatch: readConnectionForm() }),
       });
       if (res.state) applyState(res.state, true);
-      toast(res.message || "Profil koneksi diganti.", "info");
+      toast(res.message, "info");
     } catch (err) {
       toast(err.message, "error");
     }
@@ -942,44 +1193,52 @@ function bindEvents() {
   $("btnNewVpsProfile").addEventListener("click", async () => {
     const name = await openPromptModal({
       title: "Profil Koneksi Baru",
-      desc: "Beri nama profil untuk membedakan server Anda (contoh: Server Singapura).",
+      desc: "Beri nama profil server Anda (contoh: Server Singapura).",
       placeholder: "Server Singapura",
       okLabel: "Buat Profil",
     });
     if (name === null) return;
     try {
-      const res = await api("/api/vps-profiles", {
-        method: "POST",
-        body: JSON.stringify({ name }),
-      });
+      const res = await api("/api/vps-profiles", { method: "POST", body: JSON.stringify({ name }) });
       if (res.state) applyState(res.state, true);
-      toast(res.message || "Profil baru dibuat.", "success");
+      toast(res.message, "success");
     } catch (err) {
       toast(err.message, "error");
     }
   });
 
   $("btnDelVpsProfile").addEventListener("click", async () => {
-    const id = $("vpsProfileSelect").value;
-    const confirmed = await openConfirmModal({
+    const ok = await openConfirmModal({
       title: "Hapus Profil Koneksi?",
-      desc: "Profil server yang sedang dipilih akan dihapus permanen.",
+      desc: "Profil koneksi yang sedang dipilih akan dihapus permanen.",
       okLabel: "Hapus Profil",
     });
-    if (!confirmed) return;
+    if (!ok) return;
     try {
-      const res = await api(`/api/vps-profiles/${id}`, { method: "DELETE" });
+      const res = await api(`/api/vps-profiles/${$("vpsProfileSelect").value}`, { method: "DELETE" });
       if (res.state) applyState(res.state, true);
-      toast(res.message || "Profil dihapus.", "info");
+      toast(res.message, "info");
     } catch (err) {
       toast(err.message, "error");
     }
   });
 
-  // Activity refresh
+  // Activity Filters
+  $("activitySearch").addEventListener("input", (e) => {
+    state.actSearch = e.target.value.trim();
+    renderActivityTimeline();
+  });
+  $("activityCategoryFilter").addEventListener("change", (e) => {
+    state.actCategory = e.target.value;
+    renderActivityTimeline();
+  });
+  $("activityDateFilter").addEventListener("change", (e) => {
+    state.actDate = e.target.value;
+    renderActivityTimeline();
+  });
   $("btnRefreshActivity").addEventListener("click", loadActivity);
 
-  // Backup Export & Restore
+  // Backup Export & Drag-and-Drop Restore Preview
   $("btnExportBackup").addEventListener("click", async () => {
     try {
       const data = await api("/api/backup");
@@ -990,49 +1249,97 @@ function bindEvents() {
       a.download = `arva-nexmus-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast("File backup JSON berhasil diunduh.", "success");
+      void loadActivity();
+      toast("File cadangan JSON berhasil diunduh.", "success");
     } catch (err) {
       toast(err.message, "error");
     }
   });
 
-  $("btnRestoreBackup").addEventListener("click", () => {
+  const dz = $("restoreDropzone");
+  dz.addEventListener("click", () => {
     $("restoreFileInput").value = "";
     $("restoreFileInput").click();
   });
+  dz.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      $("restoreFileInput").click();
+    }
+  });
+  dz.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dz.classList.add("is-dragover");
+  });
+  dz.addEventListener("dragleave", () => dz.classList.remove("is-dragover"));
+  dz.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dz.classList.remove("is-dragover");
+    handleRestoreFile(e.dataTransfer?.files?.[0]);
+  });
+  $("restoreFileInput").addEventListener("change", (e) => handleRestoreFile(e.target.files?.[0]));
 
-  $("restoreFileInput").addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  $("btnCancelRestore").addEventListener("click", () => {
+    state.pendingRestore = null;
+    $("restorePreviewBox").classList.add("hidden");
+  });
+  $("btnConfirmRestore").addEventListener("click", async () => {
+    if (!state.pendingRestore) return;
+    const btn = $("btnConfirmRestore");
+    btn.disabled = true;
     try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      const count = Array.isArray(parsed.accounts) ? parsed.accounts.length : 0;
-      const confirmed = await openConfirmModal({
-        title: "Pulihkan Data Backup?",
-        desc: `File "${file.name}" berisi ${count} data akun. Akun yang belum ada akan ditambahkan ke daftar Anda.`,
-        okLabel: "Pulihkan Data",
-      });
-      if (!confirmed) return;
       const res = await api("/api/backup/restore", {
         method: "POST",
-        body: JSON.stringify(parsed),
+        body: JSON.stringify(state.pendingRestore),
       });
       if (res.state) applyState(res.state, false);
-      toast(res.message || "Pemulihan selesai.", "success");
+      state.pendingRestore = null;
+      $("restorePreviewBox").classList.add("hidden");
+      void loadActivity();
+      toast(res.message, "success");
     } catch (err) {
-      toast(`Gagal membaca file backup: ${err.message}`, "error");
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
     }
   });
 
-  // Admin: toggle self registration & add user
+  // Settings: Change Password & Admin Add User Drawer
+  $("changePasswordForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("btnSaveLoginPass");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/auth/password", {
+        method: "POST",
+        body: JSON.stringify({
+          currentPassword: $("curLoginPass").value,
+          newPassword: $("newLoginPass").value,
+        }),
+      });
+      $("curLoginPass").value = "";
+      $("newLoginPass").value = "";
+      toast(res.message, "success");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("btnOpenAddUserDrawer").addEventListener("click", openAddUserDrawer);
+  $("btnCloseAddUserDrawer").addEventListener("click", closeAddUserDrawer);
+  $("btnCancelAddUserDrawer").addEventListener("click", closeAddUserDrawer);
+  $("addUserDrawerBackdrop").addEventListener("click", (e) => {
+    if (e.target === $("addUserDrawerBackdrop")) closeAddUserDrawer();
+  });
+
   document.querySelectorAll("[data-self-reg]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const allow = btn.dataset.selfReg === "true";
       try {
         const res = await api("/api/admin/settings", {
           method: "POST",
-          body: JSON.stringify({ allowSelfRegister: allow }),
+          body: JSON.stringify({ allowSelfRegister: btn.dataset.selfReg === "true" }),
         });
         toast(res.message, "success");
         void loadAdminUsers();
@@ -1042,84 +1349,84 @@ function bindEvents() {
     });
   });
 
-  const adminAddForm = $("adminAddUserForm");
-  if (adminAddForm) {
-    adminAddForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const btn = $("btnAdminAddUser");
-      btn.disabled = true;
-      try {
-        const res = await api("/api/admin/users", {
-          method: "POST",
-          body: JSON.stringify({
-            name: $("newUserName").value.trim(),
-            username: $("newUserUsername").value.trim().toLowerCase(),
-            password: $("newUserPassword").value,
-            role: $("newUserRole").value,
-          }),
-        });
-        $("newUserName").value = "";
-        $("newUserUsername").value = "";
-        $("newUserPassword").value = "";
-        $("newUserRole").value = "user";
-        toast(res.message || "Pengguna ditambahkan.", "success");
-        void loadAdminUsers();
-      } catch (err) {
-        toast(err.message, "error");
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  }
+  $("adminAddUserForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("btnAdminAddUser");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          name: $("newUserName").value.trim(),
+          username: $("newUserUsername").value.trim().toLowerCase(),
+          password: $("newUserPassword").value,
+          role: $("newUserRole").value,
+        }),
+      });
+      closeAddUserDrawer();
+      toast(res.message, "success");
+      void loadAdminUsers();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
-  // Hash navigation
+  // Modals
+  $("btnClosePromptModal").addEventListener("click", () => closePromptModal(null));
+  $("btnCancelPromptModal").addEventListener("click", () => closePromptModal(null));
+  $("btnOkPromptModal").addEventListener("click", () => closePromptModal($("promptModalInput").value.trim()));
+  $("promptModalInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") closePromptModal($("promptModalInput").value.trim());
+    if (e.key === "Escape") closePromptModal(null);
+  });
+  $("btnCancelConfirm").addEventListener("click", () => closeConfirmModal(false));
+  $("btnOkConfirm").addEventListener("click", () => closeConfirmModal(true));
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeAccountDrawer();
+      closeAddUserDrawer();
+      closeUserDropdown();
+      closeAllActionMenus();
+    }
+  });
+
   window.addEventListener("hashchange", () => {
     const hash = window.location.hash.replace(/^#/, "");
     if (PAGE_META[hash] && hash !== state.page) navigate(hash);
   });
 }
 
-// --- PWA Registration & Install ---
 function initPWA() {
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    });
+    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
   }
-
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     state.deferredPrompt = e;
-    $("btnTriggerInstallLabel").textContent = "Pasang Sekarang";
+    $("btnTriggerInstall")?.classList.remove("hidden");
   });
-
-  window.addEventListener("appinstalled", () => {
+  $("btnTriggerInstall")?.addEventListener("click", async () => {
+    if (!state.deferredPrompt) return;
+    state.deferredPrompt.prompt();
+    await state.deferredPrompt.userChoice;
     state.deferredPrompt = null;
-    toast("Arva Nexmus berhasil dipasang di perangkat Anda.", "success");
-  });
-
-  $("btnTriggerInstall").addEventListener("click", async () => {
-    if (state.deferredPrompt) {
-      state.deferredPrompt.prompt();
-      const { outcome } = await state.deferredPrompt.userChoice;
-      state.deferredPrompt = null;
-      if (outcome === "accepted") {
-        toast("Menginstal aplikasi ke layar utama...", "success");
-      }
-      return;
-    }
-    toast("Gunakan menu browser (⋮ di Chrome Android atau Share di Safari iPhone) sesuai panduan di bawah.", "info");
+    $("btnTriggerInstall").classList.add("hidden");
   });
 }
 
-// --- Bootstrap ---
+// ==================== BOOTSTRAP ====================
 document.addEventListener("DOMContentLoaded", () => {
   applyTheme(localStorage.getItem("tm_theme") || "light");
   applySidebarMode(localStorage.getItem("tm_sidebar") || "expanded");
+  initDeviceAwareInstall();
   bindEvents();
   initPWA();
 
   const initialPage = window.location.hash.replace(/^#/, "") || "overview";
   navigate(PAGE_META[initialPage] ? initialPage : "overview");
   loadState(true);
+  loadActivity();
 });

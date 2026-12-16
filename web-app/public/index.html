@@ -2,19 +2,11 @@
 <html lang="id" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#F8FAFC" id="metaThemeColor" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1120" id="metaThemeColor" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Arva Nexmus" />
-    <meta
-      name="description"
-      content="Arva Nexmus by Arva Kreasi Digital — Kelola lebih mudah, dalam satu tempat. Pengelolaan akun dan koneksi terpusat."
-    />
-    <title>Arva Nexmus — by Arva Kreasi Digital</title>
+    <title>Arva Nexmus — Workspace</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
@@ -28,17 +20,16 @@
   </head>
   <body>
     <div class="app-shell" id="appShell">
-      <!-- Mobile Drawer Backdrop -->
+      <!-- Mobile Navigation Drawer Backdrop -->
       <div class="drawer-backdrop hidden" id="drawerBackdrop" aria-hidden="true"></div>
 
-      <!-- Sidebar Navigation (240px desktop, collapsible, drawer on mobile) -->
+      <!-- ==================== MIDNIGHT NAVY SIDEBAR ==================== -->
       <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
         <div class="sidebar-header">
           <a href="#overview" class="brand" data-nav="overview" aria-label="Arva Nexmus — Ringkasan">
             <span class="brand-text">
               <strong class="brand-wordmark">
-                <span class="wm-arva">ARVA</span>
-                <span class="wm-nexmus">NEXMUS</span>
+                ARVA <span class="wm-nexmus">NEXMUS</span>
               </strong>
               <span class="brand-endorsement">by Arva Kreasi Digital</span>
             </span>
@@ -48,33 +39,27 @@
             type="button"
             class="icon-btn sidebar-collapse-btn"
             id="btnToggleSidebar"
-            title="Ciutkan sidebar"
+            title="Ciutkan atau lebarkan sidebar"
             aria-label="Ciutkan atau lebarkan sidebar"
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M9 3v18" />
             </svg>
           </button>
 
-          <button
-            type="button"
-            class="icon-btn sidebar-close-btn"
-            id="btnCloseDrawer"
-            aria-label="Tutup menu"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18 6L6 18" />
-              <path d="M6 6l12 12" />
+          <button type="button" class="icon-btn sidebar-close-btn" id="btnCloseDrawer" aria-label="Tutup menu">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
 
-        <nav class="sidebar-nav" id="sidebarNav">
+        <nav class="sidebar-nav">
           <div class="nav-group">
-            <span class="nav-group-label">Utama</span>
+            <span class="nav-group-label">Workspace</span>
             <button type="button" class="nav-item active" data-nav="overview">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <rect width="7" height="9" x="3" y="3" rx="1" />
                 <rect width="7" height="5" x="14" y="3" rx="1" />
                 <rect width="7" height="9" x="14" y="12" rx="1" />
@@ -84,7 +69,7 @@
             </button>
 
             <button type="button" class="nav-item" data-nav="accounts">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                 <circle cx="9" cy="7" r="4" />
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -95,9 +80,9 @@
             </button>
 
             <button type="button" class="nav-item" data-nav="connection">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
-                <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <rect width="20" height="8" x="2" y="2" rx="2" />
+                <rect width="20" height="8" x="2" y="14" rx="2" />
                 <line x1="6" x2="6.01" y1="6" y2="6" />
                 <line x1="6" x2="6.01" y1="18" y2="18" />
               </svg>
@@ -106,7 +91,7 @@
             </button>
 
             <button type="button" class="nav-item" data-nav="activity">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
               </svg>
               <span class="nav-label">Aktivitas</span>
@@ -116,7 +101,7 @@
           <div class="nav-group">
             <span class="nav-group-label">Sistem</span>
             <button type="button" class="nav-item" data-nav="backup">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <ellipse cx="12" cy="5" rx="9" ry="3" />
                 <path d="M3 5v14a9 3 0 0 0 18 0V5" />
                 <path d="M3 12a9 3 0 0 0 18 0" />
@@ -125,15 +110,15 @@
             </button>
 
             <button type="button" class="nav-item" data-nav="install">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <rect width="14" height="20" x="5" y="2" rx="2" />
                 <path d="M12 18h.01" />
               </svg>
               <span class="nav-label">Pasang Aplikasi</span>
             </button>
 
             <button type="button" class="nav-item" data-nav="settings">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                 <circle cx="12" cy="12" r="3" />
               </svg>
@@ -143,7 +128,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <button type="button" class="connection-mini" data-nav="connection" title="Lihat status koneksi">
+          <button type="button" class="connection-mini" data-nav="connection" title="Status koneksi server">
             <span class="status-dot" id="sidebarStatusDot"></span>
             <span class="connection-mini-text">
               <strong id="sidebarStatusTitle">Tidak Terhubung</strong>
@@ -153,18 +138,13 @@
         </div>
       </aside>
 
-      <!-- Main Workspace Column -->
+      <!-- ==================== MAIN COLUMN ==================== -->
       <div class="main-column">
-        <!-- Top Header -->
+        <!-- Minimalist Top Header with User Profile Dropdown -->
         <header class="topbar">
           <div class="topbar-left">
-            <button
-              type="button"
-              class="icon-btn mobile-menu-btn"
-              id="btnOpenDrawer"
-              aria-label="Buka menu navigasi"
-            >
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="icon-btn mobile-menu-btn" id="btnOpenDrawer" aria-label="Buka menu navigasi">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="4" x2="20" y1="12" y2="12" />
                 <line x1="4" x2="20" y1="6" y2="6" />
                 <line x1="4" x2="20" y1="18" y2="18" />
@@ -177,203 +157,237 @@
           </div>
 
           <div class="topbar-right">
-            <button type="button" class="status-chip" id="headerConnectionChip" data-nav="connection">
-              <span class="status-dot" id="headerStatusDot"></span>
-              <span id="headerStatusLabel">Tidak Terhubung</span>
-            </button>
-
-            <button
-              type="button"
-              class="icon-btn"
-              id="btnThemeToggle"
-              title="Ubah tema Light / Dark"
-              aria-label="Ubah tema Light atau Dark"
-            >
-              <svg id="iconMoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="icon-btn" id="btnThemeToggle" title="Ubah tema Light / Dark" aria-label="Ubah tema">
+              <svg id="iconMoon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
               </svg>
-              <svg id="iconSun" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg id="iconSun" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2" />
-                <path d="M12 20v2" />
-                <path d="m4.93 4.93 1.41 1.41" />
-                <path d="m17.66 17.66 1.41 1.41" />
-                <path d="M2 12h2" />
-                <path d="M20 12h2" />
-                <path d="m6.34 17.66-1.41 1.41" />
-                <path d="m19.07 4.93-1.41 1.41" />
+                <path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 5.66-1.41 1.41m12.73-12.73-1.41 1.41" />
               </svg>
             </button>
 
-            <button
-              type="button"
-              class="icon-btn"
-              id="btnLogout"
-              title="Keluar dari Workspace"
-              aria-label="Keluar dari Workspace"
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" x2="9" y1="12" y2="12" />
-              </svg>
-            </button>
+            <div class="user-menu-wrap" id="userMenuWrap">
+              <button
+                type="button"
+                class="user-menu-trigger"
+                id="btnUserMenu"
+                aria-expanded="false"
+                aria-haspopup="menu"
+              >
+                <span class="user-avatar" id="headerUserAvatar">A</span>
+                <span class="user-trigger-meta">
+                  <strong id="headerUserName">Pengguna</strong>
+                  <span id="headerUserRole">Workspace</span>
+                </span>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              <div class="dropdown-menu hidden" id="userDropdown" role="menu">
+                <div class="dropdown-header">
+                  <strong id="dropUserName">Pengguna</strong>
+                  <span id="dropUserHandle">@username</span>
+                </div>
+                <button type="button" class="dropdown-item" data-nav="settings" data-settings-tab="appearance">
+                  <span>Tampilan &amp; Preferensi</span>
+                </button>
+                <button type="button" class="dropdown-item" data-nav="settings" data-settings-tab="security">
+                  <span>Ubah Password Login</span>
+                </button>
+                <a href="/" class="dropdown-item">
+                  <span>Lihat Landing Page</span>
+                </a>
+                <div class="dropdown-divider"></div>
+                <button type="button" class="dropdown-item danger" id="btnLogout">
+                  <span>Keluar dari Workspace</span>
+                </button>
+              </div>
+            </div>
           </div>
         </header>
 
-        <!-- Main Content Area -->
+        <!-- ==================== MAIN CONTENT ==================== -->
         <main class="content-area">
-          <!-- ==================== PAGE 1: RINGKASAN ==================== -->
+          <!-- ==================== 1. RINGKASAN ==================== -->
           <section class="page active" id="page-overview" data-page="overview">
+            <!-- Compact KPI Row -->
             <div class="kpi-grid">
               <article class="card kpi-card">
-                <div class="kpi-head">
+                <div class="kpi-top">
                   <span class="kpi-label">Total Akun</span>
                   <span class="kpi-icon primary">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                       <circle cx="9" cy="7" r="4" />
-                      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                     </svg>
                   </span>
                 </div>
                 <strong class="kpi-value" id="kpiTotal">0</strong>
-                <span class="kpi-meta">Akun tersimpan di Arva Nexmus</span>
+                <span class="kpi-meta">Akun di workspace Anda</span>
               </article>
 
               <article class="card kpi-card">
-                <div class="kpi-head">
+                <div class="kpi-top">
                   <span class="kpi-label">Siap Pakai</span>
                   <span class="kpi-icon success">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
                       <path d="m9 11 3 3L22 4" />
                     </svg>
                   </span>
                 </div>
                 <strong class="kpi-value" id="kpiReady">0</strong>
-                <span class="kpi-meta">Berstatus siap digunakan</span>
+                <span class="kpi-meta" id="kpiReadyPct">0% dari total akun</span>
               </article>
 
               <article class="card kpi-card">
-                <div class="kpi-head">
-                  <span class="kpi-label">Draft / Dalam Proses</span>
+                <div class="kpi-top">
+                  <span class="kpi-label">Draft / Proses</span>
                   <span class="kpi-icon warning">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                       <circle cx="12" cy="12" r="10" />
                       <polyline points="12 6 12 12 16 14" />
                     </svg>
                   </span>
                 </div>
                 <strong class="kpi-value" id="kpiPending">0</strong>
-                <span class="kpi-meta">Menunggu selesai pendaftaran</span>
+                <span class="kpi-meta">Perlu tindak lanjut</span>
               </article>
 
               <article class="card kpi-card">
-                <div class="kpi-head">
-                  <span class="kpi-label">Status Koneksi</span>
+                <div class="kpi-top">
+                  <span class="kpi-label">Koneksi Server</span>
                   <span class="kpi-icon neutral" id="kpiConnIcon">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 20h.01" />
-                      <path d="M2 8.82a15 15 0 0 1 20 0" />
-                      <path d="M5 12.859a10 10 0 0 1 14 0" />
-                      <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect width="20" height="8" x="2" y="2" rx="2" />
+                      <rect width="20" height="8" x="2" y="14" rx="2" />
                     </svg>
                   </span>
                 </div>
                 <strong class="kpi-value kpi-value-sm" id="kpiConnStatus">Tidak Terhubung</strong>
-                <span class="kpi-meta truncate" id="kpiConnProfile">Profil: Profil utama</span>
+                <span class="kpi-meta truncate" id="kpiConnProfile">Profil utama</span>
               </article>
             </div>
 
-            <div class="overview-grid">
-              <!-- Quick Actions Card -->
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h2>Aksi Cepat</h2>
-                    <p class="card-desc">Akses langsung ke tugas harian Anda</p>
-                  </div>
+            <!-- Horizontal Quick Actions -->
+            <div class="quick-strip">
+              <button type="button" class="quick-pill-btn" id="btnOverviewAddAccount">
+                <span class="quick-pill-icon">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M5 12h14M12 5v14" />
+                  </svg>
+                </span>
+                <span>Tambah Akun</span>
+              </button>
+              <button type="button" class="quick-pill-btn" data-nav="connection">
+                <span class="quick-pill-icon">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect width="20" height="8" x="2" y="2" rx="2" />
+                    <rect width="20" height="8" x="2" y="14" rx="2" />
+                  </svg>
+                </span>
+                <span>Atur Koneksi</span>
+              </button>
+              <button type="button" class="quick-pill-btn" data-nav="backup">
+                <span class="quick-pill-icon">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <ellipse cx="12" cy="5" rx="9" ry="3" />
+                    <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+                  </svg>
+                </span>
+                <span>Cadangkan Data</span>
+              </button>
+              <button type="button" class="quick-pill-btn" data-nav="install">
+                <span class="quick-pill-icon">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect width="14" height="20" x="5" y="2" rx="2" />
+                    <path d="M12 18h.01" />
+                  </svg>
+                </span>
+                <span>Pasang di Ponsel</span>
+              </button>
+            </div>
+
+            <!-- Onboarding Checklist (Auto-shown when workspace has 0 accounts) -->
+            <article class="card onboarding-card hidden" id="onboardingCard">
+              <div class="card-header">
+                <div>
+                  <h2>Mulai Gunakan Arva Nexmus</h2>
+                  <p class="card-desc">Selesaikan langkah awal berikut agar workspace Anda siap dipakai setiap hari</p>
                 </div>
-                <div class="quick-actions">
-                  <button type="button" class="quick-action-btn" id="btnOverviewAddAccount">
-                    <span class="qa-icon primary">
-                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                        <line x1="19" x2="19" y1="8" y2="14" />
-                        <line x1="22" x2="16" y1="11" y2="11" />
-                      </svg>
-                    </span>
-                    <span class="qa-text">
-                      <strong>Tambah Akun</strong>
-                      <span>Catat akun baru beserta email dan statusnya</span>
-                    </span>
-                    <svg class="qa-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                  </button>
+              </div>
+              <div class="checklist">
+                <button type="button" class="check-step" id="chkStepAccount">
+                  <span class="check-circle" id="chkCircleAccount">1</span>
+                  <span>
+                    <strong>Tambahkan Akun Pertama</strong>
+                    <span>Catat label, email, dan status akun Anda</span>
+                  </span>
+                </button>
+                <button type="button" class="check-step" id="chkStepConnection" data-nav="connection">
+                  <span class="check-circle" id="chkCircleConnection">2</span>
+                  <span>
+                    <strong>Atur Profil Koneksi</strong>
+                    <span>Simpan alamat server pada halaman Koneksi</span>
+                  </span>
+                </button>
+                <button type="button" class="check-step" data-nav="install">
+                  <span class="check-circle">3</span>
+                  <span>
+                    <strong>Pasang di Ponsel (PWA)</strong>
+                    <span>Akses cepat dari layar utama Android atau iOS</span>
+                  </span>
+                </button>
+              </div>
+            </article>
 
-                  <button type="button" class="quick-action-btn" data-nav="connection">
-                    <span class="qa-icon success">
-                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
-                        <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
-                        <line x1="6" x2="6.01" y1="6" y2="6" />
-                        <line x1="6" x2="6.01" y1="18" y2="18" />
-                      </svg>
-                    </span>
-                    <span class="qa-text">
-                      <strong>Pengaturan Koneksi</strong>
-                      <span>Hubungkan server atau periksa status koneksi aktual</span>
-                    </span>
-                    <svg class="qa-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                  </button>
-
-                  <button type="button" class="quick-action-btn" data-nav="install">
-                    <span class="qa-icon warning">
-                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
-                        <path d="M12 18h.01" />
-                      </svg>
-                    </span>
-                    <span class="qa-text">
-                      <strong>Pasang Aplikasi</strong>
-                      <span>Panduan instalasi di Android dan iPhone tanpa Play Store</span>
-                    </span>
-                    <svg class="qa-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                  </button>
+            <!-- Account Distribution Chart (Only shown when accounts.length > 0) -->
+            <article class="card hidden" id="distributionCard">
+              <div class="card-header">
+                <div>
+                  <h2>Distribusi Status Akun</h2>
+                  <p class="card-desc">Proporsi aktual status seluruh akun di workspace Anda</p>
                 </div>
-              </article>
+              </div>
+              <div class="dist-bar" id="distBar" role="img" aria-label="Grafik distribusi status akun"></div>
+              <div class="dist-legend" id="distLegend"></div>
+            </article>
 
-              <!-- Recent Accounts Card -->
+            <!-- Recent Accounts & Recent Activity -->
+            <div class="overview-two-col">
               <article class="card">
                 <div class="card-header">
                   <div>
                     <h2>Akun Terkini</h2>
-                    <p class="card-desc">Daftar akun yang terakhir ditambahkan atau diperbarui</p>
+                    <p class="card-desc">Akun yang terakhir ditambahkan atau diperbarui</p>
                   </div>
-                  <button type="button" class="btn btn-ghost btn-sm" data-nav="accounts">
-                    Lihat Semua
-                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-nav="accounts">Lihat Semua</button>
                 </div>
-                <div id="overviewRecentList" class="recent-list"></div>
+                <div id="overviewRecentList" class="compact-list"></div>
+              </article>
+
+              <article class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Aktivitas Terbaru</h2>
+                    <p class="card-desc">Riwayat tindakan aktual terakhir di workspace Anda</p>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" data-nav="activity">Lihat Semua</button>
+                </div>
+                <div id="overviewActivityList" class="compact-list"></div>
               </article>
             </div>
           </section>
 
-          <!-- ==================== PAGE 2: KELOLA AKUN ==================== -->
+          <!-- ==================== 2. KELOLA AKUN ==================== -->
           <section class="page" id="page-accounts" data-page="accounts">
             <div class="card">
-              <div class="page-toolbar">
-                <div class="toolbar-filters">
+              <div class="toolbar-row">
+                <div class="toolbar-left">
                   <div class="search-field">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
                       <circle cx="11" cy="11" r="8" />
                       <path d="m21 21-4.3-4.3" />
                     </svg>
@@ -381,11 +395,11 @@
                       type="search"
                       id="accountSearch"
                       class="input search-input"
-                      placeholder="Cari label atau email akun..."
+                      placeholder="Cari label, email, atau catatan..."
                     />
                   </div>
 
-                  <select id="accountStatusFilter" class="input select filter-select" aria-label="Filter status akun">
+                  <select id="accountStatusFilter" class="input select filter-select" aria-label="Filter status">
                     <option value="all">Semua Status</option>
                     <option value="ready">Siap Pakai</option>
                     <option value="registering">Sedang Daftar</option>
@@ -394,38 +408,60 @@
                   </select>
                 </div>
 
-                <button type="button" class="btn btn-primary" id="btnAddAccount">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 12h14" />
-                    <path d="M12 5v14" />
-                  </svg>
-                  <span>Tambah Akun</span>
-                </button>
+                <div class="toolbar-right">
+                  <div class="view-switcher" role="group" aria-label="Mode tampilan">
+                    <button type="button" class="view-btn active" id="btnViewTable" data-acc-view="table" title="Tampilan Tabel">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="8" x2="21" y1="6" y2="6" />
+                        <line x1="8" x2="21" y1="12" y2="12" />
+                        <line x1="8" x2="21" y1="18" y2="18" />
+                        <line x1="3" x2="3.01" y1="6" y2="6" />
+                        <line x1="3" x2="3.01" y1="12" y2="12" />
+                        <line x1="3" x2="3.01" y1="18" y2="18" />
+                      </svg>
+                    </button>
+                    <button type="button" class="view-btn" id="btnViewGrid" data-acc-view="grid" title="Tampilan Kartu">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect width="7" height="7" x="3" y="3" rx="1" />
+                        <rect width="7" height="7" x="14" y="3" rx="1" />
+                        <rect width="7" height="7" x="14" y="14" rx="1" />
+                        <rect width="7" height="7" x="3" y="14" rx="1" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <button type="button" class="btn btn-primary" id="btnAddAccount">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M5 12h14M12 5v14" />
+                    </svg>
+                    <span>Tambah Akun</span>
+                  </button>
+                </div>
               </div>
 
-              <!-- Desktop Table View -->
-              <div class="table-wrap desktop-only" id="accountsTableWrap">
+              <!-- Table View -->
+              <div class="table-wrap" id="accountsTableWrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Label Akun</th>
+                      <th>Akun</th>
                       <th>Email</th>
                       <th>Status</th>
                       <th>Diperbarui</th>
-                      <th class="text-right">Tindakan</th>
+                      <th class="text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody id="accountsTableBody"></tbody>
                 </table>
               </div>
 
-              <!-- Mobile Card List View -->
-              <div class="mobile-only account-cards" id="accountsMobileList"></div>
+              <!-- Grid View -->
+              <div class="accounts-grid-view hidden" id="accountsGridView"></div>
 
-              <!-- Shared Empty State -->
+              <!-- Empty State -->
               <div class="empty-state hidden" id="accountsEmptyState">
                 <div class="empty-icon">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                     <circle cx="9" cy="7" r="4" />
                     <line x1="19" x2="19" y1="8" y2="14" />
@@ -434,399 +470,385 @@
                 </div>
                 <strong id="accountsEmptyTitle">Belum ada akun</strong>
                 <p id="accountsEmptyDesc">Belum ada akun. Tambahkan akun pertama untuk mulai mengelola daftar akun Anda.</p>
-                <button type="button" class="btn btn-primary" id="btnEmptyAddAccount">
-                  Tambah Akun
-                </button>
+                <button type="button" class="btn btn-primary" id="btnEmptyAddAccount">Tambah Akun</button>
+              </div>
+
+              <!-- Pagination -->
+              <div class="pagination-bar hidden" id="accountsPagination">
+                <span id="paginationInfo">Menampilkan 1–10 dari 10</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnPrevPage">Sebelumnya</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnNextPage">Berikutnya</button>
+                </div>
               </div>
             </div>
           </section>
 
-          <!-- ==================== PAGE 3: KONEKSI ==================== -->
+          <!-- ==================== 3. KONEKSI (TWO-COLUMN) ==================== -->
           <section class="page" id="page-connection" data-page="connection">
-            <!-- Connection Status Summary -->
-            <article class="card connection-banner" id="connectionBanner">
-              <div class="connection-banner-left">
-                <div class="connection-state-badge" id="connStateBadge">
-                  <span class="status-dot" id="connBannerDot"></span>
-                  <span id="connBannerStatus">Tidak Terhubung</span>
-                </div>
-                <h2 id="connBannerTitle">Profil utama</h2>
-                <p id="connBannerSubtitle">Alamat server belum diatur. Lengkapi konfigurasi di bawah lalu klik Hubungkan.</p>
-              </div>
-              <div class="connection-banner-actions">
-                <button type="button" class="btn btn-secondary" id="btnCheckConnection">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                    <path d="M16 16h5v5" />
-                  </svg>
-                  <span>Periksa Koneksi</span>
-                </button>
-                <button type="button" class="btn btn-primary" id="btnToggleConnection">
-                  <span id="btnToggleConnectionLabel">Hubungkan</span>
-                </button>
-              </div>
-            </article>
-
-            <form id="connectionForm" class="connection-sections" autocomplete="off">
-              <!-- Group 1: Profil Koneksi -->
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h3>1. Profil Koneksi</h3>
-                    <p class="card-desc">Pilih atau buat profil untuk memisahkan pengaturan beberapa server</p>
+            <div class="connection-layout">
+              <!-- Left Column: Status & Check Panel -->
+              <aside class="card conn-status-panel">
+                <div class="conn-hero-box" id="connectionBanner">
+                  <div class="conn-state-row">
+                    <span class="status-dot" id="connBannerDot"></span>
+                    <span id="connBannerStatus">Tidak Terhubung</span>
                   </div>
-                  <div class="btn-group">
-                    <button type="button" class="btn btn-secondary btn-sm" id="btnNewVpsProfile">
-                      + Profil Baru
-                    </button>
-                    <button type="button" class="btn btn-danger-ghost btn-sm" id="btnDelVpsProfile">
-                      Hapus Profil
-                    </button>
+                  <h3 id="connBannerTitle">Profil utama</h3>
+                  <p id="connBannerSubtitle">Lengkapi alamat server lalu klik Hubungkan.</p>
+                </div>
+
+                <div class="conn-btn-stack">
+                  <button type="button" class="btn btn-primary" id="btnToggleConnection">
+                    <span id="btnToggleConnectionLabel">Hubungkan</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="btnCheckConnection">
+                    <span>Periksa Koneksi</span>
+                  </button>
+                </div>
+
+                <div class="conn-metrics-list">
+                  <div class="conn-metric-row">
+                    <span>IP Perangkat</span>
+                    <strong id="ipLocal">Belum diperiksa</strong>
+                  </div>
+                  <div class="conn-metric-row">
+                    <span>IP Koneksi</span>
+                    <strong id="ipProxy">Belum diperiksa</strong>
+                  </div>
+                  <div class="conn-metric-row">
+                    <span>Negara Keluar</span>
+                    <strong id="ipCountry">Belum diperiksa</strong>
                   </div>
                 </div>
-                <div class="form-grid">
-                  <div class="field">
-                    <label for="vpsProfileSelect">Profil Aktif</label>
-                    <select id="vpsProfileSelect" class="input select"></select>
-                  </div>
-                  <div class="field">
-                    <label for="vpsProfileName">Nama Profil</label>
-                    <input id="vpsProfileName" class="input" type="text" placeholder="Contoh: Server Singapura" />
-                  </div>
-                </div>
-              </article>
 
-              <!-- Group 2: Pengaturan Server -->
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h3>2. Pengaturan Server</h3>
-                    <p class="card-desc">Masukkan alamat dan informasi akses server tujuan</p>
-                  </div>
-                </div>
-                <div class="form-grid form-grid-3">
-                  <div class="field">
-                    <label for="vpsIp">Alamat Server</label>
-                    <input id="vpsIp" class="input" type="text" placeholder="203.0.113.10" />
-                  </div>
-                  <div class="field">
-                    <label for="sshPort">Port Server</label>
-                    <input id="sshPort" class="input" type="number" value="22" min="1" max="65535" />
-                  </div>
-                  <div class="field">
-                    <label for="sshUser">Nama Pengguna Server</label>
-                    <input id="sshUser" class="input" type="text" value="root" placeholder="root" />
-                  </div>
-                </div>
-              </article>
+                <div id="egressResultBox" class="alert-box hidden" role="status" aria-live="polite"></div>
+              </aside>
 
-              <!-- Group 3: Autentikasi -->
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h3>3. Autentikasi</h3>
-                    <p class="card-desc">Kredensial disimpan di sisi server dan tidak ditampilkan kembali secara terbuka</p>
-                  </div>
-                </div>
-                <div class="form-grid">
-                  <div class="field">
-                    <label for="sshAuth">Metode Autentikasi</label>
-                    <select id="sshAuth" class="input select">
-                      <option value="password">Password Server</option>
-                      <option value="privateKey">Private Key (.pem / .key)</option>
-                    </select>
-                  </div>
-
-                  <div class="field" id="wrapSshPassword">
-                    <label for="sshPassword">Password Server</label>
-                    <input
-                      id="sshPassword"
-                      class="input"
-                      type="password"
-                      autocomplete="new-password"
-                      placeholder="Masukkan password server"
-                    />
-                    <span class="field-hint" id="passwordSavedHint"></span>
-                  </div>
-
-                  <div class="field hidden" id="wrapPrivateKey">
-                    <label for="privateKeyPath">Lokasi File Private Key (di Komputer/Server)</label>
-                    <input
-                      id="privateKeyPath"
-                      class="input"
-                      type="text"
-                      placeholder="C:\Users\nama\.ssh\id_ed25519"
-                    />
-                  </div>
-
-                  <div class="field span-2 hidden" id="wrapKeyPass">
-                    <label for="keyPassphrase">Passphrase Key (Opsional)</label>
-                    <input
-                      id="keyPassphrase"
-                      class="input"
-                      type="password"
-                      autocomplete="new-password"
-                      placeholder="Kosongkan jika key tidak memiliki passphrase"
-                    />
-                    <span class="field-hint" id="passphraseSavedHint"></span>
-                  </div>
-                </div>
-              </article>
-
-              <!-- Group 4: Pengaturan Lanjutan (Accordion) -->
-              <article class="card accordion-card">
-                <button
-                  type="button"
-                  class="accordion-trigger"
-                  id="btnAdvancedAccordion"
-                  aria-expanded="false"
-                  aria-controls="advancedPanel"
-                >
-                  <div>
-                    <h3>4. Pengaturan Lanjutan</h3>
-                    <p class="card-desc">Port lokal SOCKS5 dan alamat tujuan layanan (jarang perlu diubah)</p>
-                  </div>
-                  <svg class="accordion-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-                <div class="accordion-body hidden" id="advancedPanel">
-                  <div class="form-grid form-grid-3">
-                    <div class="field">
-                      <label for="localPort">Port Lokal SOCKS5</label>
-                      <input id="localPort" class="input" type="number" value="1080" min="1024" max="65535" />
+              <!-- Right Column: Grouped Configuration Form + Sticky Save -->
+              <form id="connectionForm" class="connection-form-col" autocomplete="off">
+                <article class="card">
+                  <div class="card-header">
+                    <div>
+                      <h3>Profil Koneksi</h3>
+                      <p class="card-desc">Kelola beberapa profil server secara terpisah</p>
                     </div>
-                    <div class="field">
-                      <label for="museSignupUrl">URL Pendaftaran</label>
-                      <input id="museSignupUrl" class="input" type="url" placeholder="https://muse.ai/join" />
-                    </div>
-                    <div class="field">
-                      <label for="museHomeUrl">URL Beranda</label>
-                      <input id="museHomeUrl" class="input" type="url" placeholder="https://muse.ai/" />
+                    <div style="display:flex; gap:6px;">
+                      <button type="button" class="btn btn-secondary btn-xs" id="btnNewVpsProfile">+ Profil</button>
+                      <button type="button" class="btn btn-danger-ghost btn-xs" id="btnDelVpsProfile">Hapus</button>
                     </div>
                   </div>
-                </div>
-              </article>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="vpsProfileSelect">Profil Aktif</label>
+                      <select id="vpsProfileSelect" class="input select"></select>
+                    </div>
+                    <div class="field">
+                      <label for="vpsProfileName">Nama Profil</label>
+                      <input id="vpsProfileName" class="input" type="text" placeholder="Contoh: Server Singapura" />
+                    </div>
+                  </div>
+                </article>
 
-              <div class="form-footer-bar">
-                <span class="form-footer-note">Simpan perubahan sebelum menekan Hubungkan.</span>
-                <button type="submit" class="btn btn-primary" id="btnSaveConnection">
-                  Simpan Pengaturan
-                </button>
-              </div>
-            </form>
+                <article class="card">
+                  <div class="card-header">
+                    <div>
+                      <h3>Pengaturan Server &amp; Autentikasi</h3>
+                      <p class="card-desc">Kredensial disimpan di server dan tidak dikirim kembali ke browser</p>
+                    </div>
+                  </div>
+                  <div class="form-grid form-grid-3" style="margin-bottom:14px;">
+                    <div class="field">
+                      <label for="vpsIp">Alamat Server</label>
+                      <input id="vpsIp" class="input" type="text" placeholder="203.0.113.10" />
+                    </div>
+                    <div class="field">
+                      <label for="sshPort">Port Server</label>
+                      <input id="sshPort" class="input" type="number" value="22" min="1" max="65535" />
+                    </div>
+                    <div class="field">
+                      <label for="sshUser">Nama Pengguna Server</label>
+                      <input id="sshUser" class="input" type="text" value="root" />
+                    </div>
+                  </div>
 
-            <!-- Group 5: Hasil Pemeriksaan Koneksi -->
-            <article class="card">
-              <div class="card-header">
-                <div>
-                  <h3>5. Hasil Pemeriksaan Koneksi</h3>
-                  <p class="card-desc">Status pemeriksaan IP keluar dan lokasi server saat ini</p>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="sshAuth">Metode Autentikasi</label>
+                      <select id="sshAuth" class="input select">
+                        <option value="password">Password Server</option>
+                        <option value="privateKey">Private Key (.pem / .key)</option>
+                      </select>
+                    </div>
+
+                    <div class="field" id="wrapSshPassword">
+                      <label for="sshPassword">Password Server</label>
+                      <input id="sshPassword" class="input" type="password" autocomplete="new-password" placeholder="Masukkan password server" />
+                      <span class="field-hint" id="passwordSavedHint"></span>
+                    </div>
+
+                    <div class="field hidden" id="wrapPrivateKey">
+                      <label for="privateKeyPath">Lokasi File Private Key</label>
+                      <input id="privateKeyPath" class="input" type="text" placeholder="/home/user/.ssh/id_ed25519" />
+                    </div>
+
+                    <div class="field span-2 hidden" id="wrapKeyPass">
+                      <label for="keyPassphrase">Passphrase Key (Opsional)</label>
+                      <input id="keyPassphrase" class="input" type="password" autocomplete="new-password" />
+                      <span class="field-hint" id="passphraseSavedHint"></span>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Collapsible Advanced Settings -->
+                <article class="card accordion-card">
+                  <button type="button" class="accordion-trigger" id="btnAdvancedAccordion" aria-expanded="false" aria-controls="advancedPanel">
+                    <div>
+                      <h3>Pengaturan Lanjutan</h3>
+                      <p class="card-desc">Port lokal SOCKS5 dan URL tujuan layanan</p>
+                    </div>
+                    <svg class="accordion-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div class="accordion-body hidden" id="advancedPanel">
+                    <div class="form-grid form-grid-3">
+                      <div class="field">
+                        <label for="localPort">Port Lokal SOCKS5</label>
+                        <input id="localPort" class="input" type="number" value="1080" min="1024" max="65535" />
+                      </div>
+                      <div class="field">
+                        <label for="museSignupUrl">URL Pendaftaran</label>
+                        <input id="museSignupUrl" class="input" type="url" placeholder="https://muse.ai/join" />
+                      </div>
+                      <div class="field">
+                        <label for="museHomeUrl">URL Beranda</label>
+                        <input id="museHomeUrl" class="input" type="url" placeholder="https://muse.ai/" />
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Sticky Save Action Bar -->
+                <div class="sticky-save-bar">
+                  <span class="body-muted">Simpan konfigurasi sebelum menekan Hubungkan.</span>
+                  <button type="submit" class="btn btn-primary" id="btnSaveConnection">Simpan Pengaturan</button>
                 </div>
-              </div>
-              <div class="check-metrics">
-                <div class="metric-box">
-                  <span class="metric-label">IP Perangkat / Server</span>
-                  <strong class="metric-value" id="ipLocal">Belum diperiksa</strong>
-                </div>
-                <div class="metric-box">
-                  <span class="metric-label">IP Melalui Koneksi</span>
-                  <strong class="metric-value" id="ipProxy">Belum diperiksa</strong>
-                </div>
-                <div class="metric-box">
-                  <span class="metric-label">Negara Keluar</span>
-                  <strong class="metric-value" id="ipCountry">Belum diperiksa</strong>
-                </div>
-              </div>
-              <div id="egressResultBox" class="alert-box hidden" role="status" aria-live="polite"></div>
-            </article>
+              </form>
+            </div>
           </section>
 
-          <!-- ==================== PAGE 4: AKTIVITAS ==================== -->
+          <!-- ==================== 4. AKTIVITAS (INTERACTIVE TIMELINE) ==================== -->
           <section class="page" id="page-activity" data-page="activity">
             <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2>Riwayat Aktivitas</h2>
-                  <p class="card-desc">Catatan tindakan aktual yang dilakukan melalui Arva Nexmus</p>
+              <div class="toolbar-row">
+                <div class="toolbar-left">
+                  <div class="search-field">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <input type="search" id="activitySearch" class="input search-input" placeholder="Cari aktivitas..." />
+                  </div>
+
+                  <select id="activityCategoryFilter" class="input select filter-select" aria-label="Filter kategori">
+                    <option value="all">Semua Kategori</option>
+                    <option value="account">Akun</option>
+                    <option value="connection">Koneksi</option>
+                    <option value="backup">Cadangan Data</option>
+                    <option value="system">Sistem</option>
+                  </select>
+
+                  <select id="activityDateFilter" class="input select filter-select" aria-label="Filter waktu">
+                    <option value="all">Semua Waktu</option>
+                    <option value="today">Hari Ini</option>
+                    <option value="7d">7 Hari Terakhir</option>
+                    <option value="30d">30 Hari Terakhir</option>
+                  </select>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshActivity">
-                  Muat Ulang
-                </button>
+
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshActivity">Muat Ulang</button>
               </div>
 
-              <div class="info-banner">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 16v-4" />
-                  <path d="M12 8h.01" />
-                </svg>
-                <p>
-                  <strong>Cakupan pencatatan:</strong> Halaman ini hanya menampilkan riwayat aktual dari aksi pengelolaan akun, koneksi, dan cadangan data di aplikasi ini. Sistem tidak mencatat kredensial sensitif maupun aktivitas di luar aplikasi.
-                </p>
-              </div>
-
-              <div id="activityList" class="activity-list"></div>
+              <div id="activityTimeline" class="timeline"></div>
 
               <div class="empty-state hidden" id="activityEmptyState">
                 <div class="empty-icon">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
                   </svg>
                 </div>
-                <strong>Belum ada aktivitas tercatat</strong>
-                <p>Riwayat akan muncul secara otomatis ketika Anda menambah akun, mengubah koneksi, atau mencadangkan data.</p>
+                <strong>Belum ada aktivitas sesuai filter</strong>
+                <p>Riwayat aktual akan muncul secara otomatis saat Anda mengelola akun, koneksi, atau cadangan data.</p>
               </div>
             </div>
           </section>
 
-          <!-- ==================== PAGE 5: CADANGAN DATA ==================== -->
+          <!-- ==================== 5. CADANGAN DATA ==================== -->
           <section class="page" id="page-backup" data-page="backup">
             <div class="two-col-grid">
               <article class="card">
                 <div class="card-header">
                   <div>
-                    <h2>Cadangkan Data</h2>
-                    <p class="card-desc">Unduh salinan daftar akun dan nama profil server dalam format JSON</p>
+                    <h2>Ekspor Cadangan</h2>
+                    <p class="card-desc">Unduh salinan data workspace pribadi Anda dalam format JSON</p>
                   </div>
                 </div>
+
+                <div class="backup-summary-grid">
+                  <div class="backup-stat">
+                    <span>Akun Siap Diekspor</span>
+                    <strong id="backupAccCount">0</strong>
+                  </div>
+                  <div class="backup-stat">
+                    <span>Profil Koneksi</span>
+                    <strong id="backupProfCount">0</strong>
+                  </div>
+                </div>
+
                 <div class="security-note">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
                     <path d="m9 12 2 2 4-4" />
                   </svg>
-                  <span>
-                    <strong>Kredensial dikecualikan:</strong> Password server, private key, dan passphrase tidak disertakan dalam file cadangan standar.
-                  </span>
+                  <span><strong>Aman secara default:</strong> Password server, private key, dan passphrase tidak disertakan dalam file ekspor.</span>
                 </div>
-                <div class="card-footer-actions">
-                  <button type="button" class="btn btn-primary" id="btnExportBackup">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="7 10 12 15 17 10" />
-                      <line x1="12" x2="12" y1="15" y2="3" />
-                    </svg>
-                    <span>Cadangkan Data</span>
-                  </button>
-                </div>
+
+                <button type="button" class="btn btn-primary" id="btnExportBackup">Cadangkan Data (.json)</button>
               </article>
 
               <article class="card">
                 <div class="card-header">
                   <div>
                     <h2>Pulihkan Data</h2>
-                    <p class="card-desc">Impor kembali daftar akun dari file cadangan JSON sebelumnya</p>
+                    <p class="card-desc">Seret file cadangan JSON ke area di bawah untuk melihat pratinjau sebelum konfirmasi</p>
                   </div>
                 </div>
-                <p class="body-muted">
-                  Data akun yang sudah ada tidak akan dihapus; sistem hanya menambahkan akun baru dari file cadangan yang belum terdaftar.
-                </p>
+
                 <input type="file" id="restoreFileInput" accept=".json,application/json" class="hidden" />
-                <div class="card-footer-actions">
-                  <button type="button" class="btn btn-secondary" id="btnRestoreBackup">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="17 8 12 3 7 8" />
-                      <line x1="12" x2="12" y1="3" y2="15" />
-                    </svg>
-                    <span>Pilih File Cadangan (.json)</span>
-                  </button>
+
+                <div class="dropzone" id="restoreDropzone" tabindex="0" role="button" aria-label="Pilih atau seret file backup JSON">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--primary);">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" x2="12" y1="3" y2="15" />
+                  </svg>
+                  <strong>Seret file JSON ke sini atau klik untuk memilih</strong>
+                  <span>Hanya file ekspor Arva Nexmus (.json) · data lama tidak akan dihapus</span>
+                </div>
+
+                <div id="restoreValidationError" class="alert-box alert-error hidden" style="margin-top:12px;"></div>
+
+                <div id="restorePreviewBox" class="restore-preview hidden">
+                  <div>
+                    <strong id="restorePreviewTitle">Pratinjau File</strong>
+                    <p class="body-muted" id="restorePreviewMeta"></p>
+                  </div>
+                  <div id="restorePreviewList" class="restore-preview-list"></div>
+                  <div style="display:flex; gap:8px; justify-content:flex-end;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnCancelRestore">Batal</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnConfirmRestore">Konfirmasi &amp; Pulihkan</button>
+                  </div>
                 </div>
               </article>
             </div>
           </section>
 
-          <!-- ==================== PAGE 6: PASANG APLIKASI ==================== -->
+          <!-- ==================== 6. PASANG APLIKASI (QR + PHONE MOCKUP) ==================== -->
           <section class="page" id="page-install" data-page="install">
-            <article class="card brand-hero-card">
-              <div class="brand-hero-media">
-                <img
-                  src="/brand/arva-nexmus-logo-square.png"
-                  alt="ARVA NEXMUS by Arva Kreasi Digital"
-                  class="brand-master-logo"
-                  width="180"
-                  height="180"
-                />
-              </div>
-              <div class="brand-hero-content">
-                <span class="badge badge-neutral">Connect. Manage. Simplify.</span>
-                <h2>Pasang Arva Nexmus di Ponsel</h2>
-                <p class="card-desc">
-                  Pasang langsung ke layar utama Android atau iPhone sebagai aplikasi mandiri (PWA) tanpa melalui Play Store.
-                </p>
-                <div class="card-footer-actions">
-                  <button type="button" class="btn btn-primary" id="btnTriggerInstall">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="7 10 12 15 17 10" />
-                      <line x1="12" x2="12" y1="15" y2="3" />
-                    </svg>
-                    <span id="btnTriggerInstallLabel">Pasang Aplikasi</span>
-                  </button>
-                </div>
-              </div>
-            </article>
+            <div class="install-layout">
+              <div style="display:flex; flex-direction:column; gap:16px;">
+                <article class="card">
+                  <div class="card-header">
+                    <div>
+                      <h2>Pasang di Ponsel Tanpa Play Store</h2>
+                      <p class="card-desc" id="deviceDetectNote">Ikuti langkah sesuai perangkat Anda untuk memasang Arva Nexmus sebagai aplikasi mandiri (PWA).</p>
+                    </div>
+                  </div>
 
-            <article class="card">
-              <div class="card-header">
+                  <div class="device-tabs" role="tablist">
+                    <button type="button" class="tab-btn active" id="tabAndroid" data-device-tab="android">Android (Chrome / Edge)</button>
+                    <button type="button" class="tab-btn" id="tabIos" data-device-tab="ios">iPhone &amp; iPad (Safari)</button>
+                  </div>
+
+                  <div id="guideAndroid">
+                    <ol class="step-list">
+                      <li>Scan QR Code di samping atau buka alamat resmi di browser <strong>Chrome / Edge</strong>.</li>
+                      <li>Ketuk tombol <strong>Pasang Aplikasi</strong> bila muncul, atau ketuk menu <strong>⋮</strong> di pojok kanan atas.</li>
+                      <li>Pilih <strong>Install app</strong> atau <strong>Tambahkan ke layar utama</strong> lalu konfirmasi.</li>
+                    </ol>
+                  </div>
+
+                  <div id="guideIos" class="hidden">
+                    <ol class="step-list">
+                      <li>Scan QR Code di samping atau buka alamat resmi menggunakan browser <strong>Safari</strong>.</li>
+                      <li>Ketuk ikon <strong>Bagikan (Share)</strong> di bar bawah Safari.</li>
+                      <li>Gulir ke bawah, pilih <strong>Add to Home Screen</strong>, lalu ketuk <strong>Add</strong>.</li>
+                    </ol>
+                  </div>
+
+                  <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary hidden" id="btnTriggerInstall">Pasang Aplikasi Sekarang</button>
+                  </div>
+                </article>
+
+                <article class="card">
+                  <div class="card-header">
+                    <div>
+                      <h3>Alamat Resmi Aplikasi</h3>
+                      <p class="card-desc" id="lanUrlDesc">Buka alamat resmi berikut di browser ponsel Anda</p>
+                    </div>
+                  </div>
+                  <div id="lanUrlList" style="display:flex; flex-direction:column; gap:8px;"></div>
+                </article>
+              </div>
+
+              <article class="card qr-showcase">
                 <div>
-                  <h3>Alamat Akses dari Ponsel</h3>
-                  <p class="card-desc" id="lanUrlDesc">Buka alamat berikut di browser ponsel Anda untuk mengakses dan memasang aplikasi</p>
+                  <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Pindai QR Code dari Ponsel</h3>
+                  <p class="card-desc">Arahkan kamera ponsel Anda untuk membuka Arva Nexmus langsung</p>
                 </div>
-              </div>
-              <div id="lanUrlList" class="lan-url-list"></div>
-            </article>
 
-            <div class="two-col-grid">
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h3>Android (Chrome / Edge)</h3>
-                    <p class="card-desc">3 langkah cepat tanpa Play Store</p>
+                <div class="qr-box" id="installQrBox"></div>
+
+                <div class="phone-mini-mockup" aria-hidden="true">
+                  <div class="phone-mini-screen">
+                    <div class="phone-mini-brand">
+                      <img src="/brand/arva-nexmus-logo-square.png" alt="Arva Nexmus" width="36" height="36" />
+                      <div>
+                        <strong style="display:block; font-family:var(--font-display); font-size:12px;">ARVA NEXMUS</strong>
+                        <span style="font-size:10px; color:#94a3b8;">by Arva Kreasi Digital</span>
+                      </div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; padding:6px 8px; background:#fff; border-radius:8px; border:1px solid #e2e8f0;">
+                      <span>Mode Layar Penuh</span>
+                      <span class="badge badge-success" style="font-size:10px;">PWA</span>
+                    </div>
                   </div>
                 </div>
-                <ol class="step-list">
-                  <li>Buka alamat aplikasi di browser <strong>Chrome</strong> atau <strong>Edge</strong>.</li>
-                  <li>Ketuk tombol <strong>Pasang Aplikasi</strong> di atas, atau buka menu <strong>⋮</strong> di pojok kanan atas.</li>
-                  <li>Pilih <strong>Tambahkan ke layar utama</strong> / <strong>Install app</strong> lalu konfirmasi.</li>
-                </ol>
-              </article>
-
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h3>iPhone &amp; iPad (Safari)</h3>
-                    <p class="card-desc">3 langkah cepat di iOS</p>
-                  </div>
-                </div>
-                <ol class="step-list">
-                  <li>Buka alamat aplikasi menggunakan browser <strong>Safari</strong>.</li>
-                  <li>Ketuk ikon <strong>Bagikan (Share)</strong> di bagian bawah layar.</li>
-                  <li>Gulir ke bawah, pilih <strong>Add to Home Screen</strong>, lalu ketuk <strong>Add</strong>.</li>
-                </ol>
               </article>
             </div>
           </section>
 
-          <!-- ==================== PAGE 7: PENGATURAN ==================== -->
+          <!-- ==================== 7. PENGATURAN (TABS) ==================== -->
           <section class="page" id="page-settings" data-page="settings">
-            <div class="two-col-grid">
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h2>Tampilan</h2>
-                    <p class="card-desc">Sesuaikan tema dan tata letak antarmuka sesuai kenyamanan Anda</p>
-                  </div>
-                </div>
+            <div class="card">
+              <div class="settings-tabs" role="tablist">
+                <button type="button" class="settings-tab-btn active" data-settings-tab="appearance">Tampilan</button>
+                <button type="button" class="settings-tab-btn" data-settings-tab="security">Keamanan</button>
+                <button type="button" class="settings-tab-btn" data-settings-tab="system">Informasi Sistem</button>
+                <button type="button" class="settings-tab-btn hidden" id="tabBtnAdminUsers" data-settings-tab="users">Manajemen Pengguna</button>
+              </div>
+
+              <!-- Tab 1: Tampilan -->
+              <div class="settings-panel active" id="settings-panel-appearance" style="padding-top:20px;">
                 <div class="settings-list">
                   <div class="setting-row">
                     <div>
                       <strong>Mode Tema</strong>
-                      <span>Light mode direkomendasikan untuk operasional harian</span>
+                      <span>Light mode direkomendasikan untuk operasional harian, Dark mode tersedia kapan saja</span>
                     </div>
-                    <div class="segmented" role="group" aria-label="Pilih tema">
+                    <div class="segmented" role="group">
                       <button type="button" class="seg-btn" data-set-theme="light">Light</button>
                       <button type="button" class="seg-btn" data-set-theme="dark">Dark</button>
                     </div>
@@ -835,58 +857,44 @@
                   <div class="setting-row">
                     <div>
                       <strong>Sidebar Desktop</strong>
-                      <span>Atur ukuran default panel navigasi samping</span>
+                      <span>Pilih ukuran default panel navigasi samping</span>
                     </div>
-                    <div class="segmented" role="group" aria-label="Ukuran sidebar">
+                    <div class="segmented" role="group">
                       <button type="button" class="seg-btn" data-set-sidebar="expanded">Normal</button>
                       <button type="button" class="seg-btn" data-set-sidebar="collapsed">Ringkas</button>
                     </div>
                   </div>
                 </div>
-              </article>
+              </div>
 
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h2>Keamanan Login</h2>
-                    <p class="card-desc">Perbarui password untuk masuk ke Arva Nexmus</p>
-                  </div>
+              <!-- Tab 2: Keamanan -->
+              <div class="settings-panel" id="settings-panel-security" style="padding-top:20px;">
+                <div style="max-width:440px;">
+                  <h3 style="margin:0 0 4px; font-family:var(--font-display);">Perbarui Password Login</h3>
+                  <p class="card-desc" style="margin-bottom:16px;">Password disimpan dengan hash scrypt di sisi server.</p>
+                  <form id="changePasswordForm" class="settings-list" autocomplete="off">
+                    <div class="field">
+                      <label for="curLoginPass">Password Saat Ini</label>
+                      <input id="curLoginPass" class="input" type="password" required />
+                    </div>
+                    <div class="field">
+                      <label for="newLoginPass">Password Baru (min. 6 karakter)</label>
+                      <input id="newLoginPass" class="input" type="password" minlength="6" required />
+                    </div>
+                    <div>
+                      <button type="submit" class="btn btn-primary" id="btnSaveLoginPass">Simpan Password Baru</button>
+                    </div>
+                  </form>
                 </div>
-                <form id="changePasswordForm" class="settings-list" autocomplete="off">
-                  <div class="field">
-                    <label for="curLoginPass">Password Saat Ini</label>
-                    <input id="curLoginPass" class="input" type="password" required />
-                  </div>
-                  <div class="field">
-                    <label for="newLoginPass">Password Baru (min. 6 karakter)</label>
-                    <input id="newLoginPass" class="input" type="password" minlength="6" required />
-                  </div>
-                  <div>
-                    <button type="submit" class="btn btn-primary btn-sm" id="btnSaveLoginPass">
-                      Perbarui Password
-                    </button>
-                  </div>
-                </form>
-              </article>
+              </div>
 
-              <article class="card">
-                <div class="card-header">
-                  <div>
-                    <h2>Tentang Arva Nexmus</h2>
-                    <p class="card-desc">Identitas produk dan detail lingkungan server lokal</p>
-                  </div>
-                </div>
+              <!-- Tab 3: Informasi Sistem -->
+              <div class="settings-panel" id="settings-panel-system" style="padding-top:20px;">
                 <div class="about-brand-row">
-                  <img
-                    src="/brand/arva-nexmus-logo-square.png"
-                    alt="Logo Arva Nexmus"
-                    class="about-brand-logo"
-                    width="96"
-                    height="96"
-                  />
+                  <img src="/brand/arva-nexmus-logo-square.png" alt="Logo Arva Nexmus" class="about-brand-logo" width="72" height="72" />
                   <div>
-                    <strong>Arva Nexmus</strong>
-                    <p class="body-muted">by Arva Kreasi Digital · Kelola lebih mudah, dalam satu tempat.</p>
+                    <strong style="font-family:var(--font-display); font-size:16px;">ARVA NEXMUS</strong>
+                    <p class="body-muted">by Arva Kreasi Digital · Connect. Manage. Simplify.</p>
                   </div>
                 </div>
                 <dl class="info-dl">
@@ -894,99 +902,69 @@
                     <dt>Pengguna Aktif</dt>
                     <dd id="sysCurrentUser">—</dd>
                   </div>
-                  <div>
-                    <dt>Nama Perangkat</dt>
+                  <div id="sysHostnameRow" class="hidden">
+                    <dt>Nama Perangkat Server</dt>
                     <dd id="sysHostname">—</dd>
                   </div>
-                  <div>
-                    <dt>Port Aplikasi</dt>
+                  <div id="sysPortRow" class="hidden">
+                    <dt>Port Internal</dt>
                     <dd id="sysPort">—</dd>
                   </div>
                   <div>
-                    <dt>Penyimpanan Kredensial</dt>
-                    <dd>Hanya di sisi server (tidak dikirim ke browser)</dd>
-                  </div>
-                  <div>
-                    <dt>Cadangan Data</dt>
-                    <dd>Tanpa password &amp; private key secara default</dd>
+                    <dt>Isolasi Data</dt>
+                    <dd>Terpisah per pengguna di sisi server</dd>
                   </div>
                 </dl>
-              </article>
+              </div>
+
+              <!-- Tab 4: Manajemen Pengguna (Admin Only) -->
+              <div class="settings-panel" id="settings-panel-users" style="padding-top:20px;">
+                <div class="toolbar-row">
+                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <span style="font-size:13px; font-weight:600;">Pendaftaran Mandiri (/register):</span>
+                    <div class="segmented" role="group">
+                      <button type="button" class="seg-btn" id="btnRegOpen" data-self-reg="true">Dibuka</button>
+                      <button type="button" class="seg-btn" id="btnRegClosed" data-self-reg="false">Ditutup</button>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnOpenAddUserDrawer">+ Tambah Pengguna</button>
+                </div>
+
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Nama</th>
+                        <th>Username</th>
+                        <th>Peran</th>
+                        <th>Terdaftar</th>
+                        <th class="text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody id="adminUsersTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-
-            <!-- Admin-only User Management Card -->
-            <article class="card hidden" id="adminUsersCard">
-              <div class="card-header">
-                <div>
-                  <h2>Kelola Pengguna (Administrator)</h2>
-                  <p class="card-desc">Setiap pengguna memiliki workspace dan daftar akun yang terisolasi sepenuhnya</p>
-                </div>
-                <div class="segmented" role="group" aria-label="Pendaftaran mandiri">
-                  <button type="button" class="seg-btn" id="btnRegOpen" data-self-reg="true">Daftar Mandiri: Buka</button>
-                  <button type="button" class="seg-btn" id="btnRegClosed" data-self-reg="false">Tutup</button>
-                </div>
-              </div>
-
-              <form id="adminAddUserForm" class="form-grid form-grid-3" style="margin-bottom:20px;" autocomplete="off">
-                <div class="field">
-                  <label for="newUserName">Nama Lengkap</label>
-                  <input id="newUserName" class="input" type="text" placeholder="Contoh: Rina Putri" required />
-                </div>
-                <div class="field">
-                  <label for="newUserUsername">Username</label>
-                  <input id="newUserUsername" class="input" type="text" placeholder="rina.putri" minlength="3" required />
-                </div>
-                <div class="field">
-                  <label for="newUserPassword">Password Awal</label>
-                  <input id="newUserPassword" class="input" type="password" placeholder="Min. 6 karakter" minlength="6" required />
-                </div>
-                <div class="field">
-                  <label for="newUserRole">Peran</label>
-                  <select id="newUserRole" class="input select">
-                    <option value="user">Pengguna Biasa</option>
-                    <option value="admin">Administrator</option>
-                  </select>
-                </div>
-                <div class="field" style="justify-content:flex-end;">
-                  <button type="submit" class="btn btn-primary" id="btnAdminAddUser">+ Tambah Pengguna</button>
-                </div>
-              </form>
-
-              <div class="table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Nama</th>
-                      <th>Username</th>
-                      <th>Peran</th>
-                      <th>Terdaftar</th>
-                      <th class="text-right">Tindakan</th>
-                    </tr>
-                  </thead>
-                  <tbody id="adminUsersTableBody"></tbody>
-                </table>
-              </div>
-            </article>
           </section>
         </main>
       </div>
     </div>
 
-    <!-- ==================== MODAL: TAMBAH / EDIT AKUN ==================== -->
-    <div class="modal-backdrop hidden" id="accountModalBackdrop" aria-hidden="true">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
-        <div class="modal-header">
-          <h3 id="accountModalTitle">Tambah Akun</h3>
-          <button type="button" class="icon-btn" id="btnCloseAccountModal" aria-label="Tutup">
+    <!-- ==================== SLIDE-OVER DRAWER: TAMBAH / EDIT AKUN ==================== -->
+    <div class="slide-drawer-backdrop hidden" id="accountDrawerBackdrop" aria-hidden="true">
+      <div class="slide-drawer" role="dialog" aria-modal="true" aria-labelledby="accountDrawerTitle">
+        <div class="slide-drawer-header">
+          <h3 id="accountDrawerTitle">Tambah Akun</h3>
+          <button type="button" class="icon-btn" id="btnCloseAccountDrawer" aria-label="Tutup">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 6L6 18" />
-              <path d="M6 6l12 12" />
+              <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
-        <form id="accountModalForm" autocomplete="off">
+        <form id="accountDrawerForm" style="display:flex; flex-direction:column; flex:1; min-height:0;" autocomplete="off">
           <input type="hidden" id="accFormId" />
-          <div class="modal-body">
+          <div class="slide-drawer-body">
             <div class="field">
               <label for="accFormLabel">Label Akun</label>
               <input id="accFormLabel" class="input" type="text" placeholder="Contoh: Akun Utama 01" />
@@ -1006,26 +984,66 @@
             </div>
             <div class="field">
               <label for="accFormNotes">Catatan (Opsional)</label>
-              <textarea id="accFormNotes" class="input textarea" rows="2" placeholder="Catatan singkat tentang akun ini"></textarea>
+              <textarea id="accFormNotes" class="input textarea" rows="3" placeholder="Catatan singkat tentang akun ini"></textarea>
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" id="btnCancelAccountModal">Batal</button>
-            <button type="submit" class="btn btn-primary" id="btnSubmitAccountModal">Simpan Akun</button>
+          <div class="slide-drawer-footer">
+            <button type="button" class="btn btn-secondary" id="btnCancelAccountDrawer">Batal</button>
+            <button type="submit" class="btn btn-primary" id="btnSubmitAccountDrawer">Simpan Akun</button>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- ==================== MODAL: INPUT PROFIL BARU ==================== -->
+    <!-- ==================== SLIDE-OVER DRAWER: TAMBAH PENGGUNA (ADMIN) ==================== -->
+    <div class="slide-drawer-backdrop hidden" id="addUserDrawerBackdrop" aria-hidden="true">
+      <div class="slide-drawer" role="dialog" aria-modal="true" aria-labelledby="addUserDrawerTitle">
+        <div class="slide-drawer-header">
+          <h3 id="addUserDrawerTitle">Tambah Pengguna Baru</h3>
+          <button type="button" class="icon-btn" id="btnCloseAddUserDrawer" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <form id="adminAddUserForm" style="display:flex; flex-direction:column; flex:1; min-height:0;" autocomplete="off">
+          <div class="slide-drawer-body">
+            <div class="field">
+              <label for="newUserName">Nama Lengkap</label>
+              <input id="newUserName" class="input" type="text" placeholder="Contoh: Rina Putri" required />
+            </div>
+            <div class="field">
+              <label for="newUserUsername">Username</label>
+              <input id="newUserUsername" class="input" type="text" placeholder="rina.putri" minlength="3" required />
+            </div>
+            <div class="field">
+              <label for="newUserPassword">Password Awal (min. 6 karakter)</label>
+              <input id="newUserPassword" class="input" type="password" minlength="6" required />
+            </div>
+            <div class="field">
+              <label for="newUserRole">Peran Pengguna</label>
+              <select id="newUserRole" class="input select">
+                <option value="user">Pengguna Biasa</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </div>
+          </div>
+          <div class="slide-drawer-footer">
+            <button type="button" class="btn btn-secondary" id="btnCancelAddUserDrawer">Batal</button>
+            <button type="submit" class="btn btn-primary" id="btnAdminAddUser">Buat Pengguna</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: PROMPT & KONFIRMASI ==================== -->
     <div class="modal-backdrop hidden" id="promptModalBackdrop" aria-hidden="true">
-      <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="promptModalTitle">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="promptModalTitle">
         <div class="modal-header">
           <h3 id="promptModalTitle">Buat Profil Koneksi</h3>
           <button type="button" class="icon-btn" id="btnClosePromptModal" aria-label="Tutup">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 6L6 18" />
-              <path d="M6 6l12 12" />
+              <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
@@ -1040,9 +1058,8 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: KONFIRMASI DESTRUKTIF ==================== -->
     <div class="modal-backdrop hidden" id="confirmModalBackdrop" aria-hidden="true">
-      <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
         <div class="modal-header">
           <h3 id="confirmModalTitle">Konfirmasi</h3>
         </div>
@@ -1056,9 +1073,9 @@
       </div>
     </div>
 
-    <!-- Toast Notification Container -->
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
+    <script src="/qr.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>
