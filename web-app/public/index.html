@@ -204,6 +204,20 @@
                 <path d="m19.07 4.93-1.41 1.41" />
               </svg>
             </button>
+
+            <button
+              type="button"
+              class="icon-btn"
+              id="btnLogout"
+              title="Keluar dari Workspace"
+              aria-label="Keluar dari Workspace"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" x2="9" y1="12" y2="12" />
+              </svg>
+            </button>
           </div>
         </header>
 
@@ -829,6 +843,30 @@
                     </div>
                   </div>
                 </div>
+              </article>
+
+              <article class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Keamanan Login</h2>
+                    <p class="card-desc">Perbarui password untuk masuk ke Arva Nexmus</p>
+                  </div>
+                </div>
+                <form id="changePasswordForm" class="settings-list" autocomplete="off">
+                  <div class="field">
+                    <label for="curLoginPass">Password Saat Ini</label>
+                    <input id="curLoginPass" class="input" type="password" required />
+                  </div>
+                  <div class="field">
+                    <label for="newLoginPass">Password Baru (min. 6 karakter)</label>
+                    <input id="newLoginPass" class="input" type="password" minlength="6" required />
+                  </div>
+                  <div>
+                    <button type="submit" class="btn btn-primary btn-sm" id="btnSaveLoginPass">
+                      Perbarui Password
+                    </button>
+                  </div>
+                </form>
               </article>
 
               <article class="card">

@@ -107,6 +107,10 @@ async function api(url, options = {}) {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
   });
+  if (res.status === 401) {
+    window.location.href = "/login";
+    throw new Error("Sesi berakhir. Mengarahkan ke halaman login...");
+  }
   const json = await res.json().catch(() => ({}));
   if (!res.ok && json.ok !== false) {
     throw new Error(json.message || `Permintaan gagal (${res.status})`);
@@ -640,6 +644,41 @@ function bindEvents() {
     const cur = document.documentElement.getAttribute("data-theme");
     applyTheme(cur === "dark" ? "light" : "dark");
   });
+
+  // Logout
+  $("btnLogout").addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      window.location.href = "/login";
+    }
+  });
+
+  // Change admin login password
+  const changePassForm = $("changePasswordForm");
+  if (changePassForm) {
+    changePassForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSaveLoginPass");
+      btn.disabled = true;
+      try {
+        const res = await api("/api/auth/password", {
+          method: "POST",
+          body: JSON.stringify({
+            currentPassword: $("curLoginPass").value,
+            newPassword: $("newLoginPass").value,
+          }),
+        });
+        $("curLoginPass").value = "";
+        $("newLoginPass").value = "";
+        toast(res.message || "Password login berhasil diperbarui.", "success");
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
   document.querySelectorAll("[data-set-theme]").forEach((btn) => {
     btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
   });

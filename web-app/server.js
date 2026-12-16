@@ -8,17 +8,23 @@ dns.setDefaultResultOrder("ipv4first");
 const proxy = require("./core/proxy-core");
 const accounts = require("./core/accounts-store");
 const activity = require("./core/activity-store");
+const auth = require("./core/auth-store");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
 const HOST = process.env.HOST || "0.0.0.0";
 
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "2mb" }));
 
-// Static PWA & frontend assets
+// Ensure auth config exists on startup
+auth.loadAuthConfig();
+
+// Static PWA & frontend assets (index disabled so "/" serves landing.html)
 const PUBLIC_DIR = path.join(__dirname, "public");
 app.use(
   express.static(PUBLIC_DIR, {
+    index: false,
     setHeaders(res, filePath) {
       if (filePath.endsWith("sw.js") || filePath.endsWith("manifest.webmanifest")) {
         res.setHeader("Cache-Control", "no-cache");
@@ -29,6 +35,15 @@ app.use(
     },
   })
 );
+
+function requireAuth(req, res, next) {
+  const session = auth.getSession(req);
+  if (!session) {
+    return res.status(401).json({ ok: false, message: "Sesi berakhir. Silakan login kembali." });
+  }
+  req.user = session;
+  next();
+}
 
 function getLanUrls(port) {
   const ifaces = os.networkInterfaces();
@@ -169,11 +184,74 @@ function getFullState() {
   };
 }
 
-// --- API Routes ---
+// --- Public & Auth Routes ---
+
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "landing.html"));
+});
+
+app.get("/login", (req, res) => {
+  if (auth.getSession(req)) {
+    return res.redirect("/app");
+  }
+  res.sendFile(path.join(PUBLIC_DIR, "login.html"));
+});
+
+app.get(["/app", "/app/*"], (req, res) => {
+  if (!auth.getSession(req)) {
+    return res.redirect("/login");
+  }
+  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, status: "running", proxyOn: proxy.isConnected() });
 });
+
+app.get("/api/auth/me", (req, res) => {
+  const sess = auth.getSession(req);
+  res.json({ ok: true, authenticated: Boolean(sess), username: sess?.username || null });
+});
+
+app.post("/api/auth/login", (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  if (!auth.checkRateLimit(ip)) {
+    return res.status(429).json({
+      ok: false,
+      message: "Terlalu banyak percobaan login. Silakan coba lagi beberapa menit lagi.",
+    });
+  }
+  const { username, password } = req.body || {};
+  const result = auth.authenticate(username, password);
+  if (!result.ok) {
+    return res.status(401).json(result);
+  }
+  const sid = auth.createSession(result.username);
+  auth.setSessionCookie(req, res, sid);
+  activity.record("system", "Login berhasil", `Pengguna: ${result.username}`, "success");
+  res.json({ ok: true, username: result.username, redirect: "/app" });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  const sess = auth.getSession(req);
+  auth.destroySession(req);
+  auth.clearSessionCookie(res);
+  if (sess) {
+    activity.record("system", "Logout", `Pengguna: ${sess.username}`, "info");
+  }
+  res.json({ ok: true, redirect: "/login" });
+});
+
+app.post("/api/auth/password", requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  const result = auth.updatePassword(currentPassword, newPassword);
+  if (!result.ok) return res.status(400).json(result);
+  activity.record("system", "Password login diperbarui", `Pengguna: ${req.user.username}`, "success");
+  res.json(result);
+});
+
+// Protect all workspace APIs below
+app.use("/api", requireAuth);
 
 app.get("/api/state", (_req, res) => {
   res.json(getFullState());
@@ -511,9 +589,9 @@ app.post("/api/backup/restore", (req, res) => {
   }
 });
 
-// SPA fallback
+// Fallback: unknown pages redirect to landing
 app.get("*", (_req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+  res.redirect("/");
 });
 
 const server = app.listen(PORT, HOST, () => {
