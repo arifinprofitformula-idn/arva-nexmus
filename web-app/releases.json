@@ -1,28 +1,43 @@
 {
-  "product": "Arva Nexmus Desktop",
-  "latest": "1.0.0",
+  "product": "Arva Nexmus",
+  "latest": "1.0.1",
   "android": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "releaseDate": "2026-12-16",
-    "fileName": "Arva-Nexmus-Android-1.0.0.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.0.0.apk",
+    "fileName": "Arva-Nexmus-Android-1.0.1.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.0.1.apk",
     "sha256": "18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
     {
+      "version": "1.0.1",
+      "releaseDate": "2026-12-16",
+      "title": "Perbaikan Responsif Android 15, Ikon Global & Keamanan Level 1",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.0-portable.exe",
+      "sha256": "",
+      "changes": [
+        "Android Edition v1.0.1: Perbaikan safe-area status bar Android 15 (Edge-to-Edge) dan kontras navigasi bawah.",
+        "Desktop Edition: Modal input resmi untuk Tambah Akun & Profil VPS, jendela Muse tanpa batas (default 0), dan ikon resmi di seluruh jendela popup.",
+        "Keamanan Level 1: Tanda tangan HMAC-SHA256 pada server lisensi dan pipeline obfuscator rilis portable.",
+        "Website: Penambahan halaman Unduh Resmi (APK & EXE), Log Pembaruan otomatis, serta Aturan Penggunaan & Disclaimer."
+      ]
+    },
+    {
       "version": "1.0.0",
       "releaseDate": "2026-12-16",
-      "title": "Rilis Perdana Arva Nexmus Desktop Edition",
+      "title": "Rilis Perdana Arva Nexmus Desktop & Android Edition",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
       "fileName": "Arva-Nexmus-1.0.0-portable.exe",
       "sha256": "",
       "changes": [
         "Aplikasi desktop portable Windows dengan jendela Muse ukuran mobile terisolasi per akun.",
+        "Aplikasi Android native (.apk) dengan SSH SOCKS5 lokal di HP (0 beban RAM server) dan izin minimal hanya INTERNET.",
         "Koneksi SSH SOCKS5 lokal ke VPS dengan verifikasi bukti egress 3-lapis.",
-        "Aktivasi lisensi per perangkat dengan Hardware ID dan tanda tangan HMAC-SHA256.",
-        "Tampilan aktivasi modern Midnight Navy dengan dukungan tema terang dan gelap."
+        "Aktivasi lisensi per perangkat dengan Hardware ID dan tampilan aktivasi modern Midnight Navy."
       ]
     }
   ]

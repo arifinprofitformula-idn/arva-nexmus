@@ -35,9 +35,10 @@
 
         <nav class="header-nav" aria-label="Navigasi utama">
           <a href="#fitur">Fitur</a>
-          <a href="#cara-kerja">Cara Kerja</a>
           <a href="#keamanan">Keamanan</a>
-          <a href="#mobile">Pasang di Ponsel</a>
+          <a href="#unduh">Unduh</a>
+          <a href="#changelog">Pembaruan</a>
+          <a href="#aturan">Aturan</a>
         </nav>
 
         <div class="header-actions">
@@ -93,7 +94,9 @@
         <a href="#fitur" class="drawer-link">Fitur</a>
         <a href="#cara-kerja" class="drawer-link">Cara Kerja</a>
         <a href="#keamanan" class="drawer-link">Keamanan</a>
-        <a href="#mobile" class="drawer-link">Pasang di Ponsel</a>
+        <a href="#unduh" class="drawer-link">Unduh Aplikasi</a>
+        <a href="#changelog" class="drawer-link">Log Pembaruan</a>
+        <a href="#aturan" class="drawer-link">Aturan &amp; Disclaimer</a>
         <a href="#faq" class="drawer-link">FAQ</a>
       </nav>
       <a href="/login" class="btn btn-primary btn-block" id="drawerLoginBtn">Masuk ke Workspace</a>
@@ -541,6 +544,139 @@
         </div>
       </section>
 
+      <!-- ==================== DOWNLOAD APLIKASI ==================== -->
+      <section class="section" id="unduh">
+        <div class="container">
+          <div class="section-header centered reveal">
+            <span class="section-eyebrow">Unduh Aplikasi Resmi</span>
+            <h2>Tersedia untuk Android &amp; Windows.</h2>
+            <p class="section-lead">
+              Unduh langsung dari domain resmi <strong>nexmus.arvakreasidigital.tech</strong> tanpa Play Store, lengkap dengan verifikasi SHA-256.
+            </p>
+          </div>
+
+          <div class="downloads-grid reveal">
+            <!-- Android APK Card -->
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <div>
+                  <span class="dl-badge dl-badge-emerald" id="dlAndroidVer">Android · v1.0.1</span>
+                  <h3>Arva Nexmus Android (.apk)</h3>
+                </div>
+              </div>
+              <p class="dl-desc">
+                Aplikasi Android native dengan koneksi SSH SOCKS5 lokal di HP (0 beban RAM server) dan sesi multi-akun terisolasi.
+              </p>
+              <ul class="dl-meta-list">
+                <li>Izin minimal: hanya <strong>INTERNET</strong> &amp; status jaringan (tanpa akses kontak/galeri/kamera).</li>
+                <li>Kunci lisensi terikat ke ID perangkat Android.</li>
+                <li class="dl-sha-row">SHA-256: <code id="dlAndroidSha">—</code></li>
+              </ul>
+              <div class="dl-actions">
+                <a
+                  href="/downloads/Arva-Nexmus-Android-1.0.1.apk"
+                  class="btn btn-primary"
+                  id="btnDownloadAndroid"
+                  download
+                >
+                  Unduh APK Android
+                </a>
+                <a
+                  href="https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
+                  class="btn btn-secondary"
+                  id="btnVirusTotalAndroid"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Cek VirusTotal
+                </a>
+              </div>
+            </article>
+
+            <!-- Windows Desktop Portable Card -->
+            <article class="dl-card">
+              <div class="dl-card-head">
+                <div>
+                  <span class="dl-badge dl-badge-blue" id="dlDesktopVer">Windows · v1.0.0</span>
+                  <h3>Arva Nexmus Desktop (.exe Portable)</h3>
+                </div>
+              </div>
+              <p class="dl-desc">
+                Aplikasi portable Windows tanpa instalasi rumit. Jalankan multi-jendela ukuran mobile terisolasi lewat proxy VPS langsung dari PC.
+              </p>
+              <ul class="dl-meta-list">
+                <li>Tanpa batas jumlah jendela (menyesuaikan kapasitas RAM PC).</li>
+                <li>Verifikasi bukti egress 3-lapis &amp; kunci lisensi per perangkat Windows.</li>
+                <li class="dl-sha-row">SHA-256: <code id="dlDesktopSha">Tersedia saat rilis .exe diunggah</code></li>
+              </ul>
+              <div class="dl-actions">
+                <a
+                  href="/downloads/Arva-Nexmus-1.0.0-portable.exe"
+                  class="btn btn-primary"
+                  id="btnDownloadDesktop"
+                  download
+                >
+                  Unduh Portable Windows
+                </a>
+                <a href="#changelog" class="btn btn-secondary">Lihat Catatan Rilis</a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== LOG PEMBARUAN (OTOMATIS DARI /api/desktop/releases) ==================== -->
+      <section class="section section-alt" id="changelog">
+        <div class="container">
+          <div class="section-header centered reveal">
+            <span class="section-eyebrow">Log Pembaruan</span>
+            <h2>Riwayat rilis &amp; peningkatan terbaru.</h2>
+            <p class="section-lead">
+              Setiap pembaruan versi Desktop dan Android tercatat otomatis agar pengguna dapat memantau perubahan secara transparan.
+            </p>
+          </div>
+
+          <div id="publicChangelogList" class="changelog-list reveal">
+            <div class="cl-card">
+              <p class="muted">Memuat log pembaruan terbaru…</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ATURAN PENGGUNAAN & DISCLAIMER ==================== -->
+      <section class="section" id="aturan">
+        <div class="container">
+          <div class="section-header centered reveal">
+            <span class="section-eyebrow">Aturan &amp; Disclaimer</span>
+            <h2>Ketentuan penggunaan &amp; transparansi produk.</h2>
+          </div>
+
+          <div class="legal-grid reveal">
+            <article class="legal-card">
+              <h3>1. Status Independen</h3>
+              <p>
+                <strong>Arva Nexmus</strong> adalah perangkat lunak manajemen workspace dan koneksi yang dikembangkan secara independen oleh <strong>Arva Kreasi Digital</strong>. Produk ini bukan aplikasi resmi, tidak berafiliasi, dan tidak disponsori oleh Meta, Muse, atau layanan pihak ketiga mana pun.
+              </p>
+            </article>
+
+            <article class="legal-card">
+              <h3>2. Otorisasi &amp; Kepatuhan</h3>
+              <p>
+                Aplikasi hanya ditujukan untuk mengelola akun dan infrastruktur server (VPS) yang dimiliki secara sah atau memiliki izin pengelolaan resmi dari pemiliknya. Pengguna bertanggung jawab penuh untuk mematuhi syarat dan ketentuan layanan pihak ketiga yang diakses.
+              </p>
+            </article>
+
+            <article class="legal-card">
+              <h3>3. Privasi, Lisensi &amp; Izin Aplikasi</h3>
+              <p>
+                Kredensial server tidak ditampilkan terbuka dan dikecualikan dari ekspor cadangan standar. Setiap kunci lisensi terikat ke perangkat sesuai kuota yang ditentukan. Aplikasi Android hanya meminta izin jaringan (<code>INTERNET</code> &amp; <code>ACCESS_NETWORK_STATE</code>) tanpa mengakses data pribadi perangkat.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== FAQ ACCORDION ==================== -->
       <section class="section" id="faq">
         <div class="container">
@@ -643,9 +779,10 @@
 
         <nav class="footer-nav" aria-label="Navigasi footer">
           <a href="#fitur">Fitur</a>
-          <a href="#cara-kerja">Cara Kerja</a>
           <a href="#keamanan">Keamanan</a>
-          <a href="#mobile">Pasang di Ponsel</a>
+          <a href="#unduh">Unduh</a>
+          <a href="#changelog">Pembaruan</a>
+          <a href="#aturan">Aturan &amp; Disclaimer</a>
           <a href="#faq">FAQ</a>
         </nav>
 
@@ -789,6 +926,70 @@
           deferredPrompt = null;
           pwaBtn.classList.add("hidden");
         });
+        // 8. Live Downloads & Public Changelog from /api/desktop/releases
+        function esc(s) {
+          return String(s ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        fetch("/api/desktop/releases")
+          .then((r) => r.json())
+          .then((d) => {
+            if (!d || !d.ok) return;
+
+            if (d.android) {
+              const a = d.android;
+              const verEl = document.getElementById("dlAndroidVer");
+              const shaEl = document.getElementById("dlAndroidSha");
+              const dlBtn = document.getElementById("btnDownloadAndroid");
+              const vtBtn = document.getElementById("btnVirusTotalAndroid");
+              if (verEl && a.version) verEl.textContent = `Android · v${a.version}`;
+              if (shaEl && a.sha256) shaEl.textContent = a.sha256;
+              if (dlBtn && a.downloadUrl) dlBtn.href = a.downloadUrl;
+              if (vtBtn && a.virusTotalUrl) vtBtn.href = a.virusTotalUrl;
+            }
+
+            const rels = Array.isArray(d.releases) ? d.releases : [];
+            const latestDesktop = rels.find((r) => r.version === d.latest) || rels[0];
+            if (latestDesktop) {
+              const verEl = document.getElementById("dlDesktopVer");
+              const shaEl = document.getElementById("dlDesktopSha");
+              const dlBtn = document.getElementById("btnDownloadDesktop");
+              if (verEl && latestDesktop.version) verEl.textContent = `Windows · v${latestDesktop.version}`;
+              if (shaEl && latestDesktop.sha256) shaEl.textContent = latestDesktop.sha256;
+              if (dlBtn && latestDesktop.downloadUrl) dlBtn.href = latestDesktop.downloadUrl;
+            }
+
+            const clBox = document.getElementById("publicChangelogList");
+            if (clBox) {
+              clBox.innerHTML = rels.length
+                ? rels
+                    .map(
+                      (r) => `
+                  <article class="cl-card">
+                    <div class="cl-head">
+                      <div>
+                        <span class="dl-badge dl-badge-blue">v${esc(r.version)}</span>
+                        <h3>${esc(r.title || "Pembaruan Arva Nexmus")}</h3>
+                      </div>
+                      <time class="cl-date">${esc(r.releaseDate || "")}</time>
+                    </div>
+                    <ul class="cl-items">
+                      ${(r.changes || []).map((c) => `<li>${esc(c)}</li>`).join("")}
+                    </ul>
+                  </article>`
+                    )
+                    .join("")
+                : `<div class="cl-card"><p class="muted">Belum ada catatan rilis.</p></div>`;
+            }
+          })
+          .catch(() => {
+            const clBox = document.getElementById("publicChangelogList");
+            if (clBox) clBox.innerHTML = `<div class="cl-card"><p class="muted">Catatan rilis dapat dilihat setelah terhubung ke server.</p></div>`;
+          });
       })();
     </script>
   </body>
