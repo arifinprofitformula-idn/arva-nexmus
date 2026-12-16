@@ -615,12 +615,15 @@ app.post("/api/browser/:accountId/open", async (req, res) => {
       ? Number(proxy.getActiveProfile()?.localPort || profile.localPort || proxy.DEFAULT_LOCAL_PORT)
       : null;
 
+    const viewport = req.body?.viewport === "desktop" ? "desktop" : "mobile";
+
     const result = await remoteBrowser.openSession({
       userId: uid,
       accountId: acc.id,
       accountLabel: acc.label,
       url: targetUrl,
       socksPort,
+      viewport,
     });
 
     if (!result.ok) {

@@ -209,18 +209,32 @@ function closeAllSessions() {
   }
 }
 
+const MOBILE_UA =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const DESKTOP_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 /**
  * Launch an isolated Chromium instance inside Xvfb + x11vnc for a specific user & account.
  */
-async function openSession({ userId, accountId, accountLabel, url, socksPort = null, width = 1280, height = 800 }) {
+async function openSession({ userId, accountId, accountLabel, url, socksPort = null, viewport = "mobile" }) {
+  const isDesktop = viewport === "desktop";
+  const width = isDesktop ? 1280 : 412;
+  const height = isDesktop ? 800 : 860;
+  const userAgent = isDesktop ? DESKTOP_UA : MOBILE_UA;
   const uid = safeId(userId);
   const aid = safeId(accountId);
   const key = `${uid}:${aid}`;
 
   const existing = activeSessions.get(key);
   if (existing) {
-    touchSession(uid, aid);
-    return { ok: true, reused: true, session: serializeSession(existing) };
+    if (existing.viewport === (isDesktop ? "desktop" : "mobile")) {
+      touchSession(uid, aid);
+      return { ok: true, reused: true, session: serializeSession(existing) };
+    }
+    // Viewport changed (mobile <-> desktop): restart session with new screen size
+    closeSession(uid, aid);
+    await new Promise((r) => setTimeout(r, 350));
   }
 
   const envCheck = checkEnvironment();
@@ -301,7 +315,7 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
       "--start-maximized",
       `--window-size=${width},${height}`,
       "--window-position=0,0",
-      "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      `--user-agent=${userAgent}`,
     ];
 
     let proxyRules = "direct";
@@ -335,6 +349,7 @@ async function openSession({ userId, accountId, accountLabel, url, socksPort = n
       vncPort,
       url: targetUrl,
       proxyRules,
+      viewport: isDesktop ? "desktop" : "mobile",
       startedAt: new Date().toISOString(),
       lastActiveAt: Date.now(),
       procs,
@@ -370,6 +385,7 @@ function serializeSession(s) {
     accountLabel: s.accountLabel,
     url: s.url,
     proxyRules: s.proxyRules,
+    viewport: s.viewport || "mobile",
     startedAt: s.startedAt,
     viewerUrl: `/browser/${encodeURIComponent(s.accountId)}`,
   };

@@ -179,6 +179,7 @@
       </div>
 
       <div class="rb-right">
+        <button type="button" class="rb-btn" id="btnToggleViewport" title="Ganti ukuran layar Mobile / Desktop">Mode: Mobile</button>
         <button type="button" class="rb-btn rb-hide-mobile" id="btnCopyEmail">Salin Email</button>
         <button type="button" class="rb-btn" id="btnPasteToRemote" title="Kirim teks ke clipboard browser remote">Kirim Teks</button>
         <button type="button" class="rb-btn rb-hide-mobile" id="btnReconnect">Hubungkan Ulang</button>
@@ -202,6 +203,8 @@
       const accountId = decodeURIComponent(window.location.pathname.split("/").pop() || "");
       const params = new URLSearchParams(window.location.search);
       const mode = params.get("mode") === "signup" ? "signup" : "home";
+      let viewport = params.get("viewport") === "desktop" ? "desktop" : "mobile";
+      const viewportBtn = document.getElementById("btnToggleViewport");
 
       const screenEl = document.getElementById("vncScreen");
       const overlay = document.getElementById("rbOverlay");
@@ -247,7 +250,7 @@
           const res = await fetch(`/api/browser/${encodeURIComponent(accountId)}/open`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode }),
+            body: JSON.stringify({ mode, viewport }),
           });
           if (res.status === 401) {
             window.location.href = "/login";
@@ -326,6 +329,12 @@
             alert("Teks dikirim ke clipboard browser remote! Tekan Ctrl+V di dalam browser.");
           } catch {}
         }
+      });
+
+      viewportBtn.addEventListener("click", () => {
+        viewport = viewport === "mobile" ? "desktop" : "mobile";
+        viewportBtn.textContent = viewport === "mobile" ? "Mode: Mobile" : "Mode: Desktop";
+        startAndConnect();
       });
 
       document.getElementById("btnReconnect").addEventListener("click", startAndConnect);
