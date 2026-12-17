@@ -13,6 +13,7 @@ assets-kit/
 data/
 .env
 .env.*
+!.env.example
 
 # Legacy portable binary (71MB+)
 *.exe

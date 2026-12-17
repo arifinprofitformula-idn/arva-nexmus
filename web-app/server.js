@@ -6,6 +6,31 @@ const net = require("net");
 const express = require("express");
 const { WebSocketServer } = require("ws");
 
+// Load local .env file if present (zero-dependency; never overwrites existing shell env vars)
+(function loadDotEnv() {
+  try {
+    const envPath = path.join(__dirname, ".env");
+    if (!fs.existsSync(envPath)) return;
+    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+})();
+
 dns.setDefaultResultOrder("ipv4first");
 
 const proxy = require("./core/proxy-core");
@@ -14,6 +39,7 @@ const userData = require("./core/user-data");
 const remoteBrowser = require("./core/remote-browser");
 const licenseStore = require("./core/license-store");
 const orderStore = require("./core/order-store");
+const scalevWebhook = require("./core/scalev-webhook");
 const { generateAgreementPdf } = require("./core/agreement-pdf");
 
 const app = express();
@@ -21,6 +47,132 @@ const PORT = Number(process.env.PORT) || 3456;
 const HOST = process.env.HOST || "0.0.0.0";
 
 app.set("trust proxy", 1);
+
+// ==================== SCALEV WEBHOOK (RAW BODY FOR HMAC-SHA256) ====================
+app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (req, res) => {
+  const signingSecret = String(process.env.SCALEV_WEBHOOK_SECRET || "").trim();
+  const signature = req.get("x-scalev-hmac-sha256") || "";
+  const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body || ""), "utf8");
+
+  if (!signingSecret) {
+    return res.status(503).json({ ok: false, message: "Scalev webhook belum dikonfigurasi di server." });
+  }
+  if (!scalevWebhook.verifyScalevSignature(rawBody, signature, signingSecret)) {
+    return res.status(401).json({ ok: false, message: "Tanda tangan webhook tidak valid." });
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return res.status(400).json({ ok: false, message: "Payload JSON tidak valid." });
+  }
+
+  const parsed = scalevWebhook.parseScalevWebhookPayload(payload);
+  if (!parsed.scalevOrderId) {
+    return res.status(200).json({ ok: true, ignored: true, reason: "order_id kosong" });
+  }
+
+  // Deduplicate exact webhook deliveries
+  if (scalevWebhook.hasProcessedEvent(parsed.eventKey)) {
+    return res.status(200).json({ ok: true, deduplicated: true });
+  }
+
+  // Validate purchased plan strictly via Scalev variant_unique_id (or existing saved order)
+  const existingOrder = orderStore.findOrderByExternalId(parsed.scalevOrderId);
+  let planInfo = scalevWebhook.resolvePlanFromScalevItems(parsed.items, process.env);
+  if (!planInfo.ok && existingOrder) {
+    planInfo = {
+      ok: true,
+      variantUniqueId: existingOrder.variantUniqueId || "",
+      includeAndroid: Boolean(existingOrder.includeAndroid),
+      quantity: existingOrder.quantity || 1,
+    };
+  }
+
+  if (!planInfo.ok) {
+    scalevWebhook.markEventProcessed(parsed.eventKey, { status: "ignored_variant", orderId: parsed.scalevOrderId });
+    return res.status(200).json({ ok: true, ignored: true, reason: planInfo.reason });
+  }
+
+  // Handle order.created (record unpaid order without unlocking access)
+  if (parsed.isOrderCreated && !parsed.isPaidEvent) {
+    const existingUser = parsed.customerEmail ? auth.findUserByEmail(parsed.customerEmail) : null;
+    const up = orderStore.upsertScalevOrder({
+      externalOrderId: parsed.scalevOrderId,
+      userId: existingUser ? existingUser.id : "",
+      userName: parsed.customerName,
+      userEmail: parsed.customerEmail,
+      userPhone: parsed.customerPhone,
+      quantity: planInfo.quantity,
+      includeAndroid: planInfo.includeAndroid,
+      variantUniqueId: planInfo.variantUniqueId,
+      totalAmount: parsed.totalAmount,
+      paymentMethod: parsed.paymentMethod,
+      pgReferenceId: parsed.pgReferenceId,
+    });
+    scalevWebhook.markEventProcessed(parsed.eventKey, { status: "recorded", orderCode: up.order?.orderCode || "" });
+    return res.status(200).json({ ok: true, recorded: true, orderCode: up.order?.orderCode || "" });
+  }
+
+  // Handle payment.received / order.payment_status_changed (paid / settled) — ONLY place access is unlocked!
+  if (parsed.isPaidEvent) {
+    const buyerEmail = parsed.customerEmail || existingOrder?.userEmail || "";
+    const buyerName = parsed.customerName || existingOrder?.userName || "Pelanggan Nexmus";
+    const acct = auth.ensurePaidBuyerAccount({ name: buyerName, email: buyerEmail });
+    if (!acct.ok) {
+      return res.status(200).json({ ok: true, ignored: true, reason: acct.message });
+    }
+
+    const fulfilled = orderStore.fulfillScalevOrder({
+      externalOrderId: parsed.scalevOrderId,
+      userId: acct.user.id,
+      userName: acct.user.name,
+      userEmail: acct.user.email,
+      userPhone: parsed.customerPhone || existingOrder?.userPhone || "",
+      quantity: planInfo.quantity,
+      includeAndroid: planInfo.includeAndroid,
+      variantUniqueId: planInfo.variantUniqueId,
+      totalAmount: parsed.totalAmount,
+      paymentMethod: parsed.paymentMethod,
+      pgReferenceId: parsed.pgReferenceId,
+    });
+
+    scalevWebhook.markEventProcessed(parsed.eventKey, {
+      status: fulfilled.alreadyFulfilled ? "already_fulfilled" : "fulfilled",
+      orderCode: fulfilled.order?.orderCode || "",
+    });
+
+    // Respond 200 immediately so Scalev does not time out or retry
+    res.status(200).json({
+      ok: true,
+      fulfilled: true,
+      alreadyFulfilled: Boolean(fulfilled.alreadyFulfilled),
+      orderCode: fulfilled.order?.orderCode || "",
+    });
+
+    // Send onboarding / password-setup email asynchronously after 200 response
+    if (fulfilled.ok && !fulfilled.alreadyFulfilled) {
+      const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+      const origin = process.env.APP_BASE_URL || `${proto}://${req.get("host")}`;
+      void auth.sendScalevAccessEmail({
+        user: acct.user,
+        isNewUser: acct.isNewUser,
+        setupToken: acct.setupToken,
+        orderCode: fulfilled.order.orderCode,
+        planName: fulfilled.order.planName,
+        issuedKeys: fulfilled.issuedKeys || [],
+        originUrl: origin,
+      });
+    }
+    return;
+  }
+
+  // Acknowledge other Scalev events cleanly
+  scalevWebhook.markEventProcessed(parsed.eventKey, { status: "ignored_event", event: parsed.event });
+  return res.status(200).json({ ok: true, ignored: true });
+});
+
 app.use(express.json({ limit: "6mb" }));
 
 // Initialize multi-user store & migrate legacy single-user data to primary admin
@@ -343,7 +495,12 @@ app.get("/api/catalog", (_req, res) => {
     catalog: orderStore.getCatalog(),
     paymentInfo: auth.getPaymentInfo(),
     demoVideos: auth.getDemoVideos(),
+    scalevCheckout: scalevWebhook.getPublicScalevCheckoutConfig(process.env),
   });
+});
+
+app.get("/payment-success", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "payment-success.html"));
 });
 
 // ==================== PUBLIC / AUTHENTICATED CHECKOUT API ====================
@@ -366,31 +523,89 @@ app.post("/api/checkout/order", (req, res) => {
   if (!body.agreed) {
     return res.status(400).json({
       ok: false,
-      message: "Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Penggunaan sebelum melanjutkan.",
+      field: "agreed",
+      message: "Centang persetujuan Syarat & Ketentuan serta Kebijakan Penggunaan untuk melanjutkan.",
     });
   }
 
-  const phone = String(body.phone || "").trim();
-  if (phone.replace(/[^0-9]/g, "").length < 9) {
-    return res.status(400).json({ ok: false, message: "Masukkan nomor WhatsApp aktif yang valid." });
+  const allowedQuantities = [1, 2, 3, 5];
+  const qty = Math.floor(Number(body.quantity) || 1);
+  if (!allowedQuantities.includes(qty)) {
+    return res.status(400).json({
+      ok: false,
+      field: "quantity",
+      message: "Jumlah lisensi yang tersedia adalah 1, 2, 3, atau 5.",
+    });
   }
 
+  const includeAndroid = Boolean(body.includeAndroid);
+  const catalog = orderStore.getCatalog();
+  const serverUnitPrice = catalog.baseLicensePrice + (includeAndroid ? catalog.androidAddonPrice : 0);
+  if (body.expectedUnitPrice !== undefined && body.expectedUnitPrice !== null) {
+    const expected = Number(body.expectedUnitPrice);
+    if (Number.isFinite(expected) && expected !== serverUnitPrice) {
+      return res.status(409).json({
+        ok: false,
+        code: "PRICE_CHANGED",
+        catalog,
+        message: "Harga paket telah diperbarui. Silakan tinjau ulang ringkasan sebelum membuat pesanan.",
+      });
+    }
+  }
+
+  const idempotencyKey = String(body.idempotencyKey || "").trim().slice(0, 80);
+
   let sess = auth.getSession(req);
+  if (sess && idempotencyKey) {
+    const existing = orderStore.findOrderByIdempotencyKey(idempotencyKey, sess.userId);
+    if (existing) {
+      return res.json({
+        ok: true,
+        deduplicated: true,
+        order: existing,
+        pdfUrl: `/api/orders/${encodeURIComponent(existing.orderCode)}/agreement.pdf`,
+        paymentUrl: `/payment/${encodeURIComponent(existing.orderCode)}`,
+      });
+    }
+  }
+
+  const phone = String(body.phone || "").trim();
+  const phoneDigits = phone.replace(/[^0-9]/g, "");
+  if (phoneDigits.length < 9 || phoneDigits.length > 15) {
+    return res.status(400).json({
+      ok: false,
+      field: "phone",
+      message: "Masukkan nomor WhatsApp aktif yang valid (9–15 digit).",
+    });
+  }
+
   if (!sess) {
     const name = String(body.name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
-    if (!name || !email) {
-      return res.status(400).json({ ok: false, message: "Nama lengkap dan email wajib diisi." });
+    if (!name || name.length < 2) {
+      return res.status(400).json({ ok: false, field: "name", message: "Nama lengkap wajib diisi (min. 2 karakter)." });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ ok: false, field: "email", message: "Masukkan alamat email aktif yang valid." });
     }
     if (password.length < 6) {
-      return res.status(400).json({ ok: false, message: "Password akun baru minimal 6 karakter." });
+      return res.status(400).json({
+        ok: false,
+        field: "password",
+        message: "Kata sandi akun baru minimal 6 karakter.",
+      });
     }
     const reg = auth.registerUser({ name, email, password, role: "user" });
     if (!reg.ok) {
-      return res.status(400).json({
+      const isDuplicate = /sudah terdaftar|sudah digunakan|already/i.test(String(reg.message || ""));
+      return res.status(isDuplicate ? 409 : 400).json({
         ok: false,
-        message: reg.message || "Gagal membuat akun. Jika email sudah terdaftar, silakan Masuk terlebih dahulu.",
+        code: isDuplicate ? "EMAIL_EXISTS" : "REGISTER_FAILED",
+        field: isDuplicate ? "email" : undefined,
+        message: isDuplicate
+          ? "Email ini sudah terdaftar. Silakan masuk ke akun Anda atau gunakan lupa kata sandi."
+          : reg.message || "Gagal membuat akun Member Area. Periksa kembali data Anda.",
       });
     }
     const sid = auth.createSession(reg.user);
@@ -409,17 +624,19 @@ app.post("/api/checkout/order", (req, res) => {
     userName: String(body.name || sess.name || sess.username).trim(),
     userEmail: String(body.email || sess.email || "").trim(),
     userPhone: phone,
-    quantity: body.quantity,
-    includeAndroid: body.includeAndroid,
+    quantity: qty,
+    includeAndroid,
     notes: body.notes,
     buyerIp: ip,
     buyerUserAgent: req.get("user-agent") || "",
+    idempotencyKey,
   });
 
   if (!result.ok) return res.status(400).json(result);
   const ord = result.order;
   res.json({
     ok: true,
+    deduplicated: Boolean(result.deduplicated),
     order: ord,
     pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
     paymentUrl: `/payment/${encodeURIComponent(ord.orderCode)}`,

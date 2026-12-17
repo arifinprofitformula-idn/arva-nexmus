@@ -70,7 +70,7 @@
               <span class="nav-badge" id="navMyLicenseCount">0</span>
             </button>
 
-            <button type="button" class="nav-item" data-nav="buy-license">
+            <button type="button" class="nav-item" data-nav="buy-license" id="navBuyLicenseBtn">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="8" cy="21" r="1" />
                 <circle cx="19" cy="21" r="1" />
@@ -79,7 +79,7 @@
               <span class="nav-label">Beli Lisensi</span>
             </button>
 
-            <button type="button" class="nav-item" data-nav="bonuses">
+            <button type="button" class="nav-item" data-nav="bonuses" id="navBonusesBtn">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="8" width="18" height="4" rx="1" />
                 <path d="M12 8v13" />
@@ -144,7 +144,7 @@
 
           <div class="nav-group">
             <span class="nav-group-label">Sistem</span>
-            <button type="button" class="nav-item" data-nav="backup">
+            <button type="button" class="nav-item" data-nav="backup" id="navBackupBtn">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <ellipse cx="12" cy="5" rx="9" ry="3" />
                 <path d="M3 5v14a9 3 0 0 0 18 0V5" />
@@ -153,7 +153,7 @@
               <span class="nav-label">Cadangan Data</span>
             </button>
 
-            <button type="button" class="nav-item" data-nav="install">
+            <button type="button" class="nav-item" data-nav="install" id="navInstallBtn">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <rect width="14" height="20" x="5" y="2" rx="2" />
                 <path d="M12 18h.01" />
@@ -161,7 +161,7 @@
               <span class="nav-label">Pasang Aplikasi</span>
             </button>
 
-            <button type="button" class="nav-item" data-nav="settings">
+            <button type="button" class="nav-item" data-nav="settings" id="navSettingsBtn">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                 <circle cx="12" cy="12" r="3" />
@@ -171,7 +171,7 @@
           </div>
         </nav>
 
-        <div class="sidebar-footer">
+        <div class="sidebar-footer" id="sidebarFooterConn">
           <button type="button" class="connection-mini" data-nav="connection" title="Status koneksi server">
             <span class="status-dot" id="sidebarStatusDot"></span>
             <span class="connection-mini-text">
@@ -1028,6 +1028,9 @@
 
           <!-- ==================== MEMBER PAGE 1: PRODUK & LISENSI SAYA ==================== -->
           <section class="page" id="page-my-licenses" data-page="my-licenses">
+            <!-- Priority Banner: Unfinished Checkout / Pending Payment -->
+            <div id="memberPendingOrderCard" class="hidden" style="margin-bottom:18px;"></div>
+
             <div class="kpi-grid" style="margin-bottom:18px;">
               <div class="card kpi-card">
                 <span class="kpi-label">Lisensi Aktif</span>
@@ -1053,12 +1056,22 @@
                   <h2>Kunci Lisensi Saya</h2>
                   <p class="card-subtitle">Salin kunci lisensi di bawah ini untuk aktivasi aplikasi Windows Desktop &amp; Android</p>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" data-nav="buy-license">+ Beli Lisensi Baru</button>
+                <a href="/checkout" class="btn btn-primary btn-sm" id="btnMyLicHeaderAction">+ Beli Lisensi Baru</a>
               </div>
               <div id="memberLicensesList" style="display:flex; flex-direction:column; gap:12px;"></div>
             </div>
 
-            <div class="card">
+            <div class="card hidden" id="memberRecentOrdersCard" style="margin-bottom:18px;">
+              <div class="card-header">
+                <div>
+                  <h2>Riwayat Pembelian</h2>
+                  <p class="card-subtitle">Pantau status pesanan, lanjutkan pembayaran, atau unduh bukti persetujuan PDF</p>
+                </div>
+              </div>
+              <div id="memberMyOrdersList" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+
+            <div class="card" id="memberDownloadsCard">
               <div class="card-header">
                 <div>
                   <h2>Unduh Aplikasi Resmi</h2>

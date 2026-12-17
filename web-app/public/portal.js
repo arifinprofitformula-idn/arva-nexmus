@@ -78,6 +78,56 @@
     if ($("orderTotalDisplay")) $("orderTotalDisplay").textContent = formatIdr(total);
   }
 
+  function renderOrdersHtml(orders, pay) {
+    if (!orders.length) {
+      return `<p style="margin:0; color:var(--text-secondary); font-size:13.5px;">Belum ada riwayat pesanan.</p>`;
+    }
+    const waNum = String(pay?.whatsappNumber || "").replace(/[^0-9]/g, "");
+    return orders
+      .map((o) => {
+        const payable = Number(o.payableAmount || o.totalAmount || 0);
+        const waText = encodeURIComponent(
+          `Halo Admin Arva Nexmus, konfirmasi pesanan ${o.orderCode} (${o.planName} x${o.quantity}) sebesar ${formatIdr(payable)}.`
+        );
+        const isPending = o.status === "pending_payment";
+        const isRejected = o.status === "rejected";
+        return `
+          <div style="border:1px solid var(--border); border-radius:12px; padding:14px 16px; background:var(--surface);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+              <div>
+                <strong>${esc(o.orderCode)}</strong> · ${esc(o.planName)} (x${o.quantity})
+                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">
+                  Total transfer: <strong>${formatIdr(payable)}</strong> · ${formatDate(o.createdAt)}
+                </div>
+              </div>
+              ${statusBadge(o.status)}
+            </div>
+            <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+              ${
+                isPending
+                  ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Selesaikan Pembayaran →</a>`
+                  : isRejected
+                    ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Unggah Ulang Bukti →</a>`
+                    : `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-secondary btn-sm">Detail Pembayaran</a>`
+              }
+              <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf" class="btn btn-secondary btn-sm" download>Unduh PDF</a>
+              ${isPending && waNum ? `<a href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Chat Admin</a>` : ""}
+            </div>
+            ${
+              o.issuedLicenseKeys?.length
+                ? `<div style="margin-top:10px; font-size:12.5px; color:var(--success-text);">Kunci Lisensi Terbit: <code>${o.issuedLicenseKeys.map(esc).join(", ")}</code></div>`
+                : ""
+            }
+            ${
+              isRejected && o.rejectReason
+                ? `<div style="margin-top:8px; font-size:12.5px; color:var(--danger-text);">Catatan Admin: ${esc(o.rejectReason)}</div>`
+                : ""
+            }
+          </div>`;
+      })
+      .join("");
+  }
+
   function renderMemberDashboard(d) {
     portalState.dashboard = d;
     const isAdmin = d.user?.role === "admin";
@@ -87,17 +137,40 @@
     const totalUsed = licenses.reduce((sum, l) => sum + (l.devices?.length || 0), 0);
     const totalSlots = licenses.reduce((sum, l) => sum + (l.maxDevices || 1), 0);
 
-    // Role-based navigation visibility
+    const pendingOrder = orders.find((o) => o.status === "pending_payment") || null;
+    const verifyOrder = orders.find((o) => o.status === "awaiting_verification") || null;
+    const rejectedOrder = orders.find((o) => o.status === "rejected") || null;
+    const openOrder = pendingOrder || verifyOrder || rejectedOrder;
+
+    const isRestricted = !isAdmin && !activeLicenses.length;
+    const allowedPages = isRestricted ? ["my-licenses", "settings"] : null;
+    window.__arvaMemberAccess = {
+      restricted: isRestricted,
+      allowedPages: allowedPages || [],
+    };
+
+    // Role & license-based navigation visibility
     if ($("navAdminOrdersBtn")) $("navAdminOrdersBtn").classList.toggle("hidden", !isAdmin);
     if ($("workspaceNavGroup")) $("workspaceNavGroup").classList.toggle("hidden", !isAdmin);
+    if ($("navBuyLicenseBtn")) $("navBuyLicenseBtn").classList.toggle("hidden", isRestricted);
+    if ($("navBonusesBtn")) $("navBonusesBtn").classList.toggle("hidden", isRestricted);
+    if ($("navBackupBtn")) $("navBackupBtn").classList.toggle("hidden", isRestricted);
+    if ($("navInstallBtn")) $("navInstallBtn").classList.toggle("hidden", isRestricted);
+    if ($("sidebarFooterConn")) $("sidebarFooterConn").classList.toggle("hidden", !isAdmin);
+    if ($("memberDownloadsCard")) $("memberDownloadsCard").classList.toggle("hidden", isRestricted);
 
-    // Auto-open Member Area for regular customers on initial load
+    // Auto-open Member Area for regular customers (and enforce restriction if on a blocked hash)
+    const currentHash = window.location.hash.replace(/^#/, "");
     if (!portalState.initializedDefaultTab) {
       portalState.initializedDefaultTab = true;
       if (!isAdmin) {
-        const btn = document.querySelector('[data-nav="my-licenses"]');
+        const target = isRestricted && currentHash === "settings" ? "settings" : "my-licenses";
+        const btn = document.querySelector(`[data-nav="${target}"]`);
         if (btn) btn.click();
       }
+    } else if (isRestricted && currentHash && !allowedPages.includes(currentHash)) {
+      const btn = document.querySelector('[data-nav="my-licenses"]');
+      if (btn) btn.click();
     }
 
     if ($("navMyLicenseCount")) $("navMyLicenseCount").textContent = isAdmin && !activeLicenses.length ? "∞" : activeLicenses.length;
@@ -108,7 +181,68 @@
         ? "Administrator (Akses Penuh)"
         : activeLicenses.length
           ? "Lifetime Aktif"
-          : "Belum Ada Lisensi";
+          : pendingOrder
+            ? "Menunggu Pembayaran"
+            : verifyOrder
+              ? "Menunggu Verifikasi"
+              : rejectedOrder
+                ? "Perlu Perbaikan"
+                : "Belum Ada Lisensi";
+    }
+
+    // 0. Priority Pending / Verification Banner at top of Member Area
+    const pendingCard = $("memberPendingOrderCard");
+    if (pendingCard) {
+      if (!isAdmin && openOrder) {
+        const payable = Number(openOrder.payableAmount || openOrder.totalAmount || 0);
+        const payUrl = `/payment/${encodeURIComponent(openOrder.orderCode)}`;
+        const pdfUrl = `/api/orders/${encodeURIComponent(openOrder.orderCode)}/agreement.pdf`;
+        const isPending = openOrder.status === "pending_payment";
+        const isVerify = openOrder.status === "awaiting_verification";
+        const isRej = openOrder.status === "rejected";
+
+        pendingCard.classList.remove("hidden");
+        pendingCard.innerHTML = `
+          <div class="card" style="border-color: ${isRej ? "#FECACA" : isPending ? "#FDE68A" : "#BFDBFE"}; background: ${isRej ? "rgba(254, 242, 242, 0.7)" : isPending ? "rgba(255, 251, 235, 0.85)" : "rgba(239, 246, 255, 0.85)"};">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
+              <div>
+                ${statusBadge(openOrder.status)}
+                <h2 style="margin:8px 0 4px; font-size:18px; color:#0F172A;">
+                  ${isPending ? "Selesaikan Pembayaran Pesanan Anda" : isVerify ? "Bukti Transfer Sedang Diverifikasi Admin" : "Perbaiki Bukti Transfer Pesanan Anda"}
+                </h2>
+                <p style="margin:0; font-size:13.5px; color:#334155;">
+                  Pesanan <strong>${esc(openOrder.orderCode)}</strong> · ${esc(openOrder.planName)} (x${openOrder.quantity}) · Total transfer <strong>${formatIdr(payable)}</strong>
+                </p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a href="${payUrl}" class="btn btn-primary btn-sm">
+                  ${isPending ? "Selesaikan Pembayaran →" : isRej ? "Unggah Ulang Bukti →" : "Lihat Status Pembayaran →"}
+                </a>
+                <a href="${pdfUrl}" class="btn btn-secondary btn-sm" download>Unduh PDF</a>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        pendingCard.classList.add("hidden");
+        pendingCard.innerHTML = "";
+      }
+    }
+
+    // Update header action button on Kunci Lisensi Saya
+    const hdrBtn = $("btnMyLicHeaderAction");
+    if (hdrBtn) {
+      if (!isAdmin && !licenses.length && openOrder) {
+        hdrBtn.href = `/payment/${encodeURIComponent(openOrder.orderCode)}`;
+        hdrBtn.textContent =
+          openOrder.status === "pending_payment"
+            ? "Selesaikan Pembayaran →"
+            : openOrder.status === "rejected"
+              ? "Perbaiki Bukti →"
+              : "Lihat Status Pembayaran";
+      } else {
+        hdrBtn.href = "/checkout";
+        hdrBtn.textContent = "+ Beli Lisensi Baru";
+      }
     }
 
     // 1. Render User's Licenses
@@ -123,11 +257,31 @@
             </div>
             <button type="button" class="btn btn-primary btn-sm" data-nav="settings">Kelola Kunci Lisensi</button>
           </div>`;
+      } else if (!licenses.length && openOrder) {
+        const payUrl = `/payment/${encodeURIComponent(openOrder.orderCode)}`;
+        const payable = Number(openOrder.payableAmount || openOrder.totalAmount || 0);
+        const isPending = openOrder.status === "pending_payment";
+        const isVerify = openOrder.status === "awaiting_verification";
+        licBox.innerHTML = `
+          <div style="padding:20px; text-align:center; border:1px dashed var(--border); border-radius:12px;">
+            <p style="margin:0 0 12px; color:var(--text-secondary);">
+              ${
+                isPending
+                  ? `Pesanan <strong>${esc(openOrder.orderCode)}</strong> (${formatIdr(payable)}) belum dibayar. Selesaikan pembayaran agar kunci lisensi Anda segera diterbitkan.`
+                  : isVerify
+                    ? `Bukti transfer untuk pesanan <strong>${esc(openOrder.orderCode)}</strong> sedang diperiksa admin. Kunci lisensi akan muncul otomatis di sini setelah diverifikasi.`
+                    : `Pesanan <strong>${esc(openOrder.orderCode)}</strong> perlu perbaikan bukti transfer sebelum lisensi dapat diaktifkan.`
+              }
+            </p>
+            <a href="${payUrl}" class="btn btn-primary btn-sm">
+              ${isPending ? "Selesaikan Pembayaran →" : isVerify ? "Lihat Detail Pembayaran" : "Unggah Ulang Bukti →"}
+            </a>
+          </div>`;
       } else if (!licenses.length) {
         licBox.innerHTML = `
           <div style="padding:20px; text-align:center; border:1px dashed var(--border); border-radius:12px;">
-            <p style="margin:0 0 12px; color:var(--text-secondary);">Anda belum memiliki kunci lisensi aktif. Beli lisensi Lifetime (Rp 149.000) untuk mulai menggunakan Arva Nexmus Desktop &amp; Bonus Eksklusif.</p>
-            <button type="button" class="btn btn-primary btn-sm" data-nav="buy-license">Beli Lisensi Sekarang</button>
+            <p style="margin:0 0 12px; color:var(--text-secondary);">Anda belum memiliki kunci lisensi aktif.</p>
+            <a href="/checkout" class="btn btn-primary btn-sm">Beli Lisensi Sekarang</a>
           </div>`;
       } else {
         licBox.innerHTML = licenses
@@ -219,55 +373,17 @@
         .join("");
     }
 
-    // 4. Render Member Orders List
+    // 4. Render Member Orders List (both on Member Area main page and Buy License page)
+    const ordersHtml = renderOrdersHtml(orders, pay);
+    const recentOrdersCard = $("memberRecentOrdersCard");
+    const myOrdersBox = $("memberMyOrdersList");
+    if (recentOrdersCard && myOrdersBox) {
+      recentOrdersCard.classList.toggle("hidden", !orders.length);
+      myOrdersBox.innerHTML = ordersHtml;
+    }
     const ordBox = $("memberOrdersList");
     if (ordBox) {
-      if (!orders.length) {
-        ordBox.innerHTML = `<p style="margin:0; color:var(--text-secondary); font-size:13.5px;">Belum ada riwayat pesanan.</p>`;
-      } else {
-        ordBox.innerHTML = orders
-          .map((o) => {
-            const waNum = String(pay.whatsappNumber || "").replace(/[^0-9]/g, "");
-            const waText = encodeURIComponent(
-              `Halo Admin Arva Nexmus, saya sudah melakukan pembayaran pesanan ${o.orderCode} (${o.planName} x${o.quantity}) sebesar ${formatIdr(o.totalAmount)}.`
-            );
-            return `
-              <div style="border:1px solid var(--border); border-radius:12px; padding:14px 16px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
-                  <div>
-                    <strong>${esc(o.orderCode)}</strong> · ${esc(o.planName)} (x${o.quantity})
-                    <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">
-                      Total: <strong>${formatIdr(o.totalAmount)}</strong> · Dibuat: ${formatDate(o.createdAt)}
-                    </div>
-                  </div>
-                  ${statusBadge(o.status)}
-                </div>
-                ${
-                  o.status === "pending_payment"
-                    ? `<div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-                        <a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Lanjutkan Pembayaran</a>
-                        <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf" class="btn btn-secondary btn-sm" download>Unduh PDF Persetujuan</a>
-                        ${waNum ? `<a href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Konfirmasi via WhatsApp</a>` : ""}
-                      </div>`
-                    : `<div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-                        <a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-secondary btn-sm">Detail Pembayaran</a>
-                        <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf?view=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Lihat PDF Persetujuan</a>
-                      </div>`
-                }
-                ${
-                  o.issuedLicenseKeys?.length
-                    ? `<div style="margin-top:10px; font-size:12.5px; color:var(--success-text);">Kunci Lisensi Terbit: <code>${o.issuedLicenseKeys.map(esc).join(", ")}</code></div>`
-                    : ""
-                }
-                ${
-                  o.status === "rejected" && o.rejectReason
-                    ? `<div style="margin-top:8px; font-size:12.5px; color:var(--danger-text);">Catatan Admin: ${esc(o.rejectReason)}</div>`
-                    : ""
-                }
-              </div>`;
-          })
-          .join("");
-      }
+      ordBox.innerHTML = ordersHtml;
     }
 
     // 5. Render Simple LMS (Catalog Cards + Active Video Player)
@@ -358,6 +474,12 @@
     const isAdmin = d.user?.role === "admin";
     const hasAccess = Boolean(d.hasActiveLicense || isAdmin);
     const bonuses = d.catalog?.bonuses || [];
+    const orders = d.orders || [];
+    const openOrder =
+      orders.find((o) => o.status === "pending_payment") ||
+      orders.find((o) => o.status === "awaiting_verification") ||
+      orders.find((o) => o.status === "rejected") ||
+      null;
     const completedSet = new Set(d.lmsCompletedIds || []);
     const doneCount = bonuses.filter((b) => completedSet.has(b.id)).length;
     const pct = bonuses.length ? Math.round((doneCount / bonuses.length) * 100) : 0;
@@ -365,7 +487,9 @@
     if ($("bonusAccessNotice")) {
       $("bonusAccessNotice").textContent = hasAccess
         ? "Klik salah satu kartu modul di bawah untuk memutar video tutorial secara penuh di laptop maupun smartphone."
-        : "Materi video terkunci — aktifkan minimal 1 lisensi Lifetime Arva Nexmus untuk membuka seluruh 7 video tutorial.";
+        : openOrder
+          ? `Materi video akan terbuka otomatis setelah pembayaran pesanan ${openOrder.orderCode} diverifikasi admin.`
+          : "Materi video terkunci — aktifkan minimal 1 lisensi Lifetime Arva Nexmus untuk membuka seluruh 7 video tutorial.";
     }
     if ($("lmsProgressText")) $("lmsProgressText").textContent = `${doneCount} / ${bonuses.length} Selesai (${pct}%)`;
     if ($("lmsProgressFill")) $("lmsProgressFill").style.width = `${pct}%`;
@@ -412,7 +536,9 @@
                   ${
                     hasAccess
                       ? `<span class="lms-watch-cta">${isDone ? "Tonton Ulang &rarr;" : "Tonton Video &rarr;"}</span>`
-                      : `<button type="button" class="btn btn-primary btn-sm" data-nav="buy-license" onclick="event.stopPropagation()">Buka dengan Lisensi</button>`
+                      : openOrder
+                        ? `<a href="/payment/${encodeURIComponent(openOrder.orderCode)}" class="btn btn-primary btn-sm" onclick="event.stopPropagation()">${openOrder.status === "pending_payment" ? "Selesaikan Pembayaran" : "Lihat Status Pesanan"}</a>`
+                        : `<a href="/checkout" class="btn btn-primary btn-sm" onclick="event.stopPropagation()">Buka dengan Lisensi</a>`
                   }
                   ${
                     isAdmin

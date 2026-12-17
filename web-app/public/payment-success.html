@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1120" />
+    <title>Pembayaran Diterima — Arva Nexmus</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("arva_theme") || localStorage.getItem("arva_nexmus_theme");
+          if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      :root {
+        --navy: #0B1120;
+        --emerald-ink: #047857;
+        --emerald-soft: #D1FAE5;
+        --primary: #2563EB;
+        --primary-hover: #1D4ED8;
+        --bg: #F5F8FC;
+        --surface: #FFFFFF;
+        --surface-2: #F8FAFC;
+        --border: #E1E8F0;
+        --text: #0F172A;
+        --muted: #516074;
+        --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+        --font-ui: "Inter", system-ui, sans-serif;
+      }
+      [data-theme="dark"] {
+        --emerald-ink: #00DFB0;
+        --emerald-soft: rgba(0, 223, 176, 0.16);
+        --primary: #3B82F6;
+        --primary-hover: #2563EB;
+        --bg: #070C17;
+        --surface: #0F172A;
+        --surface-2: #162033;
+        --border: #1E293B;
+        --text: #F8FAFC;
+        --muted: #94A3B8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.55 var(--font-ui);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header { background: var(--surface); border-bottom: 1px solid var(--border); }
+      header .wrap {
+        width: min(1060px, 92%);
+        margin: 0 auto;
+        min-height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+      .brand img { width: 32px; height: 32px; object-fit: contain; }
+      .brand strong { font: 700 17px/1 var(--font-display); }
+      .brand strong span { color: var(--emerald-ink); }
+      main {
+        flex: 1;
+        display: grid;
+        place-items: center;
+        padding: 28px 16px 48px;
+      }
+      .card {
+        width: min(480px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 32px 26px;
+        text-align: center;
+        box-shadow: 0 8px 28px rgba(11, 36, 68, 0.06);
+      }
+      .seal {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        margin: 0 auto 16px;
+        display: grid;
+        place-items: center;
+        background: var(--emerald-soft);
+        color: var(--emerald-ink);
+        font-size: 28px;
+        font-weight: 700;
+      }
+      h1 { font: 700 26px/1.2 var(--font-display); letter-spacing: -0.7px; margin: 0 0 8px; }
+      p { color: var(--muted); margin: 0 0 14px; font-size: 14.5px; }
+      .steps-box {
+        text-align: left;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 16px;
+        margin: 18px 0 22px;
+        font-size: 13.5px;
+      }
+      .steps-box ol { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
+      .steps-box li + li { margin-top: 6px; }
+      .actions { display: flex; flex-direction: column; gap: 10px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 18px;
+        border-radius: 12px;
+        font-size: 14.5px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .btn-primary { background: var(--primary); color: #FFFFFF; }
+      .btn-primary:hover { background: var(--primary-hover); }
+      .btn-secondary { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a href="/" class="brand">
+          <img src="/icons/icon-512.png" alt="Logo Arva Nexmus" />
+          <strong>ARVA <span>NEXMUS</span></strong>
+        </a>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="seal" aria-hidden="true">✓</div>
+        <h1>Terima kasih!</h1>
+        <p>Pembayaran Anda sedang dikonfirmasi secara otomatis. Akses lisensi Lifetime akan aktif begitu konfirmasi pembayaran diterima sistem.</p>
+
+        <div class="steps-box">
+          <strong>Langkah selanjutnya:</strong>
+          <ol>
+            <li>Cek kotak masuk / folder spam email yang Anda gunakan saat pembayaran untuk tautan <strong>Buat Kata Sandi &amp; Kunci Lisensi</strong>.</li>
+            <li>Jika Anda sudah memiliki akun Arva Nexmus, langsung masuk ke Member Area untuk melihat lisensi aktif.</li>
+          </ol>
+        </div>
+
+        <div class="actions">
+          <a href="/login" class="btn btn-primary">Masuk ke Member Area →</a>
+          <a href="/" class="btn btn-secondary">Kembali ke Beranda</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

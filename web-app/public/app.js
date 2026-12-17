@@ -221,6 +221,13 @@ function setSettingsTab(tab) {
 
 function navigate(page, opts = {}) {
   if (!PAGE_META[page]) page = "overview";
+  const access = window.__arvaMemberAccess;
+  if (access?.restricted && !access.allowedPages.includes(page)) {
+    page = "my-licenses";
+    if (!opts.silent) {
+      toast("Selesaikan pembayaran dan aktifkan lisensi untuk membuka menu lainnya.", "info");
+    }
+  }
   state.page = page;
   if (window.location.hash !== `#${page}`) {
     history.replaceState(null, "", `#${page}`);

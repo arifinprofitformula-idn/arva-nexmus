@@ -221,6 +221,22 @@ function findOrderByCode(codeOrId) {
   return loadStore().orders.find((o) => o.orderCode === q || o.id === q) || null;
 }
 
+function findOrderByIdempotencyKey(idempotencyKey, userId = "") {
+  const key = String(idempotencyKey || "").trim();
+  if (!key) return null;
+  return (
+    loadStore().orders.find(
+      (o) => o.idempotencyKey && o.idempotencyKey === key && (!userId || o.userId === userId)
+    ) || null
+  );
+}
+
+function findOrderByExternalId(externalOrderId) {
+  const ext = String(externalOrderId || "").trim();
+  if (!ext) return null;
+  return loadStore().orders.find((o) => o.externalOrderId === ext) || null;
+}
+
 function listAllOrders() {
   return loadStore().orders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
@@ -242,8 +258,19 @@ function createOrder({
   notes = "",
   buyerIp = "",
   buyerUserAgent = "",
+  idempotencyKey = "",
 }) {
-  const qty = Math.max(1, Math.min(20, Math.floor(Number(quantity) || 1)));
+  const idemKey = String(idempotencyKey || "").trim().slice(0, 80);
+  if (idemKey) {
+    const existing = findOrderByIdempotencyKey(idemKey, userId);
+    if (existing) {
+      return { ok: true, order: existing, deduplicated: true };
+    }
+  }
+
+  const allowedQty = [1, 2, 3, 5];
+  const rawQty = Math.floor(Number(quantity) || 1);
+  const qty = allowedQty.includes(rawQty) ? rawQty : Math.max(1, Math.min(20, rawQty));
   const withAndroid = Boolean(includeAndroid);
   const unitPrice = CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
   const totalAmount = unitPrice * qty;
@@ -255,6 +282,7 @@ function createOrder({
 
   const order = {
     id: uuidv4(),
+    idempotencyKey: idemKey || "",
     orderCode,
     agreementRef: `AGR-${orderCode}`,
     termsVersion: TERMS_VERSION,
@@ -377,6 +405,128 @@ function rejectOrder(orderId, reason = "") {
   return { ok: true, order, message: `Pesanan ${order.orderCode} ditolak.` };
 }
 
+function upsertScalevOrder({
+  externalOrderId,
+  userId = "",
+  userName = "Pelanggan",
+  userEmail = "",
+  userPhone = "",
+  quantity = 1,
+  includeAndroid = false,
+  variantUniqueId = "",
+  totalAmount = 0,
+  paymentMethod = "scalev",
+  pgReferenceId = "",
+}) {
+  const extId = String(externalOrderId || "").trim();
+  if (!extId) return { ok: false, message: "externalOrderId Scalev kosong." };
+
+  const store = loadStore();
+  let order = store.orders.find((o) => o.externalOrderId === extId);
+  const nowIso = new Date().toISOString();
+  const qty = Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
+  const withAndroid = Boolean(includeAndroid);
+  const unitPrice = CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
+  const computedTotal = totalAmount > 0 ? Math.round(Number(totalAmount)) : unitPrice * qty;
+  const planName = withAndroid
+    ? "Arva Nexmus Lifetime (Windows + Smartphone Android)"
+    : "Arva Nexmus Lifetime (Desktop Windows)";
+
+  if (order) {
+    if (userId && !order.userId) order.userId = userId;
+    if (userEmail && !order.userEmail) order.userEmail = userEmail;
+    if (userName && (!order.userName || order.userName === "Pelanggan")) order.userName = userName;
+    if (userPhone && !order.userPhone) order.userPhone = userPhone;
+    if (paymentMethod) order.paymentBank = paymentMethod;
+    if (pgReferenceId) order.pgReferenceId = pgReferenceId;
+    order.updatedAt = nowIso;
+    saveStore(store);
+    return { ok: true, order, created: false };
+  }
+
+  const orderCode = makeOrderCode();
+  order = {
+    id: uuidv4(),
+    source: "scalev",
+    externalOrderId: extId,
+    variantUniqueId: String(variantUniqueId || ""),
+    pgReferenceId: String(pgReferenceId || ""),
+    orderCode,
+    agreementRef: `AGR-${orderCode}`,
+    termsVersion: TERMS_VERSION,
+    agreedAt: nowIso,
+    userId: userId || "",
+    userName: String(userName || "Pelanggan").trim(),
+    userEmail: String(userEmail || "").trim().toLowerCase(),
+    userPhone: String(userPhone || "").trim().slice(0, 30),
+    planName,
+    quantity: qty,
+    includeAndroid: withAndroid,
+    unitPrice,
+    totalAmount: computedTotal,
+    uniqueCode: 0,
+    payableAmount: computedTotal,
+    status: "pending_payment",
+    paymentBank: String(paymentMethod || "scalev"),
+    paymentSender: String(userName || "").trim(),
+    paymentNote: `Scalev Order ${extId}`,
+    proofFile: "",
+    issuedLicenseKeys: [],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  store.orders.push(order);
+  saveStore(store);
+  return { ok: true, order, created: true };
+}
+
+/**
+ * Strictly idempotent fulfillment for paid Scalev webhook events.
+ * Calling this multiple times for the same externalOrderId NEVER issues duplicate licenses.
+ */
+function fulfillScalevOrder(params) {
+  const up = upsertScalevOrder(params);
+  if (!up.ok) return up;
+
+  const store = loadStore();
+  const order = store.orders.find((o) => o.id === up.order.id);
+  if (!order) return { ok: false, message: "Pesanan tidak ditemukan setelah upsert." };
+
+  if (order.status === "paid" && Array.isArray(order.issuedLicenseKeys) && order.issuedLicenseKeys.length > 0) {
+    return { ok: true, alreadyFulfilled: true, order, issuedKeys: order.issuedLicenseKeys };
+  }
+
+  if (params.userId) order.userId = params.userId;
+  if (params.userEmail) order.userEmail = params.userEmail;
+  if (params.userName) order.userName = params.userName;
+  if (params.paymentMethod) order.paymentBank = params.paymentMethod;
+  if (params.pgReferenceId) order.pgReferenceId = params.pgReferenceId;
+
+  const issuedKeys = [];
+  const devicesPerLicense = order.includeAndroid ? 2 : 1;
+  for (let i = 0; i < order.quantity; i++) {
+    const lic = licenseStore.createLicense({
+      ownerName: order.userName,
+      userId: order.userId,
+      maxDevices: devicesPerLicense,
+      includeAndroid: order.includeAndroid,
+      planName: order.planName,
+      expiresAt: null, // LIFETIME
+      notes: `Scalev ${order.externalOrderId} (${order.orderCode})`,
+    });
+    issuedKeys.push(lic.key);
+  }
+
+  order.status = "paid";
+  order.issuedLicenseKeys = issuedKeys;
+  order.approvedAt = new Date().toISOString();
+  order.updatedAt = new Date().toISOString();
+  saveStore(store);
+
+  return { ok: true, alreadyFulfilled: false, order, issuedKeys };
+}
+
 module.exports = {
   PROOFS_DIR,
   getCatalog,
@@ -385,6 +535,8 @@ module.exports = {
   getUserLmsProgress,
   toggleUserLmsProgress,
   findOrderByCode,
+  findOrderByIdempotencyKey,
+  findOrderByExternalId,
   listAllOrders,
   listOrdersByUser,
   createOrder,
@@ -392,4 +544,6 @@ module.exports = {
   submitPaymentProof,
   approveOrder,
   rejectOrder,
+  upsertScalevOrder,
+  fulfillScalevOrder,
 };

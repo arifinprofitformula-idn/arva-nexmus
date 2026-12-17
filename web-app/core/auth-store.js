@@ -244,6 +244,111 @@ function findUserById(id) {
   return loadStore().users.find((u) => u.id === id) || null;
 }
 
+function findUserByEmail(email) {
+  const clean = normalizeEmail(email);
+  if (!clean) return null;
+  return loadStore().users.find((u) => u.email && normalizeEmail(u.email) === clean) || null;
+}
+
+/**
+ * Ensure a Member Area account exists for a paid Scalev buyer.
+ * If newly created, generates a 24-hour password-setup link via the existing reset-password flow.
+ */
+function ensurePaidBuyerAccount({ name, email }) {
+  const cleanEmail = normalizeEmail(email);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, message: "Email pembeli tidak valid." };
+  }
+  const existing = findUserByEmail(cleanEmail);
+  if (existing) {
+    return { ok: true, user: publicUser(existing), isNewUser: false, setupToken: "" };
+  }
+
+  const store = loadStore();
+  const baseUser =
+    cleanEmail.split("@")[0].replace(/[^a-z0-9._-]/g, "").slice(0, 20) || "member";
+  let candidate = baseUser.length >= 3 ? baseUser : `usr${baseUser}`;
+  while (store.users.some((u) => normalizeUsername(u.username) === candidate)) {
+    candidate = `${baseUser.slice(0, 16)}_${crypto.randomBytes(2).toString("hex")}`;
+  }
+
+  const randomPlaceholderPassword = crypto.randomBytes(24).toString("hex");
+  const newUser = {
+    id: uuidv4(),
+    username: candidate,
+    email: cleanEmail,
+    name: String(name || "").trim() || candidate,
+    role: "user",
+    passwordHash: hashPassword(randomPlaceholderPassword),
+    createdAt: new Date().toISOString(),
+    provisionedBy: "scalev",
+  };
+  store.users.push(newUser);
+  saveStore(store);
+
+  // Create 24-hour single-use password setup token
+  const rawToken = crypto.randomBytes(24).toString("hex");
+  const tokenHash = sha256Hex(rawToken);
+  const tokens = loadResetTokens().filter((t) => t.userId !== newUser.id);
+  tokens.push({
+    userId: newUser.id,
+    email: newUser.email,
+    tokenHash,
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+  });
+  saveResetTokens(tokens);
+
+  return { ok: true, user: publicUser(newUser), isNewUser: true, setupToken: rawToken };
+}
+
+async function sendScalevAccessEmail({ user, isNewUser, setupToken, orderCode, planName, issuedKeys = [], originUrl }) {
+  if (!user?.email) return { ok: false, skipped: true };
+  const store = loadStore();
+  const resendKey = process.env.RESEND_API_KEY || store.portalConfig?.emailConfig?.resendApiKey || "";
+  if (!resendKey) return { ok: false, skipped: true, reason: "RESEND_API_KEY belum diatur" };
+
+  const fromEmail =
+    process.env.MAIL_FROM ||
+    store.portalConfig?.emailConfig?.fromEmail ||
+    "Arva Nexmus <noreply@arvakreasidigital.tech>";
+  const base = String(originUrl || process.env.APP_BASE_URL || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "");
+  const ctaUrl = isNewUser && setupToken ? `${base}/reset-password?token=${setupToken}` : `${base}/login`;
+  const ctaLabel = isNewUser && setupToken ? "Buat Kata Sandi & Masuk" : "Masuk ke Member Area";
+  const keysHtml = issuedKeys.length
+    ? `<div style="margin:16px 0;padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;">
+        <div style="font-size:12px;color:#475569;margin-bottom:4px;">Kunci Lisensi Lifetime Anda:</div>
+        <div style="font-family:Consolas,monospace;font-size:15px;font-weight:700;color:#2563EB;">${issuedKeys.join("<br/>")}</div>
+      </div>`
+    : "";
+
+  try {
+    await postResendEmail({
+      apiKey: resendKey,
+      from: fromEmail,
+      to: user.email,
+      subject: isNewUser
+        ? `Akses Arva Nexmus Aktif — Buat Kata Sandi (${orderCode})`
+        : `Lisensi Arva Nexmus Anda Sudah Aktif (${orderCode})`,
+      html: `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0F172A;">
+        <h2 style="margin:0 0 10px;">Pembayaran Lunas · Akses Aktif</h2>
+        <p>Halo <strong>${user.name || user.username}</strong>,</p>
+        <p>Terima kasih atas pembelian <strong>${planName}</strong> (Pesanan <strong>${orderCode}</strong>). Lisensi Lifetime Anda sudah aktif di Member Area.</p>
+        ${keysHtml}
+        <p>${
+          isNewUser
+            ? "Klik tombol di bawah ini untuk membuat kata sandi akun Member Area Anda (tautan berlaku 24 jam):"
+            : "Silakan masuk ke Member Area untuk mengunduh aplikasi dan melihat kunci lisensi Anda:"
+        }</p>
+        <p style="margin:22px 0;"><a href="${ctaUrl}" style="background:#2563EB;color:#FFFFFF;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;display:inline-block;">${ctaLabel}</a></p>
+        <p style="font-size:12px;color:#64748B;">Jika tautan kedaluwarsa, Anda dapat menggunakan menu Lupa Kata Sandi di halaman login dengan email ini.</p>
+      </div>`,
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}
+
 function normalizeUsername(raw) {
   return String(raw || "").trim().toLowerCase();
 }
@@ -722,6 +827,9 @@ module.exports = {
   setAllowSelfRegister,
   listUsers,
   findUserById,
+  findUserByEmail,
+  ensurePaidBuyerAccount,
+  sendScalevAccessEmail,
   registerUser,
   deleteUser,
   authenticate,
