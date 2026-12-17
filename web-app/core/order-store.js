@@ -237,8 +237,354 @@ function findOrderByExternalId(externalOrderId) {
   return loadStore().orders.find((o) => o.externalOrderId === ext) || null;
 }
 
+const inFlightOrderIds = new Set();
+
+function maskEmail(email) {
+  const s = String(email || "").trim();
+  if (!s || !s.includes("@")) return "";
+  const [local, domain] = s.split("@");
+  if (!local) return `•••@${domain}`;
+  const keep = local.length <= 2 ? local[0] : local.slice(0, 2);
+  return `${keep}•••@${domain}`;
+}
+
+function maskPhone(phone) {
+  const digits = String(phone || "").replace(/[^0-9+]/g, "");
+  if (!digits) return "";
+  if (digits.length <= 4) return "••••";
+  return `${digits.slice(0, 3)}•••${digits.slice(-3)}`;
+}
+
+function maskLicenseKey(key) {
+  const s = String(key || "").trim();
+  if (!s) return "";
+  const parts = s.split("-");
+  if (parts.length >= 4) {
+    return `${parts[0]}-••••-••••-${parts[parts.length - 1]}`;
+  }
+  if (s.length <= 6) return "••••";
+  return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+}
+
+function normalizeOrder(o) {
+  if (!o) return null;
+  const qty = Math.max(1, Math.floor(Number(o.quantity) || 1));
+  const issuedArr = Array.isArray(o.issuedLicenseKeys) ? o.issuedLicenseKeys.filter(Boolean) : [];
+  const issuedCount = issuedArr.length;
+
+  let paymentStatus = o.paymentStatus;
+  if (!paymentStatus) {
+    if (o.status === "paid") paymentStatus = "verified";
+    else if (o.status === "awaiting_verification") paymentStatus = "submitted";
+    else if (o.status === "needs_followup") paymentStatus = "needs_followup";
+    else if (o.status === "rejected") paymentStatus = "rejected";
+    else paymentStatus = "unpaid";
+  }
+
+  let issuanceStatus = o.issuanceStatus;
+  if (!issuanceStatus) {
+    if (paymentStatus === "verified") {
+      if (issuedCount >= qty) issuanceStatus = "issued";
+      else if (issuedCount > 0) issuanceStatus = "partial";
+      else issuanceStatus = "failed";
+    } else {
+      issuanceStatus = "pending";
+    }
+  }
+
+  const storedPayable = Number(o.payableAmount ?? o.totalAmount ?? 0);
+  const storedBase = Number(o.totalAmount ?? storedPayable);
+  const storedUnique = o.uniqueCode !== undefined && o.uniqueCode !== null ? Number(o.uniqueCode) : null;
+
+  return {
+    ...o,
+    quantity: qty,
+    paymentStatus,
+    issuanceStatus,
+    issuedCount,
+    baseAmount: storedBase,
+    uniqueCode: storedUnique,
+    payableAmount: storedPayable,
+    receivedAmount: o.receivedAmount !== undefined && o.receivedAmount !== null ? Number(o.receivedAmount) : null,
+    bankReference: String(o.bankReference || "").trim(),
+    internalNote: String(o.internalNote || "").trim(),
+    customerMessage: String(o.customerMessage || "").trim(),
+    activityLog: Array.isArray(o.activityLog) ? o.activityLog : [],
+    paymentDestination: o.paymentDestination || null,
+  };
+}
+
+function getOrderGroup(norm) {
+  if (norm.paymentStatus === "needs_followup") return "follow";
+  if (norm.paymentStatus === "verified" && (norm.issuanceStatus === "partial" || norm.issuanceStatus === "failed")) {
+    return "follow";
+  }
+  if (norm.paymentStatus === "submitted") return "review";
+  if (norm.paymentStatus === "unpaid") return "wait";
+  if (norm.paymentStatus === "verified" && norm.issuanceStatus === "issued") return "issued";
+  if (norm.paymentStatus === "rejected") return "rejected";
+  return "wait";
+}
+
+function appendActivity(order, { actor, action, fromStatus, toStatus, result = "ok", reason = "" }) {
+  if (!Array.isArray(order.activityLog)) order.activityLog = [];
+  order.activityLog.unshift({
+    at: new Date().toISOString(),
+    actorId: actor?.userId || "system",
+    actorName: actor?.name || actor?.username || "Sistem",
+    action: String(action || "").slice(0, 80),
+    fromStatus: String(fromStatus || "").slice(0, 40),
+    toStatus: String(toStatus || "").slice(0, 40),
+    result: String(result || "ok").slice(0, 32),
+    reason: String(reason || "").trim().slice(0, 240),
+  });
+  order.activityLog = order.activityLog.slice(0, 50);
+}
+
+function findDuplicateRefOrders(targetOrder, allOrders) {
+  const refs = new Set();
+  if (targetOrder.bankReference) refs.add(targetOrder.bankReference.toLowerCase());
+  if (targetOrder.pgReferenceId) refs.add(String(targetOrder.pgReferenceId).trim().toLowerCase());
+  if (targetOrder.externalOrderId) refs.add(String(targetOrder.externalOrderId).trim().toLowerCase());
+  if (refs.size === 0) return [];
+  return allOrders
+    .filter((other) => {
+      if (other.id === targetOrder.id) return false;
+      const otherRefs = [other.bankReference, other.pgReferenceId, other.externalOrderId]
+        .map((v) => String(v || "").trim().toLowerCase())
+        .filter(Boolean);
+      return otherRefs.some((r) => refs.has(r));
+    })
+    .map((o) => o.orderCode);
+}
+
+function toAdminListRow(rawOrder, allOrders) {
+  const o = normalizeOrder(rawOrder);
+  const group = getOrderGroup(o);
+  const duplicateRefs = findDuplicateRefOrders(o, allOrders);
+  return {
+    id: o.id,
+    orderCode: o.orderCode,
+    source: o.source || "manual",
+    externalOrderId: o.externalOrderId || "",
+    bankReference: o.bankReference || "",
+    pgReferenceId: o.pgReferenceId || "",
+    customerName: o.userName || "Pelanggan",
+    customerEmailMasked: maskEmail(o.userEmail),
+    customerPhoneMasked: maskPhone(o.userPhone),
+    paymentSender: o.paymentSender || "",
+    planName: o.planName,
+    includeAndroid: Boolean(o.includeAndroid),
+    quantity: o.quantity,
+    baseAmount: o.baseAmount,
+    uniqueCode: o.uniqueCode,
+    payableAmount: o.payableAmount,
+    receivedAmount: o.receivedAmount,
+    status: o.status,
+    paymentStatus: o.paymentStatus,
+    issuanceStatus: o.issuanceStatus,
+    group,
+    issuedCount: o.issuedCount,
+    hasProof: Boolean(o.proofFile),
+    duplicateRefCount: duplicateRefs.length,
+    createdAt: o.createdAt,
+    submittedAt: o.submittedAt || null,
+    updatedAt: o.updatedAt,
+    verifiedAt: o.verifiedAt || o.approvedAt || null,
+  };
+}
+
+function toAdminOrderDetail(rawOrder, allOrders) {
+  const o = normalizeOrder(rawOrder);
+  const group = getOrderGroup(o);
+  const duplicateRefs = findDuplicateRefOrders(o, allOrders);
+  const devicesPerLicense = o.includeAndroid ? 2 : 1;
+  const linkedLicenses = licenseStore.listLicensesByOrder(o.id);
+  const issuedSummary =
+    linkedLicenses.length > 0
+      ? linkedLicenses.map((l, idx) => ({
+          id: l.id,
+          unitIndex: l.unitIndex || idx + 1,
+          keyMasked: maskLicenseKey(l.key),
+          active: Boolean(l.active),
+          maxDevices: l.maxDevices,
+          devicesUsed: Array.isArray(l.devices) ? l.devices.length : 0,
+          createdAt: l.createdAt,
+        }))
+      : (o.issuedLicenseKeys || []).map((k, idx) => ({
+          id: "",
+          unitIndex: idx + 1,
+          keyMasked: maskLicenseKey(k),
+          active: true,
+          maxDevices: devicesPerLicense,
+          devicesUsed: 0,
+          createdAt: o.approvedAt || o.updatedAt,
+        }));
+
+  const canVerifySubmitted = o.paymentStatus === "submitted" || o.paymentStatus === "needs_followup";
+  const canManualReconcile = o.paymentStatus === "unpaid";
+  const canRetryIssuance =
+    o.paymentStatus === "verified" &&
+    (o.issuanceStatus === "partial" || o.issuanceStatus === "failed") &&
+    o.issuedCount < o.quantity;
+  const canRequestFollowup =
+    o.paymentStatus === "submitted" || o.paymentStatus === "unpaid" || o.paymentStatus === "needs_followup";
+  const canReject = o.paymentStatus !== "verified" && o.status !== "paid" && o.paymentStatus !== "rejected";
+
+  return {
+    id: o.id,
+    orderCode: o.orderCode,
+    agreementRef: o.agreementRef || `AGR-${o.orderCode}`,
+    termsVersion: o.termsVersion || TERMS_VERSION,
+    agreedAt: o.agreedAt || o.createdAt,
+    source: o.source || "manual",
+    externalOrderId: o.externalOrderId || "",
+    pgReferenceId: o.pgReferenceId || "",
+    bankReference: o.bankReference || "",
+    customer: {
+      userId: o.userId || "",
+      name: o.userName || "Pelanggan",
+      email: o.userEmail || "",
+      emailMasked: maskEmail(o.userEmail),
+      phone: o.userPhone || "",
+      phoneMasked: maskPhone(o.userPhone),
+    },
+    product: {
+      planName: o.planName,
+      includeAndroid: Boolean(o.includeAndroid),
+      quantity: o.quantity,
+      devicesPerLicense,
+      totalDeviceSlots: devicesPerLicense * o.quantity,
+      unitPrice: Number(o.unitPrice || 0),
+    },
+    amounts: {
+      baseAmount: o.baseAmount,
+      uniqueCode: o.uniqueCode,
+      payableAmount: o.payableAmount,
+      receivedAmount: o.receivedAmount,
+    },
+    payment: {
+      method: o.paymentBank || (o.source === "scalev" ? "Scalev Payment" : "Transfer Bank"),
+      senderName: o.paymentSender || "",
+      note: o.paymentNote || "",
+      submittedAt: o.submittedAt || null,
+      hasProof: Boolean(o.proofFile),
+      proofUrl: o.proofFile ? `/api/orders/${encodeURIComponent(o.orderCode)}/proof-image` : "",
+      destination: o.paymentDestination || null,
+    },
+    documents: {
+      agreementPdfUrl: `/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf?view=1`,
+      agreementPdfDownloadUrl: `/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf`,
+    },
+    status: o.status,
+    paymentStatus: o.paymentStatus,
+    issuanceStatus: o.issuanceStatus,
+    group,
+    issuedCount: o.issuedCount,
+    remainingUnits: Math.max(0, o.quantity - o.issuedCount),
+    issuedLicenses: issuedSummary,
+    duplicateRefs,
+    internalNote: o.internalNote || "",
+    customerMessage: o.customerMessage || "",
+    rejectReason: o.rejectReason || "",
+    verifiedAt: o.verifiedAt || o.approvedAt || null,
+    verifiedBy: o.verifiedBy || null,
+    createdAt: o.createdAt,
+    updatedAt: o.updatedAt,
+    expiresAt: o.expiresAt || null,
+    activityLog: o.activityLog,
+    allowedActions: {
+      canVerifySubmitted,
+      canManualReconcile,
+      canRetryIssuance,
+      canRequestFollowup,
+      canReject,
+    },
+  };
+}
+
 function listAllOrders() {
   return loadStore().orders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+function listAdminOrders({ status = "all", q = "", product = "all", period = "all" } = {}) {
+  const rawOrders = loadStore().orders;
+  const rows = rawOrders.map((o) => toAdminListRow(o, rawOrders));
+
+  const query = String(q || "").trim().toLowerCase();
+  const now = Date.now();
+
+  const matchesNonStatus = (r) => {
+    if (product === "windows" && r.includeAndroid) return false;
+    if (product === "bundle" && !r.includeAndroid) return false;
+    if (period === "today") {
+      const d = new Date(r.createdAt);
+      const t = new Date();
+      if (d.toDateString() !== t.toDateString()) return false;
+    } else if (period === "7d") {
+      if (now - new Date(r.createdAt).getTime() > 7 * 24 * 60 * 60 * 1000) return false;
+    } else if (period === "30d") {
+      if (now - new Date(r.createdAt).getTime() > 30 * 24 * 60 * 60 * 1000) return false;
+    }
+    if (query) {
+      const hay = `${r.orderCode} ${r.customerName} ${r.paymentSender} ${r.externalOrderId} ${r.bankReference} ${r.pgReferenceId}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  };
+
+  // Global counts for sidebar badge (unique orders awaiting admin payment review ONLY)
+  const pendingReviewBadge = rows.filter((r) => r.group === "review").length;
+
+  // Pool matching search/product/period so KPI cards reflect active scope
+  const pool = rows.filter(matchesNonStatus);
+  const summary = {
+    review: pool.filter((r) => r.group === "review").length,
+    wait: pool.filter((r) => r.group === "wait").length,
+    issued: pool.filter((r) => r.group === "issued").length,
+    follow: pool.filter((r) => r.group === "follow").length,
+    rejected: pool.filter((r) => r.group === "rejected").length,
+    total: pool.length,
+    pendingReviewBadge,
+  };
+
+  let filtered = status === "all" ? pool : pool.filter((r) => r.group === status);
+
+  // Priority queue: pending review / follow-up sorted oldest-waiting first; others newest first
+  if (status === "review" || status === "follow") {
+    filtered = [...filtered].sort(
+      (a, b) => new Date(a.submittedAt || a.createdAt) - new Date(b.submittedAt || b.createdAt)
+    );
+  } else {
+    filtered = [...filtered].sort((a, b) => {
+      const prio = { review: 0, follow: 1, wait: 2, issued: 3, rejected: 4 };
+      const pa = prio[a.group] ?? 5;
+      const pb = prio[b.group] ?? 5;
+      if (status === "all" && pa !== pb && (pa <= 1 || pb <= 1)) {
+        return pa - pb;
+      }
+      if (pa <= 1 && pb <= 1) {
+        return new Date(a.submittedAt || a.createdAt) - new Date(b.submittedAt || b.createdAt);
+      }
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+  }
+
+  return {
+    orders: filtered,
+    summary,
+    syncedAt: new Date().toISOString(),
+    timezone: "Asia/Jakarta",
+  };
+}
+
+function getAdminOrderDetail(idOrCode) {
+  const q = String(idOrCode || "").trim();
+  if (!q) return null;
+  const allOrders = loadStore().orders;
+  const found = allOrders.find((o) => o.id === q || o.orderCode === q);
+  if (!found) return null;
+  return toAdminOrderDetail(found, allOrders);
 }
 
 function listOrdersByUser(userId) {
@@ -259,6 +605,7 @@ function createOrder({
   buyerIp = "",
   buyerUserAgent = "",
   idempotencyKey = "",
+  paymentDestination = null,
 }) {
   const idemKey = String(idempotencyKey || "").trim().slice(0, 80);
   if (idemKey) {
@@ -279,6 +626,16 @@ function createOrder({
   const orderCode = makeOrderCode();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+  const destSnapshot =
+    paymentDestination && typeof paymentDestination === "object"
+      ? {
+          bankName: String(paymentDestination.bankName || "").trim(),
+          accountNumber: String(paymentDestination.accountNumber || "").trim(),
+          accountHolder: String(paymentDestination.accountHolder || "").trim(),
+          capturedAt: now.toISOString(),
+        }
+      : null;
 
   const order = {
     id: uuidv4(),
@@ -302,13 +659,32 @@ function createOrder({
     totalAmount,
     uniqueCode,
     payableAmount,
+    receivedAmount: null,
     expiresAt,
-    status: "pending_payment", // pending_payment | awaiting_verification | paid | rejected
+    status: "pending_payment", // pending_payment | awaiting_verification | needs_followup | paid | rejected
+    paymentStatus: "unpaid", // unpaid | submitted | needs_followup | verified | rejected
+    issuanceStatus: "pending", // pending | partial | issued | failed
+    paymentDestination: destSnapshot,
     paymentBank: "",
     paymentSender: "",
     paymentNote: String(notes || "").trim(),
+    bankReference: "",
     proofFile: "",
+    internalNote: "",
+    customerMessage: "",
     issuedLicenseKeys: [],
+    activityLog: [
+      {
+        at: now.toISOString(),
+        actorId: userId || "customer",
+        actorName: String(userName || "Pelanggan").trim(),
+        action: "order_created",
+        fromStatus: "",
+        toStatus: "unpaid",
+        result: "ok",
+        reason: `Pesanan dibuat (${qty} lisensi)`,
+      },
+    ],
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
@@ -323,14 +699,27 @@ function submitPaymentProof(codeOrId, userId, { bankName = "", senderName = "", 
   const store = loadStore();
   const order = store.orders.find((o) => (o.orderCode === codeOrId || o.id === codeOrId) && o.userId === userId);
   if (!order) return { ok: false, message: "Pesanan tidak ditemukan." };
-  if (order.status === "paid") return { ok: false, message: "Pesanan ini sudah lunas." };
+  if (order.status === "paid" || order.paymentStatus === "verified") {
+    return { ok: false, message: "Pesanan ini sudah lunas." };
+  }
 
+  const prevStatus = order.paymentStatus || order.status;
   if (bankName) order.paymentBank = String(bankName).trim().slice(0, 120);
   order.paymentSender = String(senderName || order.userName).trim().slice(0, 80);
   if (paymentNote) order.paymentNote = String(paymentNote).trim().slice(0, 300);
   if (proofFile) order.proofFile = path.basename(String(proofFile));
   order.status = "awaiting_verification";
-  order.updatedAt = new Date().toISOString();
+  order.paymentStatus = "submitted";
+  order.submittedAt = new Date().toISOString();
+  order.updatedAt = order.submittedAt;
+  appendActivity(order, {
+    actor: { userId, name: order.userName },
+    action: "proof_submitted",
+    fromStatus: prevStatus,
+    toStatus: "submitted",
+    result: "ok",
+    reason: proofFile ? "Bukti transfer diunggah pelanggan" : "Konfirmasi pembayaran dikirim pelanggan",
+  });
   saveStore(store);
   return {
     ok: true,
@@ -343,12 +732,25 @@ function confirmPayment(orderId, userId, { senderName = "", paymentNote = "" }) 
   const store = loadStore();
   const order = store.orders.find((o) => o.id === orderId && o.userId === userId);
   if (!order) return { ok: false, message: "Pesanan tidak ditemukan." };
-  if (order.status === "paid") return { ok: false, message: "Pesanan ini sudah lunas." };
+  if (order.status === "paid" || order.paymentStatus === "verified") {
+    return { ok: false, message: "Pesanan ini sudah lunas." };
+  }
 
+  const prevStatus = order.paymentStatus || order.status;
   order.paymentSender = String(senderName || order.userName).trim().slice(0, 80);
   order.paymentNote = String(paymentNote || "").trim().slice(0, 300);
   order.status = "awaiting_verification";
-  order.updatedAt = new Date().toISOString();
+  order.paymentStatus = "submitted";
+  order.submittedAt = new Date().toISOString();
+  order.updatedAt = order.submittedAt;
+  appendActivity(order, {
+    actor: { userId, name: order.userName },
+    action: "payment_confirmed_by_customer",
+    fromStatus: prevStatus,
+    toStatus: "submitted",
+    result: "ok",
+    reason: "Konfirmasi transfer dikirim pelanggan",
+  });
   saveStore(store);
   return {
     ok: true,
@@ -357,52 +759,373 @@ function confirmPayment(orderId, userId, { senderName = "", paymentNote = "" }) 
   };
 }
 
-function approveOrder(orderId) {
-  const store = loadStore();
-  const order = store.orders.find((o) => o.id === orderId);
-  if (!order) return { ok: false, message: "Pesanan tidak ditemukan." };
-  if (order.status === "paid") return { ok: false, message: "Pesanan sudah disetujui sebelumnya." };
-
-  const issuedKeys = [];
+function issueMissingLicensesForOrder(order, { simulateFailAfter = null } = {}) {
+  const qty = Math.max(1, Math.floor(Number(order.quantity) || 1));
   const devicesPerLicense = order.includeAndroid ? 2 : 1;
-  for (let i = 0; i < order.quantity; i++) {
-    const lic = licenseStore.createLicense({
-      ownerName: order.userName,
-      userId: order.userId,
-      maxDevices: devicesPerLicense,
-      includeAndroid: order.includeAndroid,
-      planName: order.planName,
-      expiresAt: null, // LIFETIME
-      notes: `Order ${order.orderCode}`,
-    });
-    issuedKeys.push(lic.key);
+  const existingLicenses = licenseStore.listLicensesByOrder(order.id);
+  const existingKeys = new Set(Array.isArray(order.issuedLicenseKeys) ? order.issuedLicenseKeys : []);
+  for (const lic of existingLicenses) {
+    existingKeys.add(lic.key);
   }
 
-  order.status = "paid";
-  order.issuedLicenseKeys = issuedKeys;
-  order.approvedAt = new Date().toISOString();
+  let newlyIssued = 0;
+  let errorMsg = "";
+
+  for (let i = 1; i <= qty; i++) {
+    if (simulateFailAfter !== null && i > Number(simulateFailAfter)) {
+      errorMsg = "Simulasi kegagalan parsial saat menerbitkan unit lisensi.";
+      break;
+    }
+    try {
+      const lic = licenseStore.createLicense({
+        ownerName: order.userName,
+        userId: order.userId,
+        maxDevices: devicesPerLicense,
+        includeAndroid: order.includeAndroid,
+        planName: order.planName,
+        expiresAt: null, // LIFETIME
+        notes: `Order ${order.orderCode} (#${i}/${qty})`,
+        orderId: order.id,
+        unitIndex: i,
+      });
+      if (!lic._existing) newlyIssued += 1;
+      existingKeys.add(lic.key);
+    } catch (err) {
+      errorMsg = err?.message || "Gagal menerbitkan sebagian lisensi.";
+      break;
+    }
+  }
+
+  const allKeys = Array.from(existingKeys);
+  order.issuedLicenseKeys = allKeys;
+  if (allKeys.length >= qty) {
+    order.issuanceStatus = "issued";
+  } else if (allKeys.length > 0) {
+    order.issuanceStatus = "partial";
+  } else {
+    order.issuanceStatus = "failed";
+  }
+
+  return {
+    allKeys,
+    newlyIssued,
+    issuedCount: allKeys.length,
+    quantity: qty,
+    issuanceStatus: order.issuanceStatus,
+    errorMsg,
+  };
+}
+
+function verifyAndIssueOrder(
+  orderId,
+  {
+    actor = null,
+    receivedAmount = null,
+    bankReference = "",
+    manualReconcile = false,
+    internalNote = "",
+    simulateFailAfter = null,
+  } = {}
+) {
+  const store = loadStore();
+  const order = store.orders.find((o) => o.id === orderId || o.orderCode === orderId);
+  if (!order) return { ok: false, status: 404, message: "Pesanan tidak ditemukan." };
+
+  if (inFlightOrderIds.has(order.id)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "LOCKED",
+      message: "Pesanan sedang diproses oleh permintaan lain. Muat ulang sebentar lagi.",
+    };
+  }
+
+  const norm = normalizeOrder(order);
+  if (norm.paymentStatus === "verified" && norm.issuanceStatus === "issued") {
+    return {
+      ok: true,
+      alreadyIssued: true,
+      order: toAdminOrderDetail(order, store.orders),
+      message: `Pesanan ${order.orderCode} sudah terverifikasi dan seluruh ${norm.quantity} lisensi telah terbit.`,
+    };
+  }
+  if (norm.paymentStatus === "verified" && (norm.issuanceStatus === "partial" || norm.issuanceStatus === "failed")) {
+    return {
+      ok: false,
+      status: 409,
+      code: "USE_RETRY_ISSUANCE",
+      message: "Pembayaran pesanan ini sudah terverifikasi. Gunakan tombol 'Terbitkan sisa lisensi' untuk menyelesaikan penerbitan.",
+    };
+  }
+  if (norm.paymentStatus === "rejected") {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_STATE",
+      message: "Pesanan yang sudah ditolak tidak dapat langsung diverifikasi.",
+    };
+  }
+
+  const cleanRef = String(bankReference || order.bankReference || "").trim().slice(0, 120);
+  if (norm.paymentStatus === "unpaid") {
+    if (!manualReconcile || (!cleanRef && !order.proofFile)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "PROOF_OR_REF_REQUIRED",
+        message: "Pesanan belum memiliki bukti pembayaran. Gunakan rekonsiliasi manual dengan menyertakan referensi mutasi bank yang cocok.",
+      };
+    }
+  }
+
+  const expectedAmount = norm.payableAmount;
+  const parsedReceived =
+    receivedAmount !== null && receivedAmount !== undefined && receivedAmount !== ""
+      ? Math.round(Number(receivedAmount))
+      : expectedAmount;
+
+  if (!Number.isFinite(parsedReceived) || parsedReceived <= 0) {
+    return { ok: false, status: 400, message: "Nominal dana masuk tidak valid." };
+  }
+  if (parsedReceived !== expectedAmount) {
+    return {
+      ok: false,
+      status: 400,
+      code: "AMOUNT_MISMATCH",
+      message: `Nominal dana masuk (Rp ${parsedReceived.toLocaleString("id-ID")}) tidak cocok dengan tagihan akhir (Rp ${expectedAmount.toLocaleString("id-ID")}). Gunakan alur Perlu tindak lanjut.`,
+    };
+  }
+
+  inFlightOrderIds.add(order.id);
+  try {
+    const prevStatus = norm.paymentStatus;
+    const nowIso = new Date().toISOString();
+
+    // Persist payment verification FIRST so payment state is never lost if issuance partially fails
+    order.paymentStatus = "verified";
+    order.status = "paid";
+    order.receivedAmount = parsedReceived;
+    if (cleanRef) order.bankReference = cleanRef;
+    if (internalNote) order.internalNote = String(internalNote).trim().slice(0, 400);
+    order.verifiedAt = nowIso;
+    order.approvedAt = nowIso;
+    order.verifiedBy = actor?.name || actor?.username || "Administrator";
+    order.updatedAt = nowIso;
+
+    appendActivity(order, {
+      actor,
+      action: manualReconcile ? "payment_reconciled_manual" : "payment_verified",
+      fromStatus: prevStatus,
+      toStatus: "verified",
+      result: "ok",
+      reason: cleanRef ? `Ref mutasi: ${cleanRef}` : "Nominal cocok dengan tagihan akhir",
+    });
+    saveStore(store);
+
+    const issueRes = issueMissingLicensesForOrder(order, { simulateFailAfter });
+    order.updatedAt = new Date().toISOString();
+    appendActivity(order, {
+      actor,
+      action: "licenses_issued",
+      fromStatus: "pending",
+      toStatus: issueRes.issuanceStatus,
+      result: issueRes.issuanceStatus === "issued" ? "ok" : "partial_or_failed",
+      reason:
+        issueRes.issuanceStatus === "issued"
+          ? `${issueRes.issuedCount} dari ${issueRes.quantity} lisensi berhasil diterbitkan`
+          : `Terbit ${issueRes.issuedCount}/${issueRes.quantity} lisensi (${issueRes.errorMsg || "perlu lanjutan"})`,
+    });
+    saveStore(store);
+
+    const detail = toAdminOrderDetail(order, store.orders);
+    return {
+      ok: true,
+      order: detail,
+      issuedCount: issueRes.issuedCount,
+      issuanceStatus: issueRes.issuanceStatus,
+      message:
+        issueRes.issuanceStatus === "issued"
+          ? `Pembayaran ${order.orderCode} terverifikasi dan ${issueRes.issuedCount} lisensi berhasil diterbitkan.`
+          : `Pembayaran terverifikasi, namun baru ${issueRes.issuedCount} dari ${issueRes.quantity} lisensi yang terbit. Gunakan 'Periksa sisa lisensi' untuk melanjutkan.`,
+    };
+  } finally {
+    inFlightOrderIds.delete(order.id);
+  }
+}
+
+function retryLicenseIssuance(orderId, { actor = null } = {}) {
+  const store = loadStore();
+  const order = store.orders.find((o) => o.id === orderId || o.orderCode === orderId);
+  if (!order) return { ok: false, status: 404, message: "Pesanan tidak ditemukan." };
+
+  const norm = normalizeOrder(order);
+  if (norm.paymentStatus !== "verified") {
+    return {
+      ok: false,
+      status: 400,
+      message: "Penerbitan lanjutan hanya dapat dijalankan untuk pesanan yang pembayarannya sudah terverifikasi.",
+    };
+  }
+  if (norm.issuanceStatus === "issued" && norm.issuedCount >= norm.quantity) {
+    return {
+      ok: true,
+      alreadyIssued: true,
+      order: toAdminOrderDetail(order, store.orders),
+      message: `Seluruh ${norm.quantity} lisensi untuk ${order.orderCode} sudah terbit.`,
+    };
+  }
+  if (inFlightOrderIds.has(order.id)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "LOCKED",
+      message: "Penerbitan lisensi sedang berlangsung di sesi lain.",
+    };
+  }
+
+  inFlightOrderIds.add(order.id);
+  try {
+    const prevIssuance = norm.issuanceStatus;
+    const issueRes = issueMissingLicensesForOrder(order);
+    order.updatedAt = new Date().toISOString();
+    appendActivity(order, {
+      actor,
+      action: "licenses_retry_issued",
+      fromStatus: prevIssuance,
+      toStatus: issueRes.issuanceStatus,
+      result: issueRes.issuanceStatus === "issued" ? "ok" : "partial_or_failed",
+      reason: `Menerbitkan ${issueRes.newlyIssued} lisensi tambahan (total ${issueRes.issuedCount}/${issueRes.quantity})`,
+    });
+    saveStore(store);
+
+    return {
+      ok: true,
+      order: toAdminOrderDetail(order, store.orders),
+      newlyIssued: issueRes.newlyIssued,
+      issuedCount: issueRes.issuedCount,
+      issuanceStatus: issueRes.issuanceStatus,
+      message:
+        issueRes.issuanceStatus === "issued"
+          ? `${issueRes.newlyIssued} sisa lisensi berhasil diterbitkan (total ${issueRes.issuedCount}/${issueRes.quantity}).`
+          : `Baru ${issueRes.issuedCount}/${issueRes.quantity} lisensi terbit. Coba lagi atau periksa log server.`,
+    };
+  } finally {
+    inFlightOrderIds.delete(order.id);
+  }
+}
+
+function markNeedsFollowup(
+  orderId,
+  { actor = null, reason = "", internalNote = "", customerMessage = "", receivedAmount = null, bankReference = "" } = {}
+) {
+  const store = loadStore();
+  const order = store.orders.find((o) => o.id === orderId || o.orderCode === orderId);
+  if (!order) return { ok: false, status: 404, message: "Pesanan tidak ditemukan." };
+
+  const norm = normalizeOrder(order);
+  if (norm.paymentStatus === "verified") {
+    return {
+      ok: false,
+      status: 400,
+      message: "Pembayaran pesanan ini sudah terverifikasi.",
+    };
+  }
+  if (norm.paymentStatus === "rejected") {
+    return { ok: false, status: 400, message: "Pesanan yang sudah ditolak tidak dapat dipindahkan ke tindak lanjut." };
+  }
+
+  const cleanCustomerMsg = String(customerMessage || reason || "").trim().slice(0, 260);
+  const cleanInternal = String(internalNote || "").trim().slice(0, 400);
+  if (!cleanCustomerMsg && !cleanInternal) {
+    return { ok: false, status: 400, message: "Tuliskan alasan atau pesan tindak lanjut terlebih dahulu." };
+  }
+
+  const prevStatus = norm.paymentStatus;
+  order.paymentStatus = "needs_followup";
+  order.status = "needs_followup";
+  order.customerMessage = cleanCustomerMsg;
+  if (cleanInternal) order.internalNote = cleanInternal;
+  if (receivedAmount !== null && receivedAmount !== undefined && receivedAmount !== "") {
+    const num = Math.round(Number(receivedAmount));
+    if (Number.isFinite(num) && num >= 0) order.receivedAmount = num;
+  }
+  if (bankReference) order.bankReference = String(bankReference).trim().slice(0, 120);
   order.updatedAt = new Date().toISOString();
+
+  appendActivity(order, {
+    actor,
+    action: "marked_needs_followup",
+    fromStatus: prevStatus,
+    toStatus: "needs_followup",
+    result: "ok",
+    reason: cleanCustomerMsg || cleanInternal,
+  });
   saveStore(store);
 
   return {
     ok: true,
-    order,
-    issuedKeys,
-    message: `Pesanan ${order.orderCode} disetujui. ${issuedKeys.length} kunci lisensi Lifetime berhasil diterbitkan ke akun ${order.userName}.`,
+    order: toAdminOrderDetail(order, store.orders),
+    message: `Pesanan ${order.orderCode} ditandai perlu tindak lanjut.`,
   };
 }
 
-function rejectOrder(orderId, reason = "") {
-  const store = loadStore();
-  const order = store.orders.find((o) => o.id === orderId);
-  if (!order) return { ok: false, message: "Pesanan tidak ditemukan." };
-  if (order.status === "paid") return { ok: false, message: "Pesanan yang sudah lunas tidak dapat ditolak." };
+function approveOrder(orderId, actor = null) {
+  return verifyAndIssueOrder(orderId, { actor, manualReconcile: false });
+}
 
+function rejectOrder(orderId, reasonOrOpts = "") {
+  const opts =
+    typeof reasonOrOpts === "string"
+      ? { reason: reasonOrOpts }
+      : reasonOrOpts && typeof reasonOrOpts === "object"
+        ? reasonOrOpts
+        : {};
+
+  const store = loadStore();
+  const order = store.orders.find((o) => o.id === orderId || o.orderCode === orderId);
+  if (!order) return { ok: false, status: 404, message: "Pesanan tidak ditemukan." };
+
+  const norm = normalizeOrder(order);
+  if (norm.paymentStatus === "verified" || order.status === "paid") {
+    return {
+      ok: false,
+      status: 409,
+      code: "CANNOT_REJECT_VERIFIED",
+      message: "Pesanan yang pembayarannya sudah terverifikasi tidak boleh ditolak. Jika lisensi belum lengkap, gunakan alur penerbitan lanjutan.",
+    };
+  }
+  if (norm.paymentStatus === "rejected") {
+    return { ok: false, status: 400, message: "Pesanan sudah ditolak sebelumnya." };
+  }
+
+  const cleanReason = String(opts.customerMessage || opts.reason || "").trim().slice(0, 260);
+  if (cleanReason.length < 4) {
+    return { ok: false, status: 400, message: "Alasan penolakan wajib diisi (minimal 4 karakter)." };
+  }
+
+  const prevStatus = norm.paymentStatus;
   order.status = "rejected";
-  order.rejectReason = String(reason || "Pembayaran belum ditemukan / dibatalkan.").trim().slice(0, 200);
+  order.paymentStatus = "rejected";
+  order.rejectReason = cleanReason;
+  order.customerMessage = cleanReason;
+  if (opts.internalNote) order.internalNote = String(opts.internalNote).trim().slice(0, 400);
   order.updatedAt = new Date().toISOString();
+
+  appendActivity(order, {
+    actor: opts.actor || null,
+    action: "order_rejected",
+    fromStatus: prevStatus,
+    toStatus: "rejected",
+    result: "ok",
+    reason: cleanReason,
+  });
   saveStore(store);
-  return { ok: true, order, message: `Pesanan ${order.orderCode} ditolak.` };
+
+  return {
+    ok: true,
+    order: toAdminOrderDetail(order, store.orders),
+    message: `Pesanan ${order.orderCode} ditolak.`,
+  };
 }
 
 function upsertScalevOrder({
@@ -503,28 +1226,26 @@ function fulfillScalevOrder(params) {
   if (params.paymentMethod) order.paymentBank = params.paymentMethod;
   if (params.pgReferenceId) order.pgReferenceId = params.pgReferenceId;
 
-  const issuedKeys = [];
-  const devicesPerLicense = order.includeAndroid ? 2 : 1;
-  for (let i = 0; i < order.quantity; i++) {
-    const lic = licenseStore.createLicense({
-      ownerName: order.userName,
-      userId: order.userId,
-      maxDevices: devicesPerLicense,
-      includeAndroid: order.includeAndroid,
-      planName: order.planName,
-      expiresAt: null, // LIFETIME
-      notes: `Scalev ${order.externalOrderId} (${order.orderCode})`,
-    });
-    issuedKeys.push(lic.key);
-  }
-
+  const issueRes = issueMissingLicensesForOrder(order);
+  const nowIso = new Date().toISOString();
   order.status = "paid";
-  order.issuedLicenseKeys = issuedKeys;
-  order.approvedAt = new Date().toISOString();
-  order.updatedAt = new Date().toISOString();
+  order.paymentStatus = "verified";
+  order.receivedAmount = order.payableAmount;
+  order.verifiedAt = nowIso;
+  order.approvedAt = nowIso;
+  order.verifiedBy = "Scalev Webhook";
+  order.updatedAt = nowIso;
+  appendActivity(order, {
+    actor: { userId: "scalev_webhook", name: "Scalev Webhook" },
+    action: "scalev_fulfilled",
+    fromStatus: "unpaid",
+    toStatus: issueRes.issuanceStatus,
+    result: issueRes.issuanceStatus === "issued" ? "ok" : "partial_or_failed",
+    reason: `Webhook Scalev ${order.externalOrderId} (${issueRes.issuedCount}/${issueRes.quantity} lisensi)`,
+  });
   saveStore(store);
 
-  return { ok: true, alreadyFulfilled: false, order, issuedKeys };
+  return { ok: true, alreadyFulfilled: false, order, issuedKeys: issueRes.allKeys };
 }
 
 module.exports = {
@@ -538,12 +1259,20 @@ module.exports = {
   findOrderByIdempotencyKey,
   findOrderByExternalId,
   listAllOrders,
+  listAdminOrders,
+  getAdminOrderDetail,
   listOrdersByUser,
   createOrder,
   confirmPayment,
   submitPaymentProof,
   approveOrder,
+  verifyAndIssueOrder,
+  retryLicenseIssuance,
+  markNeedsFollowup,
   rejectOrder,
+  maskEmail,
+  maskPhone,
+  maskLicenseKey,
   upsertScalevOrder,
   fulfillScalevOrder,
 };

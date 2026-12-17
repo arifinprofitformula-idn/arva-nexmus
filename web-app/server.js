@@ -22,7 +22,7 @@ const { WebSocketServer } = require("ws");
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
       }
-      if (key && process.env[key] === undefined) {
+      if (key) {
         process.env[key] = val;
       }
     }
@@ -188,6 +188,83 @@ let activeTunnelOwnerId = null;
 
 // Static PWA & frontend assets (index disabled so "/" serves landing.html)
 const PUBLIC_DIR = path.join(__dirname, "public");
+const DOWNLOADS_DIR = path.join(PUBLIC_DIR, "downloads");
+
+function findLatestBinaryInDownloads(ext) {
+  try {
+    if (!fs.existsSync(DOWNLOADS_DIR)) return null;
+    const files = fs
+      .readdirSync(DOWNLOADS_DIR)
+      .filter((f) => f.toLowerCase().endsWith(ext) && /^[a-zA-Z0-9._-]+$/.test(f))
+      .map((f) => {
+        const full = path.join(DOWNLOADS_DIR, f);
+        const stat = fs.statSync(full);
+        return { name: f, full, size: stat.size, mtimeMs: stat.mtimeMs };
+      })
+      .filter((f) => f.size > 0)
+      .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }) || b.mtimeMs - a.mtimeMs);
+    return files[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveDownloadAsset(preferredFileName, ext) {
+  const safePreferred = preferredFileName ? path.basename(String(preferredFileName).trim()) : "";
+  if (safePreferred && /^[a-zA-Z0-9._-]+$/.test(safePreferred)) {
+    const exactPath = path.join(DOWNLOADS_DIR, safePreferred);
+    if (fs.existsSync(exactPath)) {
+      const stat = fs.statSync(exactPath);
+      if (stat.size > 0) {
+        return { available: true, fileName: safePreferred, sizeBytes: stat.size, url: `/downloads/${encodeURIComponent(safePreferred)}` };
+      }
+    }
+  }
+  const fallback = findLatestBinaryInDownloads(ext);
+  if (fallback) {
+    return { available: true, fileName: fallback.name, sizeBytes: fallback.size, url: `/downloads/${encodeURIComponent(fallback.name)}` };
+  }
+  return {
+    available: false,
+    fileName: safePreferred || "",
+    sizeBytes: 0,
+    url: safePreferred ? `/downloads/${encodeURIComponent(safePreferred)}` : "",
+  };
+}
+
+// Serve /downloads/:filename BEFORE express.static so MIME types, attachment headers, and fallbacks always apply
+app.get("/downloads/:filename", (req, res) => {
+  const safeName = path.basename(req.params.filename || "");
+  if (!safeName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
+    return res.status(400).send("Nama file tidak valid.");
+  }
+  let filePath = path.join(DOWNLOADS_DIR, safeName);
+  let actualName = safeName;
+
+  if (!fs.existsSync(filePath)) {
+    const ext = safeName.toLowerCase().endsWith(".apk")
+      ? ".apk"
+      : safeName.toLowerCase().endsWith(".exe")
+        ? ".exe"
+        : "";
+    const fallback = ext ? findLatestBinaryInDownloads(ext) : null;
+    if (fallback) {
+      filePath = fallback.full;
+      actualName = fallback.name;
+    } else {
+      return res.status(404).send("File unduhan belum tersedia di server.");
+    }
+  }
+
+  res.setHeader("Cache-Control", "no-store");
+  if (actualName.toLowerCase().endsWith(".apk")) {
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+  } else if (actualName.toLowerCase().endsWith(".exe")) {
+    res.setHeader("Content-Type", "application/octet-stream");
+  }
+  res.download(filePath, actualName);
+});
+
 app.use(
   express.static(PUBLIC_DIR, {
     index: false,
@@ -412,21 +489,6 @@ app.get("/browser/:accountId", (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "browser.html"));
 });
 
-app.get("/downloads/:filename", (req, res) => {
-  const safeName = path.basename(req.params.filename || "");
-  if (!safeName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
-    return res.status(400).send("Nama file tidak valid.");
-  }
-  const filePath = path.join(PUBLIC_DIR, "downloads", safeName);
-  if (!fs.existsSync(filePath)) {
-    return res.status(404).send("File unduhan belum tersedia di server.");
-  }
-  if (safeName.endsWith(".apk")) {
-    res.setHeader("Content-Type", "application/vnd.android.package-archive");
-  }
-  res.download(filePath, safeName);
-});
-
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, status: "running" });
 });
@@ -465,16 +527,50 @@ const RELEASES_FILE = path.join(__dirname, "releases.json");
 
 function loadDesktopReleases() {
   try {
-    if (!fs.existsSync(RELEASES_FILE)) return { product: "Arva Nexmus Desktop", latest: "1.0.0", releases: [] };
-    const parsed = JSON.parse(fs.readFileSync(RELEASES_FILE, "utf8"));
+    const parsed = fs.existsSync(RELEASES_FILE)
+      ? JSON.parse(fs.readFileSync(RELEASES_FILE, "utf8"))
+      : {};
+    const releases = Array.isArray(parsed.releases) ? parsed.releases : [];
+    const latestDeskMeta =
+      releases.find((r) => /\.exe$/i.test(r.fileName || r.downloadUrl || "")) ||
+      releases.find((r) => r.version === parsed.latest) ||
+      { version: parsed.latest || "1.0.0", fileName: "Arva-Nexmus-1.0.0-portable.exe" };
+
+    const deskAsset = resolveDownloadAsset(latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe", ".exe");
+    const androidMeta = parsed.android || { version: "1.1.0", fileName: "Arva-Nexmus-Android-1.1.0.apk" };
+    const androidAsset = resolveDownloadAsset(androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk", ".apk");
+
     return {
       product: parsed.product || "Arva Nexmus Desktop",
-      latest: parsed.latest || parsed.releases?.[0]?.version || "1.0.0",
-      android: parsed.android || null,
-      releases: Array.isArray(parsed.releases) ? parsed.releases : [],
+      latest: parsed.latest || latestDeskMeta.version || "1.0.0",
+      desktop: {
+        ...latestDeskMeta,
+        version: latestDeskMeta.version || parsed.latest || "1.0.0",
+        fileName: deskAsset.fileName || latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe",
+        downloadUrl: deskAsset.url || `/downloads/${encodeURIComponent(latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe")}`,
+        available: deskAsset.available,
+        sizeBytes: deskAsset.sizeBytes,
+      },
+      android: {
+        ...androidMeta,
+        version: androidMeta.version || "1.1.0",
+        fileName: androidAsset.fileName || androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk",
+        downloadUrl: androidAsset.url || `/downloads/${encodeURIComponent(androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk")}`,
+        available: androidAsset.available,
+        sizeBytes: androidAsset.sizeBytes,
+      },
+      releases,
     };
   } catch {
-    return { product: "Arva Nexmus Desktop", latest: "1.0.0", releases: [] };
+    const deskAsset = resolveDownloadAsset("Arva-Nexmus-1.0.0-portable.exe", ".exe");
+    const androidAsset = resolveDownloadAsset("Arva-Nexmus-Android-1.1.0.apk", ".apk");
+    return {
+      product: "Arva Nexmus Desktop",
+      latest: "1.0.0",
+      desktop: { version: "1.0.0", ...deskAsset, downloadUrl: deskAsset.url },
+      android: { version: "1.1.0", ...androidAsset, downloadUrl: androidAsset.url },
+      releases: [],
+    };
   }
 }
 
@@ -678,6 +774,7 @@ app.post("/api/checkout/order", async (req, res) => {
     buyerIp: ip,
     buyerUserAgent: req.get("user-agent") || "",
     idempotencyKey,
+    paymentDestination: auth.getPaymentInfo(),
   });
 
   if (!result.ok) return res.status(400).json(result);
@@ -867,6 +964,7 @@ app.post("/api/member/orders", (req, res) => {
     quantity,
     includeAndroid,
     notes,
+    paymentDestination: auth.getPaymentInfo(),
   });
   res.json(result);
 });
@@ -884,10 +982,21 @@ app.get("/api/orders/:orderCode", (req, res) => {
   if (order.userId !== req.user.userId && req.user.role !== "admin") {
     return res.status(403).json({ ok: false, message: "Akses ditolak." });
   }
+  const currentPay = auth.getPaymentInfo();
+  const snap = order.paymentDestination;
+  const effectivePay =
+    snap && (snap.bankName || snap.accountNumber || snap.accountHolder)
+      ? {
+          ...currentPay,
+          bankName: snap.bankName || currentPay.bankName,
+          accountNumber: snap.accountNumber || currentPay.accountNumber,
+          accountHolder: snap.accountHolder || currentPay.accountHolder,
+        }
+      : currentPay;
   res.json({
     ok: true,
     order,
-    paymentInfo: auth.getPaymentInfo(),
+    paymentInfo: effectivePay,
     pdfUrl: `/api/orders/${encodeURIComponent(order.orderCode)}/agreement.pdf`,
   });
 });
@@ -966,20 +1075,91 @@ app.post("/api/admin/bonuses/:id", requireAdmin, (req, res) => {
   res.json(result);
 });
 
-app.get("/api/admin/orders", requireAdmin, (_req, res) => {
-  res.json({ ok: true, orders: orderStore.listAllOrders() });
+app.get("/api/admin/orders", requireAdmin, (req, res) => {
+  const { status = "all", q = "", product = "all", period = "all" } = req.query || {};
+  const result = orderStore.listAdminOrders({ status, q, product, period });
+  res.json({ ok: true, ...result });
 });
 
-app.post("/api/admin/orders/:id/approve", requireAdmin, (req, res) => {
-  const result = orderStore.approveOrder(req.params.id);
-  if (!result.ok) return res.status(400).json(result);
+app.get("/api/admin/orders/:id", requireAdmin, (req, res) => {
+  const detail = orderStore.getAdminOrderDetail(req.params.id);
+  if (!detail) return res.status(404).json({ ok: false, message: "Pesanan tidak ditemukan." });
+  res.json({ ok: true, order: detail });
+});
+
+function handleAdminVerifyAndIssue(req, res) {
+  const body = req.body || {};
+  const result = orderStore.verifyAndIssueOrder(req.params.id, {
+    actor: req.user,
+    receivedAmount: body.receivedAmount,
+    bankReference: body.bankReference,
+    manualReconcile: body.manualReconcile === true,
+    internalNote: body.internalNote,
+  });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Verifikasi pembayaran pesanan",
+    `Pesanan ${result.order?.orderCode || req.params.id} · Status penerbitan: ${result.issuanceStatus || "issued"}`,
+    "success"
+  );
+  res.json(result);
+}
+
+app.post("/api/admin/orders/:id/approve", requireAdmin, handleAdminVerifyAndIssue);
+app.post("/api/admin/orders/:id/verify-issue", requireAdmin, handleAdminVerifyAndIssue);
+
+app.post("/api/admin/orders/:id/retry-issue", requireAdmin, (req, res) => {
+  const result = orderStore.retryLicenseIssuance(req.params.id, { actor: req.user });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Penerbitan lanjutan lisensi",
+    `Pesanan ${result.order?.orderCode || req.params.id} · Terbit ${result.issuedCount}/${result.order?.product?.quantity || "?"}`,
+    "success"
+  );
+  res.json(result);
+});
+
+app.post("/api/admin/orders/:id/followup", requireAdmin, (req, res) => {
+  const body = req.body || {};
+  const result = orderStore.markNeedsFollowup(req.params.id, {
+    actor: req.user,
+    reason: body.reason,
+    internalNote: body.internalNote,
+    customerMessage: body.customerMessage,
+    receivedAmount: body.receivedAmount,
+    bankReference: body.bankReference,
+  });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pesanan ditandai perlu tindak lanjut",
+    `Pesanan ${result.order?.orderCode || req.params.id}`,
+    "warning"
+  );
   res.json(result);
 });
 
 app.post("/api/admin/orders/:id/reject", requireAdmin, (req, res) => {
-  const { reason } = req.body || {};
-  const result = orderStore.rejectOrder(req.params.id, reason);
-  if (!result.ok) return res.status(400).json(result);
+  const body = req.body || {};
+  const result = orderStore.rejectOrder(req.params.id, {
+    actor: req.user,
+    reason: body.reason,
+    internalNote: body.internalNote,
+    customerMessage: body.customerMessage,
+  });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pesanan ditolak",
+    `Pesanan ${result.order?.orderCode || req.params.id}`,
+    "info"
+  );
   res.json(result);
 });
 
@@ -987,9 +1167,58 @@ app.get("/api/admin/portal-config", requireAdmin, (_req, res) => {
   res.json({ ok: true, config: auth.getAdminPortalConfig() });
 });
 
-app.post("/api/admin/portal-config", requireAdmin, (req, res) => {
-  const result = auth.updateAdminPortalConfig(req.body || {});
+function handleAdminPortalConfigUpdate(req, res, section = "") {
+  const body = req.body || {};
+  const expectedVersion = body.expectedVersion;
+  const currentPay = auth.getPaymentInfo();
+  const destChanging =
+    (!section || section === "payment") &&
+    body.paymentInfo &&
+    auth.isPaymentDestinationChanging(currentPay, body.paymentInfo);
+
+  let reauthVerified = false;
+  if (destChanging) {
+    const check = auth.verifyUserPasswordById(req.user.userId, body.currentPassword);
+    if (!check.ok) {
+      return res.status(403).json({
+        ok: false,
+        code: check.code || "REAUTH_REQUIRED",
+        message: check.message || "Verifikasi kata sandi administrator gagal.",
+      });
+    }
+    reauthVerified = true;
+  }
+
+  const result = auth.updateAdminPortalConfig(body, {
+    section,
+    expectedVersion,
+    requireReauthForPayment: true,
+    reauthVerified,
+    actor: req.user,
+  });
+
+  if (!result.ok) return res.status(result.status || 400).json(result);
+
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pengaturan portal diperbarui",
+    `Bagian: ${section || "umum"}`,
+    "info"
+  );
   res.json(result);
+}
+
+app.post("/api/admin/portal-config", requireAdmin, (req, res) => {
+  handleAdminPortalConfigUpdate(req, res, "");
+});
+
+app.patch("/api/admin/portal-config/:section", requireAdmin, (req, res) => {
+  const sec = String(req.params.section || "").trim().toLowerCase();
+  if (!["payment", "google", "email", "demo"].includes(sec)) {
+    return res.status(400).json({ ok: false, message: "Bagian pengaturan tidak dikenali." });
+  }
+  handleAdminPortalConfigUpdate(req, res, sec);
 });
 
 app.get("/api/state", (req, res) => {

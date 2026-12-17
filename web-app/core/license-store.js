@@ -61,6 +61,14 @@ function listLicensesByUser(userId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+function listLicensesByOrder(orderId) {
+  const cleanOrderId = String(orderId || "").trim();
+  if (!cleanOrderId) return [];
+  return loadStore()
+    .licenses.filter((l) => l.orderId === cleanOrderId)
+    .sort((a, b) => (Number(a.unitIndex) || 0) - (Number(b.unitIndex) || 0));
+}
+
 function createLicense({
   ownerName,
   userId = null,
@@ -69,8 +77,26 @@ function createLicense({
   planName = "",
   expiresAt = null,
   notes = "",
+  orderId = "",
+  unitIndex = null,
 }) {
   const store = loadStore();
+  const cleanOrderId = String(orderId || "").trim();
+  const cleanUnitIndex =
+    unitIndex === null || unitIndex === undefined
+      ? null
+      : Math.max(1, Math.floor(Number(unitIndex) || 1));
+
+  // Idempotent per-order unit issuance: never issue duplicate keys for the same order unit
+  if (cleanOrderId && cleanUnitIndex !== null) {
+    const existing = store.licenses.find(
+      (l) => l.orderId === cleanOrderId && Number(l.unitIndex) === cleanUnitIndex
+    );
+    if (existing) {
+      return { ...existing, _existing: true };
+    }
+  }
+
   const max = Math.max(1, Math.min(50, Math.floor(Number(maxDevices) || 1)));
   let key = generateKey();
   while (store.licenses.some((l) => l.key === key)) key = generateKey();
@@ -83,6 +109,8 @@ function createLicense({
     id: uuidv4(),
     key,
     userId: userId || null,
+    orderId: cleanOrderId || null,
+    unitIndex: cleanUnitIndex,
     ownerName: String(ownerName || "").trim() || "Pelanggan Arva Nexmus",
     planName: resolvedPlan,
     includeAndroid: Boolean(includeAndroid),
@@ -288,6 +316,7 @@ function deactivateDevice({ licenseKey, deviceId }) {
 module.exports = {
   listLicenses,
   listLicensesByUser,
+  listLicensesByOrder,
   createLicense,
   toggleLicense,
   resetLicenseDevices,

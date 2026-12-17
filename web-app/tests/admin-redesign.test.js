@@ -1,0 +1,223 @@
+/**
+ * Isolated Automated Test Suite — Arva Nexmus Admin Redesign
+ * Uses a temporary directory via TERNAK_MUSE_APP_DIR so production/local data is NEVER touched.
+ * Run: node tests/admin-redesign.test.js
+ */
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arva-nexmus-admin-test-"));
+process.env.TERNAK_MUSE_APP_DIR = tmpDir;
+delete process.env.GOOGLE_CLIENT_ID;
+delete process.env.RESEND_API_KEY;
+
+const auth = require("../core/auth-store");
+const licenseStore = require("../core/license-store");
+const orderStore = require("../core/order-store");
+
+let passed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  [PASS] ${name}`);
+  } catch (err) {
+    console.error(`  [FAIL] ${name}`);
+    console.error("        ", err.message);
+    process.exitCode = 1;
+  }
+}
+
+console.log(`Running Arva Nexmus Admin Redesign tests in isolated dir: ${tmpDir}`);
+
+const adminActor = { userId: "admin-1", username: "admin", name: "Administrator" };
+
+test("1. Portal config rejects placeholder account number & requires re-auth on destination change", () => {
+  const bad = auth.updateAdminPortalConfig(
+    {
+      paymentInfo: {
+        bankName: "BCA",
+        accountNumber: "Hubungi admin / lengkapi di Pengaturan Admin",
+        accountHolder: "Arva Kreasi Digital",
+      },
+    },
+    { section: "payment", requireReauthForPayment: true, reauthVerified: true, actor: adminActor }
+  );
+  assert.strictEqual(bad.ok, false);
+
+  const noReauth = auth.updateAdminPortalConfig(
+    {
+      paymentInfo: {
+        bankName: "BCA",
+        accountNumber: "1234567890",
+        accountHolder: "Arva Kreasi Digital",
+      },
+    },
+    { section: "payment", requireReauthForPayment: true, reauthVerified: false, actor: adminActor }
+  );
+  assert.strictEqual(noReauth.ok, false);
+  assert.strictEqual(noReauth.code, "REAUTH_REQUIRED");
+
+  const ok = auth.updateAdminPortalConfig(
+    {
+      paymentInfo: {
+        bankName: "BCA",
+        accountNumber: "1234567890",
+        accountHolder: "Arva Kreasi Digital",
+        whatsappNumber: "628123456789",
+      },
+    },
+    { section: "payment", requireReauthForPayment: true, reauthVerified: true, actor: adminActor }
+  );
+  assert.strictEqual(ok.ok, true);
+  assert.strictEqual(ok.config.paymentInfo.isComplete, true);
+});
+
+test("2. Portal config preserves existing Resend API key when blank and never leaks it", () => {
+  const r1 = auth.updateAdminPortalConfig(
+    { emailConfig: { resendApiKey: "re_secret_test_key_123", fromEmail: "Arva <noreply@example.test>" } },
+    { section: "email", actor: adminActor }
+  );
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.config.emailConfig.hasResendApiKey, true);
+  assert.strictEqual("resendApiKey" in r1.config.emailConfig, false);
+
+  // Save again with blank resendApiKey -> existing secret must remain intact
+  const r2 = auth.updateAdminPortalConfig(
+    { emailConfig: { resendApiKey: "", fromEmail: "Arva Support <support@example.test>" } },
+    { section: "email", actor: adminActor }
+  );
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(r2.config.emailConfig.hasResendApiKey, true);
+  assert.strictEqual("resendApiKey" in r2.config.emailConfig, false);
+});
+
+test("3. Portal config optimistic concurrency rejects stale configVersion (409)", () => {
+  const cur = auth.getAdminPortalConfig();
+  const stale = auth.updateAdminPortalConfig(
+    { googleClientId: "test-client.apps.googleusercontent.com" },
+    { section: "google", expectedVersion: cur.configVersion - 1, actor: adminActor }
+  );
+  assert.strictEqual(stale.ok, false);
+  assert.strictEqual(stale.code, "CONFLICT");
+});
+
+test("4. Existing order snapshots paymentDestination and is NOT mutated when portal bank changes", () => {
+  const created = orderStore.createOrder({
+    userId: "user-1",
+    userName: "Rani Putri",
+    userEmail: "rani.putri@example.test",
+    userPhone: "081234567890",
+    quantity: 3,
+    includeAndroid: true,
+    paymentDestination: auth.getPaymentInfo(),
+  });
+  assert.strictEqual(created.ok, true);
+  assert.strictEqual(created.order.paymentDestination.accountNumber, "1234567890");
+
+  // Admin changes bank account later
+  const updated = auth.updateAdminPortalConfig(
+    {
+      paymentInfo: {
+        bankName: "Mandiri",
+        accountNumber: "9876543210",
+        accountHolder: "Arva Kreasi Digital",
+      },
+    },
+    { section: "payment", requireReauthForPayment: true, reauthVerified: true, actor: adminActor }
+  );
+  assert.strictEqual(updated.ok, true);
+
+  // Old order MUST retain its original destination snapshot
+  const detail = orderStore.getAdminOrderDetail(created.order.id);
+  assert.strictEqual(detail.payment.destination.accountNumber, "1234567890");
+});
+
+test("5. Unpaid order cannot be verified without manualReconcile + bankReference; badge excludes unpaid", () => {
+  const listBefore = orderStore.listAdminOrders();
+  assert.strictEqual(listBefore.summary.wait, 1);
+  assert.strictEqual(listBefore.summary.pendingReviewBadge, 0);
+
+  const ord = listBefore.orders[0];
+  // List masks PII & never exposes full keys
+  assert.ok(ord.customerEmailMasked.includes("•••"));
+  assert.ok(ord.customerPhoneMasked.includes("•••"));
+
+  const blocked = orderStore.verifyAndIssueOrder(ord.id, { actor: adminActor });
+  assert.strictEqual(blocked.ok, false);
+  assert.strictEqual(blocked.code, "PROOF_OR_REF_REQUIRED");
+});
+
+test("6. Amount mismatch blocks verification; partial multi-unit issuance recovers cleanly without duplicates", () => {
+  const ord = orderStore.listAllOrders()[0];
+  orderStore.submitPaymentProof(ord.orderCode, "user-1", {
+    bankName: "BCA",
+    senderName: "Rani Putri",
+    paymentNote: "Sudah transfer",
+    proofFile: "proof-demo.png",
+  });
+
+  const listSubmitted = orderStore.listAdminOrders();
+  assert.strictEqual(listSubmitted.summary.pendingReviewBadge, 1);
+
+  // Wrong amount must be blocked
+  const mismatch = orderStore.verifyAndIssueOrder(ord.id, {
+    actor: adminActor,
+    receivedAmount: ord.payableAmount - 100,
+  });
+  assert.strictEqual(mismatch.ok, false);
+  assert.strictEqual(mismatch.code, "AMOUNT_MISMATCH");
+
+  // Simulate partial failure after 2 of 3 units
+  const partial = orderStore.verifyAndIssueOrder(ord.id, {
+    actor: adminActor,
+    receivedAmount: ord.payableAmount,
+    bankReference: "TRF-BCA-001",
+    simulateFailAfter: 2,
+  });
+  assert.strictEqual(partial.ok, true);
+  assert.strictEqual(partial.issuanceStatus, "partial");
+  assert.strictEqual(partial.issuedCount, 2);
+
+  // Rejecting a payment-verified order MUST be forbidden!
+  const rejPaid = orderStore.rejectOrder(ord.id, { actor: adminActor, reason: "Coba tolak" });
+  assert.strictEqual(rejPaid.ok, false);
+  assert.strictEqual(rejPaid.code, "CANNOT_REJECT_VERIFIED");
+
+  // Retry issuance must issue ONLY the 1 remaining unit (total = 3, zero duplicates)
+  const retry = orderStore.retryLicenseIssuance(ord.id, { actor: adminActor });
+  assert.strictEqual(retry.ok, true);
+  assert.strictEqual(retry.newlyIssued, 1);
+  assert.strictEqual(retry.issuedCount, 3);
+  assert.strictEqual(retry.issuanceStatus, "issued");
+
+  // Repeating retry or verify must be idempotent (still exactly 3 licenses in store!)
+  const repeat = orderStore.verifyAndIssueOrder(ord.id, { actor: adminActor, receivedAmount: ord.payableAmount });
+  assert.strictEqual(repeat.ok, true);
+  assert.strictEqual(repeat.alreadyIssued, true);
+  assert.strictEqual(licenseStore.listLicensesByOrder(ord.id).length, 3);
+});
+
+test("7. Reject requires reason (>= 4 chars) and works cleanly on unpaid/submitted orders", () => {
+  const c2 = orderStore.createOrder({
+    userId: "user-2",
+    userName: "Bima Aditya",
+    userEmail: "bima@example.test",
+    quantity: 1,
+    includeAndroid: false,
+  });
+  const noReason = orderStore.rejectOrder(c2.order.id, { actor: adminActor, reason: "no" });
+  assert.strictEqual(noReason.ok, false);
+
+  const okRej = orderStore.rejectOrder(c2.order.id, {
+    actor: adminActor,
+    reason: "Dana tidak masuk dalam 24 jam.",
+  });
+  assert.strictEqual(okRej.ok, true);
+  assert.strictEqual(okRej.order.paymentStatus, "rejected");
+});
+
+fs.rmSync(tmpDir, { recursive: true, force: true });
+console.log(`\nDone: ${passed} tests passed.`);

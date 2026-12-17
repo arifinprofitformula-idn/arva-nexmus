@@ -36,25 +36,41 @@ function sha256Hex(raw) {
   return crypto.createHash("sha256").update(String(raw)).digest("hex");
 }
 
+const PLACEHOLDER_ACCOUNT_RE = /hubungi\s*admin|lengkapi\s*di\s*pengaturan|belum\s*diatur/i;
+
+function isPlaceholderAccountNumber(val) {
+  const s = String(val || "").trim();
+  return !s || PLACEHOLDER_ACCOUNT_RE.test(s);
+}
+
+function sanitizeAccountNumber(val) {
+  const s = String(val || "").trim();
+  return PLACEHOLDER_ACCOUNT_RE.test(s) ? "" : s;
+}
+
 function defaultPortalConfig() {
   return {
+    configVersion: 1,
+    updatedAt: null,
     googleClientId: process.env.GOOGLE_CLIENT_ID || "",
     demoVideos: {
       desktopUrl: "",
       mobileUrl: "",
     },
     paymentInfo: {
-      bankName: "BCA / QRIS Arva Kreasi Digital",
-      accountNumber: "Hubungi admin / lengkapi di Pengaturan Admin",
+      bankName: "",
+      accountNumber: "",
       accountHolder: "Arva Kreasi Digital",
+      qrisImageUrl: "",
       whatsappNumber: "",
       instructions:
-        "Transfer sesuai total nominal pesanan, lalu klik 'Saya Sudah Bayar' agar Admin segera memverifikasi dan menerbitkan lisensi Anda.",
+        "Transfer sesuai total tagihan akhir, lalu kirim bukti pembayaran melalui Member Area agar Admin segera memverifikasi.",
     },
     emailConfig: {
       resendApiKey: process.env.RESEND_API_KEY || "",
       fromEmail: process.env.MAIL_FROM || "Arva Nexmus <noreply@arvakreasidigital.tech>",
     },
+    auditLog: [],
   };
 }
 
@@ -155,9 +171,22 @@ function getAuthSettings() {
 
 function getPaymentInfo() {
   const store = loadStore();
-  return {
+  const raw = {
     ...defaultPortalConfig().paymentInfo,
     ...(store.portalConfig?.paymentInfo || {}),
+  };
+  const accountNumber = sanitizeAccountNumber(raw.accountNumber);
+  const bankName = String(raw.bankName || "").trim();
+  const accountHolder = String(raw.accountHolder || "").trim();
+  const isComplete = Boolean(bankName && accountNumber && accountHolder);
+  return {
+    bankName,
+    accountNumber,
+    accountHolder,
+    qrisImageUrl: String(raw.qrisImageUrl || "").trim(),
+    whatsappNumber: String(raw.whatsappNumber || "").trim(),
+    instructions: String(raw.instructions || "").trim(),
+    isComplete,
   };
 }
 
@@ -172,61 +201,211 @@ function getDemoVideos() {
 function getAdminPortalConfig() {
   const store = loadStore();
   const cfg = store.portalConfig || defaultPortalConfig();
+  const googleClientId = getEffectiveGoogleClientId(store);
+  const hasEnvGoogle = Boolean(String(process.env.GOOGLE_CLIENT_ID || "").trim());
+  const hasEnvResend = Boolean(String(process.env.RESEND_API_KEY || "").trim());
+  const hasStoredResend = Boolean(String(cfg.emailConfig?.resendApiKey || "").trim());
+  const paymentInfo = getPaymentInfo();
+
   return {
-    googleClientId: getEffectiveGoogleClientId(store),
+    configVersion: Number(cfg.configVersion) || 1,
+    updatedAt: cfg.updatedAt || null,
+    googleClientId,
+    googleStatus: googleClientId ? "configured" : "unconfigured",
+    googleSource: hasEnvGoogle ? "env" : googleClientId ? "portal" : "none",
     demoVideos: {
       desktopUrl: String(cfg.demoVideos?.desktopUrl || "").trim(),
       mobileUrl: String(cfg.demoVideos?.mobileUrl || "").trim(),
     },
-    paymentInfo: {
-      ...defaultPortalConfig().paymentInfo,
-      ...(cfg.paymentInfo || {}),
-    },
+    paymentInfo,
     emailConfig: {
-      hasResendApiKey: Boolean(process.env.RESEND_API_KEY || cfg.emailConfig?.resendApiKey),
+      hasResendApiKey: hasEnvResend || hasStoredResend,
+      source: hasEnvResend ? "env" : hasStoredResend ? "portal" : "none",
       fromEmail:
         process.env.MAIL_FROM ||
         cfg.emailConfig?.fromEmail ||
         defaultPortalConfig().emailConfig.fromEmail,
     },
+    recentAudit: Array.isArray(cfg.auditLog) ? cfg.auditLog.slice(0, 12) : [],
   };
 }
 
-function updateAdminPortalConfig(patch = {}) {
+function isPaymentDestinationChanging(currentPay, nextPay) {
+  if (!nextPay || typeof nextPay !== "object") return false;
+  const curBank = String(currentPay?.bankName || "").trim();
+  const curAcc = sanitizeAccountNumber(currentPay?.accountNumber);
+  const curHolder = String(currentPay?.accountHolder || "").trim();
+  const curQris = String(currentPay?.qrisImageUrl || "").trim();
+
+  const nextBank = nextPay.bankName !== undefined ? String(nextPay.bankName || "").trim() : curBank;
+  const nextAcc = nextPay.accountNumber !== undefined ? String(nextPay.accountNumber || "").trim() : curAcc;
+  const nextHolder = nextPay.accountHolder !== undefined ? String(nextPay.accountHolder || "").trim() : curHolder;
+  const nextQris = nextPay.qrisImageUrl !== undefined ? String(nextPay.qrisImageUrl || "").trim() : curQris;
+
+  return nextBank !== curBank || nextAcc !== curAcc || nextHolder !== curHolder || nextQris !== curQris;
+}
+
+function verifyUserPasswordById(userId, password) {
   const store = loadStore();
-  const cur = store.portalConfig || defaultPortalConfig();
-  if (typeof patch.googleClientId === "string") {
-    cur.googleClientId = patch.googleClientId.trim();
-  }
-  if (patch.demoVideos && typeof patch.demoVideos === "object") {
-    cur.demoVideos = {
-      desktopUrl: String(patch.demoVideos.desktopUrl ?? cur.demoVideos?.desktopUrl ?? "").trim().slice(0, 500),
-      mobileUrl: String(patch.demoVideos.mobileUrl ?? cur.demoVideos?.mobileUrl ?? "").trim().slice(0, 500),
+  const user = store.users.find((u) => u.id === userId);
+  if (!user) return { ok: false, message: "Pengguna tidak ditemukan." };
+  if (!user.passwordHash) {
+    return {
+      ok: false,
+      code: "NO_LOCAL_PASSWORD",
+      message: "Akun admin belum memiliki kata sandi lokal. Atur kata sandi di Pengaturan > Keamanan terlebih dahulu.",
     };
   }
-  if (patch.paymentInfo && typeof patch.paymentInfo === "object") {
+  if (!password || !verifyPassword(password, user.passwordHash)) {
+    return { ok: false, code: "INVALID_PASSWORD", message: "Kata sandi konfirmasi tidak sesuai." };
+  }
+  return { ok: true };
+}
+
+function updateAdminPortalConfig(patch = {}, options = {}) {
+  const store = loadStore();
+  const cur = {
+    ...defaultPortalConfig(),
+    ...(store.portalConfig || {}),
+  };
+  const currentVersion = Number(cur.configVersion) || 1;
+
+  if (options.expectedVersion !== undefined && options.expectedVersion !== null && options.expectedVersion !== "") {
+    if (Number(options.expectedVersion) !== currentVersion) {
+      return {
+        ok: false,
+        code: "CONFLICT",
+        status: 409,
+        message: "Pengaturan portal telah diubah di sesi lain. Muat ulang halaman sebelum menyimpan perubahan.",
+        config: getAdminPortalConfig(),
+      };
+    }
+  }
+
+  const section = options.section || "";
+  const changedSections = [];
+
+  if ((!section || section === "google") && typeof patch.googleClientId === "string") {
+    const cleanGoogle = patch.googleClientId.trim().slice(0, 220);
+    if (cleanGoogle && !/^[a-zA-Z0-9._-]+$/.test(cleanGoogle)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Format Client ID Google tidak valid. Pastikan tidak mengandung spasi atau karakter khusus.",
+      };
+    }
+    cur.googleClientId = cleanGoogle;
+    changedSections.push("Login Google");
+  }
+
+  if ((!section || section === "demo") && patch.demoVideos && typeof patch.demoVideos === "object") {
+    const desktopUrl = String(patch.demoVideos.desktopUrl ?? cur.demoVideos?.desktopUrl ?? "").trim().slice(0, 500);
+    const mobileUrl = String(patch.demoVideos.mobileUrl ?? cur.demoVideos?.mobileUrl ?? "").trim().slice(0, 500);
+    if (desktopUrl && !/^https:\/\/[^\s]+$/i.test(desktopUrl)) {
+      return { ok: false, status: 400, message: "Tautan video desktop harus menggunakan alamat HTTPS yang valid." };
+    }
+    if (mobileUrl && !/^https:\/\/[^\s]+$/i.test(mobileUrl)) {
+      return { ok: false, status: 400, message: "Tautan video ponsel harus menggunakan alamat HTTPS yang valid." };
+    }
+    cur.demoVideos = { desktopUrl, mobileUrl };
+    changedSections.push("Video demo");
+  }
+
+  if ((!section || section === "payment") && patch.paymentInfo && typeof patch.paymentInfo === "object") {
+    const currentPay = getPaymentInfo();
+    const bankName = String(patch.paymentInfo.bankName ?? currentPay.bankName ?? "").trim().slice(0, 120);
+    const rawAcc = String(patch.paymentInfo.accountNumber ?? currentPay.accountNumber ?? "").trim().slice(0, 120);
+    const accountHolder = String(patch.paymentInfo.accountHolder ?? currentPay.accountHolder ?? "").trim().slice(0, 120);
+    const qrisImageUrl = String(patch.paymentInfo.qrisImageUrl ?? currentPay.qrisImageUrl ?? "").trim().slice(0, 500);
+    const whatsappNumber = String(patch.paymentInfo.whatsappNumber ?? currentPay.whatsappNumber ?? "").trim().slice(0, 32);
+    const instructions = String(patch.paymentInfo.instructions ?? currentPay.instructions ?? "").trim().slice(0, 600);
+
+    if (PLACEHOLDER_ACCOUNT_RE.test(rawAcc)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Nomor rekening atau e-wallet tidak boleh berisi teks placeholder. Masukkan nomor tujuan resmi.",
+      };
+    }
+    if (section === "payment" && (!bankName || !rawAcc || !accountHolder)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Lengkapi metode pembayaran, nomor rekening/e-wallet, dan nama penerima.",
+      };
+    }
+    if (qrisImageUrl && !/^https:\/\/[^\s]+$/i.test(qrisImageUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Tautan gambar QRIS harus menggunakan alamat HTTPS yang valid.",
+      };
+    }
+
+    const destChanged = isPaymentDestinationChanging(currentPay, {
+      bankName,
+      accountNumber: rawAcc,
+      accountHolder,
+      qrisImageUrl,
+    });
+    if (destChanged && options.requireReauthForPayment && !options.reauthVerified) {
+      return {
+        ok: false,
+        code: "REAUTH_REQUIRED",
+        status: 403,
+        message: "Perubahan tujuan pembayaran memerlukan verifikasi kata sandi administrator.",
+      };
+    }
+
     cur.paymentInfo = {
-      ...defaultPortalConfig().paymentInfo,
-      ...(cur.paymentInfo || {}),
-      bankName: String(patch.paymentInfo.bankName ?? cur.paymentInfo?.bankName ?? "").trim(),
-      accountNumber: String(patch.paymentInfo.accountNumber ?? cur.paymentInfo?.accountNumber ?? "").trim(),
-      accountHolder: String(patch.paymentInfo.accountHolder ?? cur.paymentInfo?.accountHolder ?? "").trim(),
-      whatsappNumber: String(patch.paymentInfo.whatsappNumber ?? cur.paymentInfo?.whatsappNumber ?? "").trim(),
-      instructions: String(patch.paymentInfo.instructions ?? cur.paymentInfo?.instructions ?? "").trim(),
+      bankName,
+      accountNumber: rawAcc,
+      accountHolder,
+      qrisImageUrl,
+      whatsappNumber,
+      instructions,
     };
+    changedSections.push(destChanged ? "Pembayaran (tujuan transfer diperbarui)" : "Pembayaran");
   }
-  if (patch.emailConfig && typeof patch.emailConfig === "object") {
+
+  if ((!section || section === "email") && patch.emailConfig && typeof patch.emailConfig === "object") {
     cur.emailConfig = { ...(cur.emailConfig || {}) };
-    if (typeof patch.emailConfig.resendApiKey === "string" && patch.emailConfig.resendApiKey.trim()) {
+    if (patch.emailConfig.clearResendApiKey === true) {
+      cur.emailConfig.resendApiKey = "";
+      changedSections.push("Email pemulihan (kunci API dihapus)");
+    } else if (typeof patch.emailConfig.resendApiKey === "string" && patch.emailConfig.resendApiKey.trim()) {
       cur.emailConfig.resendApiKey = patch.emailConfig.resendApiKey.trim();
+      changedSections.push("Email pemulihan (kunci API diganti)");
     }
     if (typeof patch.emailConfig.fromEmail === "string" && patch.emailConfig.fromEmail.trim()) {
-      cur.emailConfig.fromEmail = patch.emailConfig.fromEmail.trim();
+      cur.emailConfig.fromEmail = patch.emailConfig.fromEmail.trim().slice(0, 160);
+      if (!changedSections.some((s) => s.startsWith("Email"))) {
+        changedSections.push("Email pemulihan");
+      }
     }
   }
+
+  cur.configVersion = currentVersion + 1;
+  cur.updatedAt = new Date().toISOString();
+  if (!Array.isArray(cur.auditLog)) cur.auditLog = [];
+  if (changedSections.length) {
+    cur.auditLog.unshift({
+      at: cur.updatedAt,
+      actorId: options.actor?.userId || "",
+      actorName: options.actor?.name || options.actor?.username || "Administrator",
+      section: section || "all",
+      summary: `Memperbarui ${changedSections.join(", ")}`,
+    });
+    cur.auditLog = cur.auditLog.slice(0, 50);
+  }
+
   store.portalConfig = cur;
   saveStore(store);
-  return { ok: true, config: getAdminPortalConfig() };
+  return {
+    ok: true,
+    message: "Perubahan pengaturan portal berhasil disimpan.",
+    config: getAdminPortalConfig(),
+  };
 }
 
 function setAllowSelfRegister(allowed) {
@@ -824,6 +1003,8 @@ module.exports = {
   getDemoVideos,
   getAdminPortalConfig,
   updateAdminPortalConfig,
+  isPaymentDestinationChanging,
+  verifyUserPasswordById,
   setAllowSelfRegister,
   listUsers,
   findUserById,

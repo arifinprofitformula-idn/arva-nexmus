@@ -46,6 +46,8 @@ async function resolveStoreInfo(rawStoreId, apiKey) {
     uniqueId: clean.startsWith("store_") ? clean : "",
     numericId: /^\d+$/.test(clean) ? clean : "",
   };
+  // Never overwrite an already-valid store_xxx uniqueId!
+  if (info.uniqueId && info.numericId) return info;
   try {
     const res = await fetch(`${SCALEV_API_BASE}/v3/stores/simplified`, {
       method: "GET",
@@ -63,10 +65,11 @@ async function resolveStoreInfo(rawStoreId, apiKey) {
           ? json.results
           : [];
     const match =
-      list.find((s) => String(s.id) === clean || String(s.unique_id) === clean) || list[0];
+      list.find((s) => String(s.id) === clean || String(s.unique_id) === clean) ||
+      (!info.uniqueId ? list[0] : null);
     if (match) {
-      if (match.unique_id) info.uniqueId = String(match.unique_id).trim();
-      if (match.id !== undefined && match.id !== null) info.numericId = String(match.id).trim();
+      if (!info.uniqueId && match.unique_id) info.uniqueId = String(match.unique_id).trim();
+      if (!info.numericId && match.id !== undefined && match.id !== null) info.numericId = String(match.id).trim();
     }
   } catch {
     /* fallback */

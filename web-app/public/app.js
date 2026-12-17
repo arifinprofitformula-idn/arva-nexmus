@@ -17,8 +17,12 @@ const PAGE_META = {
     subtitle: "7 panduan & formula praktis khusus pemilik lisensi aktif Arva Nexmus",
   },
   "admin-orders": {
-    title: "Pesanan Masuk & Konfigurasi Portal",
-    subtitle: "Verifikasi pembayaran pelanggan, terbitkan lisensi otomatis, dan atur Google Sign-In",
+    title: "Pesanan Masuk",
+    subtitle: "Tinjau pembayaran masuk, cocokkan tagihan, dan terbitkan lisensi pelanggan",
+  },
+  "admin-portal": {
+    title: "Pengaturan Portal",
+    subtitle: "Kelola tujuan pembayaran, Login Google, email pemulihan, dan video demo",
   },
   overview: {
     title: "Ringkasan",
@@ -221,6 +225,15 @@ function setSettingsTab(tab) {
 
 function navigate(page, opts = {}) {
   if (!PAGE_META[page]) page = "overview";
+  // Guard unsaved changes on Pengaturan Portal
+  if (
+    state.page === "admin-portal" &&
+    page !== "admin-portal" &&
+    typeof window.__arvaAdminCanLeavePortal === "function" &&
+    !window.__arvaAdminCanLeavePortal()
+  ) {
+    return;
+  }
   const access = window.__arvaMemberAccess;
   if (access?.restricted && !access.allowedPages.includes(page)) {
     page = "my-licenses";
@@ -228,6 +241,12 @@ function navigate(page, opts = {}) {
       toast("Selesaikan pembayaran dan aktifkan lisensi untuk membuka menu lainnya.", "info");
     }
   }
+  // Protect admin-only pages from non-admin hash navigation
+  const isAdmin = state.data?.currentUser?.role === "admin";
+  if ((page === "admin-orders" || page === "admin-portal") && state.data?.currentUser && !isAdmin) {
+    page = "my-licenses";
+  }
+
   state.page = page;
   if (window.location.hash !== `#${page}`) {
     history.replaceState(null, "", `#${page}`);
@@ -244,6 +263,10 @@ function navigate(page, opts = {}) {
     btn.classList.toggle("active", btn.dataset.nav === page);
   });
 
+  // Hide technical connection footer (IP/proxy status) on administrative & transaction pages
+  const hideTechFooter = page === "admin-orders" || page === "admin-portal" || !isAdmin;
+  $("sidebarFooterConn")?.classList.toggle("hidden", hideTechFooter);
+
   closeMobileDrawer();
   closeUserDropdown();
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -253,6 +276,12 @@ function navigate(page, opts = {}) {
   }
   if (page === "settings") {
     setSettingsTab(opts.settingsTab || state.settingsTab);
+  }
+  if (page === "admin-orders" && typeof window.__arvaAdminOnShowOrders === "function") {
+    window.__arvaAdminOnShowOrders();
+  }
+  if (page === "admin-portal" && typeof window.__arvaAdminOnShowPortal === "function") {
+    window.__arvaAdminOnShowPortal();
   }
 }
 

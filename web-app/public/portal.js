@@ -66,6 +66,7 @@
   function statusBadge(status) {
     if (status === "paid") return `<span class="badge badge-success">Lunas · Lisensi Aktif</span>`;
     if (status === "awaiting_verification") return `<span class="badge badge-warning">Menunggu Verifikasi Admin</span>`;
+    if (status === "needs_followup") return `<span class="badge badge-warning">Perlu Perbaikan / Tindak Lanjut</span>`;
     if (status === "rejected") return `<span class="badge badge-danger">Ditolak</span>`;
     return `<span class="badge badge-neutral">Menunggu Pembayaran</span>`;
   }
@@ -150,13 +151,15 @@
     };
 
     // Role & license-based navigation visibility
-    if ($("navAdminOrdersBtn")) $("navAdminOrdersBtn").classList.toggle("hidden", !isAdmin);
+    if ($("adminNavGroup")) $("adminNavGroup").classList.toggle("hidden", !isAdmin);
     if ($("workspaceNavGroup")) $("workspaceNavGroup").classList.toggle("hidden", !isAdmin);
     if ($("navBuyLicenseBtn")) $("navBuyLicenseBtn").classList.toggle("hidden", isRestricted);
     if ($("navBonusesBtn")) $("navBonusesBtn").classList.toggle("hidden", isRestricted);
     if ($("navBackupBtn")) $("navBackupBtn").classList.toggle("hidden", isRestricted);
     if ($("navInstallBtn")) $("navInstallBtn").classList.toggle("hidden", isRestricted);
-    if ($("sidebarFooterConn")) $("sidebarFooterConn").classList.toggle("hidden", !isAdmin);
+    const activeHash = window.location.hash.replace(/^#/, "");
+    const onAdminPage = activeHash === "admin-orders" || activeHash === "admin-portal";
+    if ($("sidebarFooterConn")) $("sidebarFooterConn").classList.toggle("hidden", !isAdmin || onAdminPage);
     if ($("memberDownloadsCard")) $("memberDownloadsCard").classList.toggle("hidden", isRestricted);
 
     // Auto-open Member Area for regular customers (and enforce restriction if on a blocked hash)
@@ -330,26 +333,56 @@
     const dlBox = $("memberDownloadsGrid");
     if (dlBox) {
       const rel = d.releases || {};
+      const allRels = Array.isArray(rel.releases) ? rel.releases : [];
+      const latestDesk =
+        rel.desktop ||
+        allRels.find((r) => /\.exe$/i.test(r.fileName || r.downloadUrl || "")) ||
+        allRels.find((r) => r.version === rel.latest) ||
+        {};
       const android = rel.android || {};
-      const latestDesk = (rel.releases || [])[0] || {};
       const hasAndroidAddon = isAdmin || activeLicenses.some((l) => l.includeAndroid);
+
+      const formatSize = (bytes) => {
+        const b = Number(bytes || 0);
+        if (!b) return "";
+        return b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
+      };
+
+      const deskFile = latestDesk.fileName || "Arva-Nexmus-1.0.0-portable.exe";
+      const deskHref = `/downloads/${encodeURIComponent(deskFile)}`;
+      const deskAvailable = latestDesk.available !== false;
+      const deskSize = formatSize(latestDesk.sizeBytes);
+
+      const apkFile = android.fileName || "Arva-Nexmus-Android-1.1.0.apk";
+      const apkHref = `/downloads/${encodeURIComponent(apkFile)}`;
+      const apkAvailable = android.available !== false;
+      const apkSize = formatSize(android.sizeBytes);
+
       dlBox.innerHTML = `
         <div style="border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px;">
           <div>
-            <span class="badge ${isAdmin ? "badge-success" : "badge-neutral"}">Windows Desktop · v${esc(latestDesk.version || "1.0.0")}</span>
+            <span class="badge ${isAdmin ? "badge-success" : "badge-neutral"}">Windows Desktop · v${esc(latestDesk.version || "1.0.0")}${deskSize ? ` · ${deskSize}` : ""}</span>
             <h3 style="margin:8px 0 4px; font-size:16px;">Arva Nexmus Desktop (.exe Portable)</h3>
             <p style="margin:0; font-size:13px; color:var(--text-secondary);">Multi-jendela Muse ukuran mobile tanpa batas, SSH/UDP proxy lokal, bukti egress 3-lapis.</p>
           </div>
-          <a href="${esc(latestDesk.downloadUrl || "/downloads/Arva-Nexmus-1.0.0-portable.exe")}" class="btn btn-primary btn-sm" download style="align-self:flex-start;">Unduh Windows Portable</a>
+          ${
+            deskAvailable
+              ? `<a href="${esc(deskHref)}" class="btn btn-primary btn-sm" download="${esc(deskFile)}" style="align-self:flex-start;">Unduh Windows Portable</a>`
+              : `<span class="badge badge-warning" style="align-self:flex-start;">File Windows (.exe) belum tersedia di server</span>`
+          }
         </div>
         <div style="border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px;">
           <div>
-            <span class="badge ${hasAndroidAddon ? "badge-success" : "badge-neutral"}">Android · v${esc(android.version || "1.0.1")}</span>
+            <span class="badge ${hasAndroidAddon ? "badge-success" : "badge-neutral"}">Android · v${esc(android.version || "1.1.0")}${apkSize ? ` · ${apkSize}` : ""}</span>
             <h3 style="margin:8px 0 4px; font-size:16px;">Arva Nexmus Android (.apk)</h3>
             <p style="margin:0; font-size:13px; color:var(--text-secondary);">Pasang langsung tanpa Play Store. ${isAdmin ? "Akses penuh Administrator aktif." : hasAndroidAddon ? "Lisensi Anda mendukung akses Android." : "Memerlukan opsi add-on Android (+Rp 50.000)."}</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="${esc(android.downloadUrl || "/downloads/Arva-Nexmus-Android-1.0.1.apk")}" class="btn btn-primary btn-sm" download>Unduh APK Android</a>
+            ${
+              apkAvailable
+                ? `<a href="${esc(apkHref)}" class="btn btn-primary btn-sm" download="${esc(apkFile)}">Unduh APK Android</a>`
+                : `<span class="badge badge-warning">File APK Android belum tersedia di server</span>`
+            }
             ${android.virusTotalUrl ? `<a href="${esc(android.virusTotalUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Cek VirusTotal</a>` : ""}
           </div>
         </div>`;
@@ -662,87 +695,15 @@
     try {
       const data = await apiJson("/api/member/dashboard");
       renderMemberDashboard(data);
-      if (data.user?.role === "admin") {
-        void loadAdminOrders();
-        void loadAdminPortalConfig();
+      if (data.user?.role === "admin" && typeof window.__arvaAdminBootstrap === "function") {
+        window.__arvaAdminBootstrap(data.user);
       }
     } catch {
       /* ignore if unauthenticated */
     }
   }
 
-  async function loadAdminOrders() {
-    try {
-      const data = await apiJson("/api/admin/orders");
-      const orders = data.orders || [];
-      portalState.adminOrders = orders;
-      const pendingCount = orders.filter((o) => o.status === "awaiting_verification" || o.status === "pending_payment").length;
-      if ($("navPendingOrdersCount")) $("navPendingOrdersCount").textContent = pendingCount;
-
-      const box = $("adminOrdersList");
-      if (!box) return;
-      if (!orders.length) {
-        box.innerHTML = `<p style="margin:0; color:var(--text-secondary); font-size:13.5px;">Belum ada pesanan lisensi yang masuk.</p>`;
-        return;
-      }
-      box.innerHTML = orders
-        .map(
-          (o) => `
-          <div style="border:1px solid var(--border); border-radius:12px; padding:14px 16px;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
-              <div>
-                <strong>${esc(o.orderCode)}</strong> — ${esc(o.userName)} ${o.userEmail ? `(${esc(o.userEmail)})` : ""} ${o.userPhone ? `· WA: ${esc(o.userPhone)}` : ""}
-                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
-                  ${esc(o.planName)} × ${o.quantity} · Total Bayar: <strong>${formatIdr(o.payableAmount || o.totalAmount)}</strong> ${o.uniqueCode ? `(Kode unik ${o.uniqueCode})` : ""} · ${formatDate(o.createdAt)}
-                </div>
-                ${
-                  o.paymentSender || o.paymentNote
-                    ? `<div style="font-size:12.5px; margin-top:4px;">Pengirim: <strong>${esc(o.paymentSender || "—")}</strong> · Catatan: ${esc(o.paymentNote || "—")}</div>`
-                    : ""
-                }
-                <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
-                  <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf?view=1" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Lihat PDF Persetujuan</a>
-                  ${
-                    o.proofFile
-                      ? `<a href="/api/orders/${encodeURIComponent(o.orderCode)}/proof-image" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Lihat Bukti Transfer</a>`
-                      : ""
-                  }
-                </div>
-              </div>
-              ${statusBadge(o.status)}
-            </div>
-            ${
-              o.status !== "paid"
-                ? `<div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-primary btn-sm btn-admin-approve-order" data-id="${esc(o.id)}">Setujui &amp; Terbitkan Lisensi</button>
-                    <button type="button" class="btn btn-secondary btn-sm btn-admin-reject-order" data-id="${esc(o.id)}">Tolak</button>
-                  </div>`
-                : `<div style="margin-top:8px; font-size:12px; color:var(--success-text);">Lisensi terbit: <code>${(o.issuedLicenseKeys || []).map(esc).join(", ")}</code></div>`
-            }
-          </div>`
-        )
-        .join("");
-    } catch {
-      /* ignore non-admin */
-    }
-  }
-
-  async function loadAdminPortalConfig() {
-    try {
-      const data = await apiJson("/api/admin/portal-config");
-      const cfg = data.config || {};
-      if ($("cfgGoogleClientId")) $("cfgGoogleClientId").value = cfg.googleClientId || "";
-      if ($("cfgBankName")) $("cfgBankName").value = cfg.paymentInfo?.bankName || "";
-      if ($("cfgAccountNumber")) $("cfgAccountNumber").value = cfg.paymentInfo?.accountNumber || "";
-      if ($("cfgAccountHolder")) $("cfgAccountHolder").value = cfg.paymentInfo?.accountHolder || "";
-      if ($("cfgWhatsapp")) $("cfgWhatsapp").value = cfg.paymentInfo?.whatsappNumber || "";
-      if ($("cfgPayInstructions")) $("cfgPayInstructions").value = cfg.paymentInfo?.instructions || "";
-      if ($("cfgDemoDesktop")) $("cfgDemoDesktop").value = cfg.demoVideos?.desktopUrl || "";
-      if ($("cfgDemoMobile")) $("cfgDemoMobile").value = cfg.demoVideos?.mobileUrl || "";
-    } catch {
-      /* ignore */
-    }
-  }
+  window.__arvaRefreshMemberDashboard = loadMemberDashboard;
 
   document.addEventListener("DOMContentLoaded", () => {
     $("orderIncludeAndroid")?.addEventListener("change", updateOrderCalculator);
@@ -753,8 +714,6 @@
       const plan = $("orderIncludeAndroid")?.checked ? "bundle" : "desktop";
       window.location.href = `/checkout?plan=${plan}&qty=${qty}`;
     });
-
-    $("btnRefreshAdminOrders")?.addEventListener("click", () => void loadAdminOrders());
 
     // LMS Player & Admin Video Editor Controls
     $("btnLmsBackToGrid")?.addEventListener("click", () => {
@@ -838,37 +797,6 @@
       }
     });
 
-    $("adminPortalConfigForm")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        await apiJson("/api/admin/portal-config", {
-          method: "POST",
-          body: JSON.stringify({
-            googleClientId: $("cfgGoogleClientId").value.trim(),
-            paymentInfo: {
-              bankName: $("cfgBankName").value.trim(),
-              accountNumber: $("cfgAccountNumber").value.trim(),
-              accountHolder: $("cfgAccountHolder").value.trim(),
-              whatsappNumber: $("cfgWhatsapp").value.trim(),
-              instructions: $("cfgPayInstructions").value.trim(),
-            },
-            emailConfig: {
-              resendApiKey: $("cfgResendKey").value.trim(),
-            },
-            demoVideos: {
-              desktopUrl: $("cfgDemoDesktop")?.value.trim() || "",
-              mobileUrl: $("cfgDemoMobile")?.value.trim() || "",
-            },
-          }),
-        });
-        $("cfgResendKey").value = "";
-        notify("Konfigurasi portal (Google Sign-In, Pembayaran & Email) berhasil disimpan.");
-        await loadMemberDashboard();
-      } catch (err) {
-        notify(err.message);
-      }
-    });
-
     document.addEventListener("click", async (e) => {
       const editBonusBtn = e.target.closest(".btn-admin-edit-bonus");
       if (editBonusBtn) {
@@ -932,38 +860,6 @@
           notify(err.message);
         }
         return;
-      }
-
-      const approveBtn = e.target.closest(".btn-admin-approve-order");
-      if (approveBtn) {
-        if (!confirm("Setujui pembayaran dan terbitkan kunci lisensi Lifetime otomatis ke akun pelanggan?")) return;
-        try {
-          const res = await apiJson(`/api/admin/orders/${encodeURIComponent(approveBtn.dataset.id)}/approve`, {
-            method: "POST",
-          });
-          notify(res.message);
-          await loadAdminOrders();
-          await loadMemberDashboard();
-        } catch (err) {
-          notify(err.message);
-        }
-        return;
-      }
-
-      const rejectBtn = e.target.closest(".btn-admin-reject-order");
-      if (rejectBtn) {
-        const reason = prompt("Alasan penolakan pesanan:", "Pembayaran belum ditemukan");
-        if (reason === null) return;
-        try {
-          const res = await apiJson(`/api/admin/orders/${encodeURIComponent(rejectBtn.dataset.id)}/reject`, {
-            method: "POST",
-            body: JSON.stringify({ reason }),
-          });
-          notify(res.message);
-          await loadAdminOrders();
-        } catch (err) {
-          notify(err.message);
-        }
       }
     });
 

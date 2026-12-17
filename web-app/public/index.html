@@ -29,6 +29,7 @@
       <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
         <div class="sidebar-header">
           <a href="#overview" class="brand" data-nav="overview" aria-label="Arva Nexmus — Ringkasan">
+            <img src="/brand/arva-nexmus-logo-square.png" alt="" class="brand-logo-img" width="32" height="32" />
             <span class="brand-text">
               <strong class="brand-wordmark">
                 ARVA <span class="wm-nexmus">NEXMUS</span>
@@ -89,14 +90,26 @@
               <span class="nav-label">Bonus Member</span>
               <span class="nav-badge">7</span>
             </button>
+          </div>
 
-            <button type="button" class="nav-item hidden" data-nav="admin-orders" id="navAdminOrdersBtn">
+          <div class="nav-group hidden" id="adminNavGroup">
+            <span class="nav-group-label">Administrasi</span>
+            <button type="button" class="nav-item" data-nav="admin-orders" id="navAdminOrdersBtn">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <rect width="8" height="4" x="8" y="2" rx="1" />
+                <path d="M4 7h16l1 14H3L4 7Z" />
+                <path d="M8 9V6a4 4 0 0 1 8 0v3" />
               </svg>
               <span class="nav-label">Pesanan Masuk</span>
-              <span class="nav-badge" id="navPendingOrdersCount">0</span>
+              <span class="nav-badge nav-badge-emerald" id="navPendingOrdersCount">0</span>
+            </button>
+
+            <button type="button" class="nav-item" data-nav="admin-portal" id="navAdminPortalBtn">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 6h5m4 0h9M3 18h10m4 0h4" />
+                <circle cx="10" cy="6" r="2" />
+                <circle cx="15" cy="18" r="2" />
+              </svg>
+              <span class="nav-label">Pengaturan Portal</span>
             </button>
           </div>
 
@@ -1228,68 +1241,138 @@
             </div>
           </section>
 
-          <!-- ==================== ADMIN PAGE: PESANAN MASUK & KONFIGURASI PORTAL ==================== -->
+          <!-- ==================== ADMIN PAGE 1: PESANAN MASUK ==================== -->
           <section class="page" id="page-admin-orders" data-page="admin-orders">
-            <div class="card" style="margin-bottom:18px;">
-              <div class="card-header">
-                <div>
-                  <h2>Pesanan Lisensi Masuk (Admin)</h2>
-                  <p class="card-subtitle">Setujui pesanan yang sudah dibayar untuk menerbitkan kunci lisensi Lifetime secara otomatis ke akun pelanggan</p>
-                </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshAdminOrders">Muat Ulang</button>
-              </div>
-              <div id="adminOrdersList" style="display:flex; flex-direction:column; gap:12px;"></div>
-            </div>
+            <div class="admin-kpi-grid" id="adminOrdersKpis" aria-label="Ringkasan dan filter cepat pesanan"></div>
 
-            <form id="adminPortalConfigForm" class="card" autocomplete="off">
-              <div class="card-header">
+            <div class="card admin-orders-card">
+              <div class="admin-table-head">
                 <div>
-                  <h2>Konfigurasi Google Sign-In, Email Reset &amp; Info Pembayaran</h2>
-                  <p class="card-subtitle">Atur Client ID Google OAuth, rekening/QRIS pembayaran, dan API key email reset (Resend)</p>
+                  <h2>Daftar pesanan</h2>
+                  <p class="card-desc" id="adminOrdersCaption">Menampilkan antrean pesanan aktual dari server.</p>
+                </div>
+                <div class="admin-table-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnAdminClearFilters" aria-label="Atur ulang filter">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M3 5h18l-7 8v6l-4 2v-8Z" />
+                    </svg>
+                    <span>Atur ulang</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshAdminOrders" aria-label="Muat ulang daftar pesanan">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg>
+                    <span>Muat ulang</span>
+                  </button>
                 </div>
               </div>
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px;">
-                <div class="field">
-                  <label for="cfgGoogleClientId">Google OAuth Client ID (Gmail Sign-In)</label>
-                  <input id="cfgGoogleClientId" class="input" type="text" placeholder="xxxx.apps.googleusercontent.com" />
+
+              <div class="admin-filter-bar">
+                <div class="search-field admin-search-field">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <input
+                    type="search"
+                    id="adminOrderSearch"
+                    class="input search-input"
+                    placeholder="Cari kode pesanan, nama pelanggan, atau referensi…"
+                    aria-label="Cari pesanan, referensi, atau pelanggan"
+                  />
                 </div>
-                <div class="field">
-                  <label for="cfgBankName">Bank / Metode Pembayaran</label>
-                  <input id="cfgBankName" class="input" type="text" placeholder="BCA / QRIS Arva Kreasi Digital" />
-                </div>
-                <div class="field">
-                  <label for="cfgAccountNumber">Nomor Rekening / E-Wallet</label>
-                  <input id="cfgAccountNumber" class="input" type="text" placeholder="1234567890" />
-                </div>
-                <div class="field">
-                  <label for="cfgAccountHolder">Atas Nama</label>
-                  <input id="cfgAccountHolder" class="input" type="text" placeholder="Arva Kreasi Digital" />
-                </div>
-                <div class="field">
-                  <label for="cfgWhatsapp">Nomor WhatsApp Konfirmasi (628...)</label>
-                  <input id="cfgWhatsapp" class="input" type="text" placeholder="6281234567890" />
-                </div>
-                <div class="field">
-                  <label for="cfgResendKey">Resend API Key (Opsional, untuk kirim Email Reset)</label>
-                  <input id="cfgResendKey" class="input" type="password" placeholder="re_xxxxxxxx (kosongkan jika tidak diubah)" />
-                </div>
-                <div class="field">
-                  <label for="cfgDemoDesktop">Link Video Demo Halaman Depan (Versi Laptop 16:9)</label>
-                  <input id="cfgDemoDesktop" class="input" type="url" placeholder="https://www.youtube.com/watch?v=... atau .mp4" />
-                </div>
-                <div class="field">
-                  <label for="cfgDemoMobile">Link Video Demo Halaman Depan (Versi HP 9:16, Opsional)</label>
-                  <input id="cfgDemoMobile" class="input" type="url" placeholder="https://youtube.com/shorts/... atau .mp4" />
-                </div>
+                <select id="adminOrderStatus" class="input select" aria-label="Filter status pesanan">
+                  <option value="all">Semua status</option>
+                  <option value="review">Perlu ditinjau</option>
+                  <option value="wait">Menunggu pembayaran</option>
+                  <option value="issued">Lisensi terbit</option>
+                  <option value="follow">Perlu tindak lanjut</option>
+                  <option value="rejected">Ditolak</option>
+                </select>
+                <select id="adminOrderProduct" class="input select" aria-label="Filter paket">
+                  <option value="all">Semua paket</option>
+                  <option value="windows">Desktop Windows</option>
+                  <option value="bundle">Desktop + Android</option>
+                </select>
+                <select id="adminOrderPeriod" class="input select" aria-label="Filter periode">
+                  <option value="all">Semua tanggal</option>
+                  <option value="today">Hari ini</option>
+                  <option value="7d">7 hari terakhir</option>
+                  <option value="30d">30 hari terakhir</option>
+                </select>
               </div>
-              <div class="field" style="margin-top:12px;">
-                <label for="cfgPayInstructions">Instruksi Pembayaran untuk Pelanggan</label>
-                <textarea id="cfgPayInstructions" class="input textarea" rows="2"></textarea>
+
+              <div id="adminOrdersLoading" class="admin-state-box hidden" aria-live="polite">
+                <div class="admin-spinner" aria-hidden="true"></div>
+                <p>Memuat daftar pesanan dari server…</p>
               </div>
-              <div style="margin-top:14px; display:flex; justify-content:flex-end;">
-                <button type="submit" class="btn btn-primary">Simpan Konfigurasi Portal</button>
+
+              <div id="adminOrdersError" class="admin-state-box hidden" role="alert">
+                <h3>Gagal memuat pesanan</h3>
+                <p id="adminOrdersErrorText">Terjadi kendala saat mengambil data pesanan.</p>
+                <button type="button" class="btn btn-primary btn-sm" id="btnAdminOrdersRetry">Coba muat ulang</button>
               </div>
-            </form>
+
+              <div class="admin-table-wrap" id="adminOrdersTableWrap">
+                <table class="admin-orders-table" aria-label="Daftar pesanan lisensi">
+                  <thead>
+                    <tr>
+                      <th>Pesanan</th>
+                      <th>Pelanggan</th>
+                      <th>Paket</th>
+                      <th class="text-right">Tagihan akhir</th>
+                      <th>Pembayaran</th>
+                      <th>Lisensi</th>
+                      <th class="text-right">Tindakan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminOrdersTableBody"></tbody>
+                </table>
+              </div>
+
+              <div id="adminOrdersEmpty" class="admin-state-box hidden">
+                <h3>Belum ada pesanan masuk</h3>
+                <p>Pesanan baru dari halaman checkout maupun Member Area akan muncul otomatis di sini.</p>
+              </div>
+
+              <div id="adminOrdersNoMatch" class="admin-state-box hidden">
+                <h3>Tidak ada pesanan yang cocok</h3>
+                <p>Coba ubah kata kunci pencarian atau atur ulang filter yang sedang aktif.</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnAdminNoMatchReset">Lihat semua pesanan</button>
+              </div>
+
+              <div class="admin-table-footer">
+                <small id="adminOrdersCountSummary" aria-live="polite">Memuat…</small>
+                <small id="adminOrdersSyncedAt">Waktu Indonesia Barat (WIB)</small>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== ADMIN PAGE 2: PENGATURAN PORTAL ==================== -->
+          <section class="page" id="page-admin-portal" data-page="admin-portal">
+            <div class="admin-portal-wrap">
+              <nav class="admin-portal-tabs" id="adminPortalTabs" role="tablist" aria-label="Kategori Pengaturan Portal">
+                <button type="button" class="admin-portal-tab" role="tab" data-portal-tab="payment" aria-selected="true">Pembayaran</button>
+                <button type="button" class="admin-portal-tab" role="tab" data-portal-tab="google" aria-selected="false">Login Google</button>
+                <button type="button" class="admin-portal-tab" role="tab" data-portal-tab="email" aria-selected="false">Email pemulihan</button>
+                <button type="button" class="admin-portal-tab" role="tab" data-portal-tab="demo" aria-selected="false">Video demo</button>
+              </nav>
+
+              <div class="card admin-portal-card" id="adminPortalPanel" role="tabpanel"></div>
+
+              <div class="card admin-portal-audit-card" id="adminPortalAuditCard">
+                <div class="card-header">
+                  <div>
+                    <h3 style="margin:0; font-family:var(--font-display); font-size:15px;">Riwayat Perubahan Pengaturan</h3>
+                    <p class="card-desc">Catatan audit aman — tanpa menampilkan kunci API atau data sensitif.</p>
+                  </div>
+                </div>
+                <div id="adminPortalAuditList" class="admin-audit-list"></div>
+              </div>
+            </div>
           </section>
         </main>
       </div>
@@ -1535,8 +1618,24 @@
       </div>
     </div>
 
+    <!-- ==================== SLIDE-OVER DRAWER: TINJAU PESANAN & KONFIRMASI ADMIN ==================== -->
+    <div class="slide-drawer-backdrop hidden" id="adminReviewDrawerBackdrop" aria-hidden="true">
+      <div class="slide-drawer admin-review-drawer" id="adminReviewDrawer" role="dialog" aria-modal="true" aria-labelledby="adminReviewDrawerTitle">
+        <div class="slide-drawer-header">
+          <h3 id="adminReviewDrawerTitle">Detail Pesanan</h3>
+          <button type="button" class="icon-btn" id="btnCloseAdminReviewDrawer" aria-label="Tutup panel">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="slide-drawer-body admin-review-body" id="adminReviewDrawerBody"></div>
+      </div>
+    </div>
+
     <script src="/qr.js"></script>
     <script src="/app.js"></script>
     <script src="/portal.js"></script>
+    <script src="/admin-portal.js"></script>
   </body>
 </html>
