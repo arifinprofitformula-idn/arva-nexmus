@@ -76,8 +76,12 @@ if (-not (Test-Path $apkSrc)) {
 
 $outDir = Join-Path $androidDir "release"
 New-Item -ItemType Directory -Force $outDir | Out-Null
-$apkDest = Join-Path $outDir "Arva-Nexmus-Android-1.0.0.apk"
+$apkDest = Join-Path $outDir "Arva-Nexmus-Android-1.1.0.apk"
 Copy-Item $apkSrc $apkDest -Force
+
+$webDlDir = Join-Path $root "web-app\public\downloads"
+New-Item -ItemType Directory -Force $webDlDir | Out-Null
+Copy-Item $apkSrc (Join-Path $webDlDir "Arva-Nexmus-Android-1.1.0.apk") -Force
 
 $hash = (Get-FileHash $apkDest -Algorithm SHA256).Hash.ToLower()
 Write-Host "`n[4/4] BUILD APK SUKSES!" -ForegroundColor Green
