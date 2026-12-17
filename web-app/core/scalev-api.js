@@ -26,20 +26,65 @@ function isDirectPaylinkConfigured(env = process.env) {
   );
 }
 
+function extractScalevError(json, status) {
+  if (!json || typeof json !== "object") return `Gagal membuat tagihan Scalev (HTTP ${status}).`;
+  if (typeof json.message === "string" && json.message.trim()) return json.message.trim();
+  if (typeof json.detail === "string" && json.detail.trim()) return json.detail.trim();
+  if (json.errors && typeof json.errors === "object") {
+    const parts = [];
+    for (const [k, v] of Object.entries(json.errors)) {
+      parts.push(`${k}: ${Array.isArray(v) ? v.join(", ") : JSON.stringify(v)}`);
+    }
+    if (parts.length) return `Scalev HTTP ${status} — ${parts.join("; ")}`;
+  }
+  return `Gagal membuat tagihan Scalev (HTTP ${status}).`;
+}
+
+async function resolveStoreUniqueId(rawStoreId, apiKey) {
+  const clean = String(rawStoreId || "").trim();
+  if (clean.startsWith("store_")) return clean;
+  // Auto-resolve numeric store ID or empty store ID via GET /v3/stores/simplified
+  try {
+    const res = await fetch(`${SCALEV_API_BASE}/v3/stores/simplified`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+    });
+    const json = await res.json().catch(() => ({}));
+    const list = Array.isArray(json?.data?.results)
+      ? json.data.results
+      : Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json?.results)
+          ? json.results
+          : [];
+    const match =
+      list.find((s) => String(s.id) === clean || String(s.unique_id) === clean) || list[0];
+    if (match?.unique_id) return String(match.unique_id).trim();
+  } catch {
+    /* fallback to raw */
+  }
+  return clean;
+}
+
 async function createScalevPaylinkOrder(
   { customerName, customerEmail, customerPhone, includeAndroid, quantity },
   env = process.env
 ) {
   const apiKey = String(env.SCALEV_API_KEY || "").trim();
-  const storeId = String(env.SCALEV_STORE_ID || "").trim();
+  const rawStoreId = String(env.SCALEV_STORE_ID || "").trim();
   const storefrontKey = String(env.SCALEV_STOREFRONT_API_KEY || "").trim();
   const variantId = includeAndroid
     ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
     : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
 
-  if (!apiKey || !storeId || !storefrontKey || !variantId) {
+  if (!apiKey || !rawStoreId || !storefrontKey || !variantId) {
     return { ok: false, message: "Konfigurasi Scalev API v3 belum lengkap di server." };
   }
+
+  const storeId = await resolveStoreUniqueId(rawStoreId, apiKey);
 
   const createBody = {
     store_unique_id: storeId,
@@ -68,9 +113,10 @@ async function createScalevPaylinkOrder(
 
   const json1 = await res1.json().catch(() => ({}));
   if (!res1.ok) {
+    console.error("[Scalev API v3] POST /v3/orders failed:", res1.status, JSON.stringify(json1));
     return {
       ok: false,
-      message: json1?.message || `Gagal membuat tagihan Scalev (HTTP ${res1.status}).`,
+      message: extractScalevError(json1, res1.status),
     };
   }
 
@@ -99,9 +145,10 @@ async function createScalevPaylinkOrder(
   const redirectUrl = String(pubOrder.redirect_url || "").trim();
 
   if (!res2.ok || !redirectUrl) {
+    console.error("[Scalev API v3] GET public order failed:", res2.status, JSON.stringify(json2));
     return {
       ok: false,
-      message: json2?.message || "Gagal mengambil link pembayaran PayLink dari Scalev.",
+      message: extractScalevError(json2, res2.status),
     };
   }
 

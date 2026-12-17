@@ -964,7 +964,7 @@
             <div id="formBanner" class="alert-banner err" role="alert" hidden></div>
 
             <button type="submit" class="cta" id="btnCreateOrder">Buat pesanan &amp; bayar →</button>
-            <p class="micro">Verifikasi manual admin · Bukti PDF diunduh otomatis.</p>
+            <p class="micro" id="ctaMicroText">Verifikasi manual admin · Bukti PDF diunduh otomatis.</p>
           </div>
 
           <div id="orderCreatedBox" class="order-created" hidden>
@@ -1125,6 +1125,7 @@
 
           if (state.scalevDirectPaylink) {
             $("transferNoteText").textContent = "Pembayaran instan QRIS / Virtual Account / E-Wallet · Lisensi aktif otomatis.";
+            if ($("ctaMicroText")) $("ctaMicroText").textContent = "Aktivasi otomatis setelah lunas · Bukti PDF diunduh otomatis.";
             if (!state.submitting && !state.createdOrder) {
               $("btnCreateOrder").textContent = "Bayar sekarang (QRIS / VA) →";
             }
