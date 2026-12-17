@@ -96,6 +96,7 @@ async function createScalevPaylinkOrder(
     quantity,
     orderType = "new_license",
     discountCode = "",
+    productDiscount = 0,
     paymentMethod = "payment_link",
   },
   env = process.env
@@ -116,6 +117,7 @@ async function createScalevPaylinkOrder(
 
   const storeInfo = await resolveStoreInfo(rawStoreId, apiKey);
   const cleanCode = String(discountCode || "").trim().toUpperCase().slice(0, 40);
+  const cleanDiscount = Math.max(0, Math.round(Number(productDiscount) || 0));
   const isNoPayment = paymentMethod === "no_payment";
 
   const createBody = {
@@ -132,7 +134,10 @@ async function createScalevPaylinkOrder(
     payment_method: isNoPayment ? "no_payment" : "payment_link",
   };
   if (cleanCode) {
-    createBody.discount_code = cleanCode;
+    createBody.discount_code_code = cleanCode;
+  }
+  if (cleanDiscount > 0) {
+    createBody.product_discount = cleanDiscount;
   }
 
   // Step 1: Create order in Scalev
@@ -240,7 +245,7 @@ async function createScalevPaylinkOrder(
 }
 
 async function checkScalevDiscountCode(
-  { code, includeAndroid, quantity = 1, orderType = "new_license" },
+  { code, includeAndroid, quantity = 1, subtotal = 0, orderType = "new_license" },
   env = process.env
 ) {
   const cleanCode = String(code || "").trim().toUpperCase().slice(0, 40);
@@ -263,12 +268,14 @@ async function checkScalevDiscountCode(
   }
 
   const storeInfo = await resolveStoreInfo(rawStoreId, apiKey);
-  const storeCandidates = [storeInfo.numericId, storeInfo.uniqueId].filter(
+  // discount-codes/check requires store_unique_id (store_xxx) first
+  const storeCandidates = [storeInfo.uniqueId, storeInfo.numericId].filter(
     (v, idx, arr) => v && arr.indexOf(v) === idx
   );
   const qty = Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
+  const cleanSubtotal = Math.max(0, Math.round(Number(subtotal) || 0));
 
-  let lastErr = "Kode promo tidak valid atau sudah kedaluwarsa.";
+  let lastErr = "Kode promo tidak ditemukan atau tidak valid.";
   for (const sid of storeCandidates) {
     try {
       const res = await fetch(
@@ -289,6 +296,8 @@ async function checkScalevDiscountCode(
                 quantity: qty,
               },
             ],
+            net_product_price: cleanSubtotal,
+            gross_revenue: cleanSubtotal,
             payment_method: "payment_link",
           }),
         }
@@ -307,25 +316,54 @@ async function checkScalevDiscountCode(
       }
 
       const d = json?.data || json || {};
-      if (d.valid === false || d.is_valid === false) {
-        return { ok: false, message: d.message || d.reason || "Kode promo tidak berlaku untuk paket ini." };
+      const dc = d.discount_code && typeof d.discount_code === "object" ? d.discount_code : null;
+
+      if (!dc) {
+        return { ok: false, message: "Kode promo tidak ditemukan." };
+      }
+      if (dc.is_enabled === false) {
+        return { ok: false, message: "Kode promo sedang tidak aktif." };
+      }
+      if (dc.is_expiry && dc.expiry_time) {
+        const expMs = new Date(dc.expiry_time).getTime();
+        if (Number.isFinite(expMs) && expMs < Date.now()) {
+          return { ok: false, message: "Kode promo sudah kedaluwarsa." };
+        }
+      }
+      if (dc.is_usage_limit && Number(dc.usage_limit) > 0 && Number(dc.current_usage || 0) >= Number(dc.usage_limit)) {
+        return { ok: false, message: "Kuota pemakaian kode promo sudah habis." };
+      }
+      if (dc.is_minimum_revenue && Number(dc.minimum_revenue) > 0 && cleanSubtotal > 0 && cleanSubtotal < Number(dc.minimum_revenue)) {
+        return {
+          ok: false,
+          message: `Minimal transaksi Rp${Number(dc.minimum_revenue).toLocaleString("id-ID")} untuk kode promo ini.`,
+        };
       }
 
-      const rawDiscount =
-        Number(d.discount_amount) ||
-        Number(d.total_discount) ||
-        Number(d.product_discount) ||
-        Number(d.discount) ||
-        Number(d.amount) ||
-        0;
-      const pct = Number(d.percentage || d.discount_percentage || 0);
+      // Compute authoritative discount amount from Scalev's discount_code rule
+      let discountAmount = 0;
+      const pct = Number(dc.percentage || 0);
+      if (d.is_eligible && Number(d.discount_code_discount) > 0) {
+        discountAmount = Math.round(Number(d.discount_code_discount));
+      } else if (dc.amount_type === "percentage" && pct > 0) {
+        discountAmount = Math.round((cleanSubtotal * pct) / 100);
+        if (dc.is_max_amount && Number(dc.max_amount) > 0) {
+          discountAmount = Math.min(discountAmount, Math.round(Number(dc.max_amount)));
+        }
+      } else if (Number(dc.amount) > 0) {
+        discountAmount = Math.round(Number(dc.amount));
+      }
+
+      if (cleanSubtotal > 0) {
+        discountAmount = Math.min(cleanSubtotal, Math.max(0, discountAmount));
+      }
 
       return {
         ok: true,
-        code: cleanCode,
-        discountAmount: Math.max(0, Math.round(rawDiscount)),
-        discountPercent: pct > 0 && pct <= 100 ? pct : 0,
-        message: d.message || `Kode promo ${cleanCode} diterapkan.`,
+        code: String(dc.code || cleanCode).toUpperCase(),
+        discountAmount,
+        discountPercent: dc.amount_type === "percentage" ? pct : 0,
+        message: `Kode promo ${dc.code || cleanCode} berhasil diterapkan.`,
       };
     } catch {
       lastErr = "Gagal memeriksa kode promo ke Scalev. Coba lagi.";

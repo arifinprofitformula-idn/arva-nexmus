@@ -653,7 +653,7 @@ app.post("/api/checkout/check-discount", async (req, res) => {
   }
 
   const check = await scalevApi.checkScalevDiscountCode(
-    { code, includeAndroid, quantity: qty },
+    { code, includeAndroid, quantity: qty, subtotal },
     process.env
   );
   if (!check.ok) {
@@ -793,20 +793,22 @@ app.post("/api/checkout/order", async (req, res) => {
       const subtotalBase = serverUnitPrice * qty;
       let isFreePromo = false;
 
-      // Server-side verification for 100% discount codes (NEVER trust browser total!)
+      // Server-side verification for discount codes (NEVER trust browser total!)
+      let verifiedDiscountAmt = 0;
       if (discountCode) {
         const discCheck = await scalevApi.checkScalevDiscountCode(
-          { code: discountCode, includeAndroid, quantity: qty },
+          { code: discountCode, includeAndroid, quantity: qty, subtotal: subtotalBase },
           process.env
         );
         if (!discCheck.ok) {
           return res.status(400).json({ ok: false, message: discCheck.message || "Kode promo tidak valid." });
         }
-        let discAmt = Number(discCheck.discountAmount || 0);
-        if (discAmt <= 0 && discCheck.discountPercent > 0) {
-          discAmt = Math.round((subtotalBase * discCheck.discountPercent) / 100);
+        verifiedDiscountAmt = Number(discCheck.discountAmount || 0);
+        if (verifiedDiscountAmt <= 0 && discCheck.discountPercent > 0) {
+          verifiedDiscountAmt = Math.round((subtotalBase * discCheck.discountPercent) / 100);
         }
-        if (discAmt >= subtotalBase && subtotalBase > 0) {
+        verifiedDiscountAmt = Math.min(subtotalBase, Math.max(0, verifiedDiscountAmt));
+        if (verifiedDiscountAmt >= subtotalBase && subtotalBase > 0) {
           isFreePromo = true;
         }
       }
@@ -819,6 +821,7 @@ app.post("/api/checkout/order", async (req, res) => {
           includeAndroid,
           quantity: qty,
           discountCode,
+          productDiscount: verifiedDiscountAmt,
           paymentMethod: isFreePromo ? "no_payment" : "payment_link",
         },
         process.env
@@ -827,7 +830,7 @@ app.post("/api/checkout/order", async (req, res) => {
         return res.status(502).json({ ok: false, message: scRes.message || "Gagal membuat link pembayaran Scalev." });
       }
 
-      if (isFreePromo && Number(scRes.totalAmount || 0) === 0) {
+      if (isFreePromo) {
         const fulfilled = orderStore.fulfillScalevOrder({
           externalOrderId: scRes.externalOrderId,
           userId: sess.userId,
