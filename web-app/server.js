@@ -630,6 +630,53 @@ function extractClientIp(req) {
   return req.ip || req.socket?.remoteAddress || "—";
 }
 
+app.post("/api/checkout/check-discount", async (req, res) => {
+  const ip = extractClientIp(req);
+  if (!auth.checkRateLimit(`disc:${ip}`, 30)) {
+    return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan. Coba sebentar lagi." });
+  }
+  const body = req.body || {};
+  const code = String(body.code || "").trim().toUpperCase().slice(0, 40);
+  if (!code) {
+    return res.status(400).json({ ok: false, message: "Masukkan kode promo terlebih dahulu." });
+  }
+  const allowedQuantities = [1, 2, 3, 5];
+  const qty = allowedQuantities.includes(Math.floor(Number(body.quantity) || 1))
+    ? Math.floor(Number(body.quantity) || 1)
+    : 1;
+  const includeAndroid = Boolean(body.includeAndroid);
+  const catalog = orderStore.getCatalog();
+  const subtotal = (catalog.baseLicensePrice + (includeAndroid ? catalog.androidAddonPrice : 0)) * qty;
+
+  if (!scalevApi.isDirectPaylinkConfigured(process.env)) {
+    return res.status(400).json({ ok: false, message: "Kode promo Scalev belum aktif di server." });
+  }
+
+  const check = await scalevApi.checkScalevDiscountCode(
+    { code, includeAndroid, quantity: qty },
+    process.env
+  );
+  if (!check.ok) {
+    return res.status(400).json({ ok: false, message: check.message || "Kode promo tidak valid." });
+  }
+
+  let discountAmount = Number(check.discountAmount || 0);
+  if (discountAmount <= 0 && check.discountPercent > 0) {
+    discountAmount = Math.round((subtotal * check.discountPercent) / 100);
+  }
+  discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
+  const finalTotal = Math.max(0, subtotal - discountAmount);
+
+  return res.json({
+    ok: true,
+    code: check.code,
+    subtotal,
+    discountAmount,
+    finalTotal,
+    message: check.message || `Kode ${check.code} berhasil diterapkan.`,
+  });
+});
+
 app.post("/api/checkout/order", async (req, res) => {
   const ip = extractClientIp(req);
   if (!auth.checkRateLimit(`chk:${ip}`, 20)) {
@@ -738,10 +785,32 @@ app.post("/api/checkout/order", async (req, res) => {
 
   const buyerName = String(body.name || sess.name || sess.username).trim();
   const buyerEmail = String(body.email || sess.email || "").trim().toLowerCase();
+  const discountCode = String(body.discountCode || "").trim().toUpperCase().slice(0, 40);
 
-  // Mode 1: Direct Scalev API v3 PayLink (1-button seamless flow -> straight to QRIS / VA!)
+  // Mode 1: Direct Scalev API v3 PayLink (1-button seamless flow -> straight to QRIS / VA, or instant free claim on 100% promo!)
   if (scalevApi.isDirectPaylinkConfigured(process.env)) {
     try {
+      const subtotalBase = serverUnitPrice * qty;
+      let isFreePromo = false;
+
+      // Server-side verification for 100% discount codes (NEVER trust browser total!)
+      if (discountCode) {
+        const discCheck = await scalevApi.checkScalevDiscountCode(
+          { code: discountCode, includeAndroid, quantity: qty },
+          process.env
+        );
+        if (!discCheck.ok) {
+          return res.status(400).json({ ok: false, message: discCheck.message || "Kode promo tidak valid." });
+        }
+        let discAmt = Number(discCheck.discountAmount || 0);
+        if (discAmt <= 0 && discCheck.discountPercent > 0) {
+          discAmt = Math.round((subtotalBase * discCheck.discountPercent) / 100);
+        }
+        if (discAmt >= subtotalBase && subtotalBase > 0) {
+          isFreePromo = true;
+        }
+      }
+
       const scRes = await scalevApi.createScalevPaylinkOrder(
         {
           customerName: buyerName,
@@ -749,12 +818,57 @@ app.post("/api/checkout/order", async (req, res) => {
           customerPhone: phone,
           includeAndroid,
           quantity: qty,
+          discountCode,
+          paymentMethod: isFreePromo ? "no_payment" : "payment_link",
         },
         process.env
       );
       if (!scRes.ok) {
         return res.status(502).json({ ok: false, message: scRes.message || "Gagal membuat link pembayaran Scalev." });
       }
+
+      if (isFreePromo && Number(scRes.totalAmount || 0) === 0) {
+        const fulfilled = orderStore.fulfillScalevOrder({
+          externalOrderId: scRes.externalOrderId,
+          userId: sess.userId,
+          userName: buyerName,
+          userEmail: buyerEmail,
+          userPhone: phone,
+          quantity: qty,
+          includeAndroid,
+          discountCode,
+          discountAmount: subtotalBase,
+          variantUniqueId: scRes.variantUniqueId,
+          totalAmount: 0,
+          paymentMethod: "no_payment",
+          pgReferenceId: scRes.secretSlug || "PROMO-100",
+        });
+        if (!fulfilled.ok) return res.status(400).json(fulfilled);
+        const ord = fulfilled.order;
+        if (!fulfilled.alreadyFulfilled) {
+          const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+          const origin = process.env.APP_BASE_URL || `${proto}://${req.get("host")}`;
+          void auth.sendScalevAccessEmail({
+            user: { id: sess.userId, name: buyerName, email: buyerEmail },
+            isNewUser: false,
+            setupToken: "",
+            orderCode: ord.orderCode,
+            planName: ord.planName,
+            issuedKeys: fulfilled.issuedKeys || [],
+            originUrl: origin,
+          });
+        }
+        return res.json({
+          ok: true,
+          mode: "free_promo",
+          order: ord,
+          pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
+          paymentUrl: "/app#my-licenses",
+        });
+      }
+
+      const finalPayable = scRes.totalAmount > 0 ? scRes.totalAmount : subtotalBase;
+      const appliedDiscount = discountCode ? Math.max(0, subtotalBase - finalPayable) : 0;
       const up = orderStore.upsertScalevOrder({
         externalOrderId: scRes.externalOrderId,
         userId: sess.userId,
@@ -763,8 +877,11 @@ app.post("/api/checkout/order", async (req, res) => {
         userPhone: phone,
         quantity: qty,
         includeAndroid,
+        paylinkUrl: scRes.redirectUrl,
+        discountCode,
+        discountAmount: appliedDiscount,
         variantUniqueId: scRes.variantUniqueId,
-        totalAmount: scRes.totalAmount,
+        totalAmount: finalPayable,
         paymentMethod: "payment_link",
         pgReferenceId: scRes.secretSlug,
       });

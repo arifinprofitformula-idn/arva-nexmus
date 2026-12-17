@@ -580,6 +580,88 @@
       .receipt .sub { align-items: baseline; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
       .receipt .sub b { font-size: 14px; color: var(--text); }
       .receipt .sub strong { font: 700 24px/1.15 var(--font-display); color: var(--primary-ink); letter-spacing: -0.7px; }
+      .receipt .pair.discount-row { color: var(--success-text); }
+      .receipt .pair.discount-row strong { color: var(--success-text); }
+
+      /* Collapsible Promo Code */
+      .promo-wrap { margin-top: 12px; }
+      .promo-toggle {
+        border: 0;
+        background: transparent;
+        padding: 4px 0;
+        color: var(--primary-ink);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .promo-toggle:hover { text-decoration: underline; }
+      .promo-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .promo-row input {
+        flex: 1;
+        min-width: 0;
+        height: 40px;
+        padding: 8px 11px;
+        border-radius: 10px;
+        border: 1.5px solid var(--border-strong);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: 13.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+      }
+      .promo-row input:focus {
+        background: var(--surface);
+        border-color: var(--primary);
+      }
+      .promo-apply-btn {
+        height: 40px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1.5px solid var(--primary);
+        background: var(--primary-soft, #EFF6FF);
+        color: var(--primary-ink);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .promo-apply-btn:hover:not(:disabled) { background: var(--primary); color: #FFFFFF; }
+      .promo-apply-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+      .promo-applied {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 11px;
+        border-radius: 10px;
+        background: var(--success-bg);
+        border: 1px solid var(--success-border);
+        color: var(--success-text);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .promo-remove-btn {
+        border: 0;
+        background: transparent;
+        color: var(--success-text);
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .promo-remove-btn:hover { background: rgba(0, 0, 0, 0.06); }
+      .promo-msg { margin-top: 5px; font-size: 12px; font-weight: 500; }
+      .promo-msg.err { color: var(--danger); }
+      .promo-msg.ok { color: var(--success-text); }
 
       .transfer-note {
         margin-top: 12px;
@@ -943,10 +1025,27 @@
               <span id="sumLine">1 × Rp149.000</span>
               <strong id="sumLineAmt">Rp149.000</strong>
             </div>
+            <div class="pair discount-row" id="sumDiscountRow" hidden>
+              <span id="sumDiscountLabel">Diskon promo</span>
+              <strong id="sumDiscountAmt">-Rp0</strong>
+            </div>
             <div class="pair sub">
-              <b>Subtotal</b>
+              <b id="sumTotalLabel">Subtotal</b>
               <strong id="sumSubtotal">Rp149.000</strong>
             </div>
+          </div>
+
+          <div class="promo-wrap" id="promoWrap" hidden>
+            <button type="button" class="promo-toggle" id="btnTogglePromo" aria-expanded="false">+ Punya kode promo?</button>
+            <div class="promo-row" id="promoInputRow" hidden>
+              <input id="inputPromoCode" type="text" maxlength="40" autocomplete="off" placeholder="Masukkan kode promo" aria-label="Kode promo" />
+              <button type="button" class="promo-apply-btn" id="btnApplyPromo">Pakai</button>
+            </div>
+            <div class="promo-applied" id="promoAppliedBox" hidden>
+              <span id="promoAppliedText">KODE diterapkan</span>
+              <button type="button" class="promo-remove-btn" id="btnRemovePromo" aria-label="Hapus kode promo">Hapus</button>
+            </div>
+            <p class="promo-msg" id="promoMsg" role="status" hidden></p>
           </div>
 
           <p class="transfer-note" id="transferNoteText">Transfer bank · Kode unik 3 digit ditambahkan saat pesanan dibuat.</p>
@@ -1022,6 +1121,8 @@
           idempotencyKey: "",
           lastModalTrigger: null,
           scalevDirectPaylink: false,
+          discount: { code: "", amount: 0 },
+          checkingPromo: false,
         };
 
         const QR_ICON_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h1v1h-1z"/></svg>`;
@@ -1124,14 +1225,39 @@
 
           $("sumLine").textContent = `${state.qty} × ${rupiah(unit)}`;
           $("sumLineAmt").textContent = rupiah(subtotal);
-          $("sumSubtotal").textContent = rupiah(subtotal);
-          $("mobileSubtotal").textContent = rupiah(subtotal);
+
+          const discAmt = state.discount.code ? Math.min(subtotal, Math.max(0, Number(state.discount.amount || 0))) : 0;
+          const finalTotal = Math.max(0, subtotal - discAmt);
+
+          if ($("sumDiscountRow")) {
+            $("sumDiscountRow").hidden = !state.discount.code;
+            $("sumDiscountLabel").textContent = `Diskon (${state.discount.code})`;
+            $("sumDiscountAmt").textContent = discAmt > 0 ? `-${rupiah(discAmt)}` : "Dihitung di QRIS";
+          }
+          if ($("sumTotalLabel")) {
+            $("sumTotalLabel").textContent = state.discount.code ? "Total bayar" : "Subtotal";
+          }
+          $("sumSubtotal").textContent = rupiah(finalTotal);
+          $("mobileSubtotal").textContent = rupiah(finalTotal);
+
+          if ($("promoWrap")) {
+            $("promoWrap").hidden = !state.scalevDirectPaylink;
+          }
 
           if (state.scalevDirectPaylink) {
-            $("transferNoteText").textContent = "Pembayaran instan QRIS / Virtual Account / E-Wallet · Lisensi aktif otomatis.";
-            if ($("ctaMicroText")) $("ctaMicroText").textContent = "Aktivasi otomatis setelah lunas · Bukti PDF diunduh otomatis.";
-            if (!state.submitting && !state.createdOrder) {
-              $("btnCreateOrder").innerHTML = QRIS_BTN_HTML;
+            const isFree = Boolean(state.discount.code && finalTotal === 0);
+            if (isFree) {
+              $("transferNoteText").textContent = "Gratis 100% dengan kode promo · Tidak perlu pembayaran QRIS.";
+              if ($("ctaMicroText")) $("ctaMicroText").textContent = "Lisensi langsung aktif otomatis di Member Area.";
+              if (!state.submitting && !state.createdOrder) {
+                $("btnCreateOrder").textContent = "Klaim Lisensi Gratis →";
+              }
+            } else {
+              $("transferNoteText").textContent = "Pembayaran instan QRIS / Virtual Account / E-Wallet · Lisensi aktif otomatis.";
+              if ($("ctaMicroText")) $("ctaMicroText").textContent = "Aktivasi otomatis setelah lunas · Bukti PDF diunduh otomatis.";
+              if (!state.submitting && !state.createdOrder) {
+                $("btnCreateOrder").innerHTML = QRIS_BTN_HTML;
+              }
             }
           }
           syncAuthLinks();
@@ -1294,12 +1420,113 @@
           $("btnTogglePwd").setAttribute("aria-pressed", String(show));
         });
 
+        function setPromoMsg(text, kind = "err") {
+          const el = $("promoMsg");
+          if (!el) return;
+          if (!text) {
+            el.hidden = true;
+            el.textContent = "";
+            return;
+          }
+          el.className = `promo-msg ${kind}`;
+          el.textContent = text;
+          el.hidden = false;
+        }
+
+        function clearPromo(silent = false) {
+          state.discount = { code: "", amount: 0 };
+          if ($("promoAppliedBox")) $("promoAppliedBox").hidden = true;
+          if ($("btnTogglePromo")) {
+            $("btnTogglePromo").hidden = false;
+            $("btnTogglePromo").setAttribute("aria-expanded", "false");
+          }
+          if ($("promoInputRow")) $("promoInputRow").hidden = true;
+          if ($("inputPromoCode")) $("inputPromoCode").value = "";
+          if (!silent) setPromoMsg("");
+          state.idempotencyKey = newIdempotencyKey();
+          updateSummary();
+        }
+
+        async function applyPromoCode(rawCode, silentFail = false) {
+          const code = String(rawCode || "").trim().toUpperCase();
+          if (!code) {
+            if (!silentFail) setPromoMsg("Masukkan kode promo terlebih dahulu.", "err");
+            return;
+          }
+          if (state.checkingPromo) return;
+          state.checkingPromo = true;
+          const btn = $("btnApplyPromo");
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "Mengecek…";
+          }
+          setPromoMsg("");
+          try {
+            const res = await fetch("/api/checkout/check-discount", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                code,
+                includeAndroid: state.plan === "bundle",
+                quantity: state.qty,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+              if (!silentFail) setPromoMsg(data.message || "Kode promo tidak valid.", "err");
+              else clearPromo(true);
+              return;
+            }
+            state.discount = {
+              code: data.code || code,
+              amount: Number(data.discountAmount || 0),
+            };
+            state.idempotencyKey = newIdempotencyKey();
+            if ($("btnTogglePromo")) $("btnTogglePromo").hidden = true;
+            if ($("promoInputRow")) $("promoInputRow").hidden = true;
+            if ($("promoAppliedBox")) $("promoAppliedBox").hidden = false;
+            if ($("promoAppliedText")) {
+              $("promoAppliedText").textContent =
+                state.discount.amount > 0
+                  ? `${state.discount.code} · Hemat ${rupiah(state.discount.amount)}`
+                  : `${state.discount.code} diterapkan`;
+            }
+            setPromoMsg("");
+            updateSummary();
+          } catch {
+            if (!silentFail) setPromoMsg("Gagal memeriksa kode promo. Coba lagi.", "err");
+          } finally {
+            state.checkingPromo = false;
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = "Pakai";
+            }
+          }
+        }
+
+        $("btnTogglePromo")?.addEventListener("click", () => {
+          const row = $("promoInputRow");
+          const open = row.hidden;
+          row.hidden = !open;
+          $("btnTogglePromo").setAttribute("aria-expanded", String(open));
+          if (open) $("inputPromoCode")?.focus();
+        });
+        $("btnApplyPromo")?.addEventListener("click", () => applyPromoCode($("inputPromoCode")?.value));
+        $("inputPromoCode")?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            applyPromoCode($("inputPromoCode")?.value);
+          }
+        });
+        $("btnRemovePromo")?.addEventListener("click", () => clearPromo());
+
         document.querySelectorAll('input[name="plan"]').forEach((el) => {
           el.addEventListener("change", () => {
             state.plan = el.value === "bundle" ? "bundle" : "desktop";
             state.idempotencyKey = newIdempotencyKey();
             updateSummary();
             saveDraft();
+            if (state.discount.code) void applyPromoCode(state.discount.code, true);
           });
         });
 
@@ -1310,6 +1537,7 @@
             state.idempotencyKey = newIdempotencyKey();
             updateSummary();
             saveDraft();
+            if (state.discount.code) void applyPromoCode(state.discount.code, true);
           });
         });
 
@@ -1364,6 +1592,7 @@
               idempotencyKey: state.idempotencyKey,
               phone: $("inputPhone").value.trim(),
               notes: $("inputNotes").value.trim(),
+              discountCode: state.discount.code || "",
               agreed: true,
             };
             if (!state.user) {
@@ -1420,9 +1649,12 @@
             $("createdCode").textContent = ord.orderCode;
             $("createdBase").textContent = rupiah(ord.totalAmount);
             $("createdUnique").textContent = ord.uniqueCode ? "+" + rupiah(ord.uniqueCode) : "Gratis (Otomatis)";
-            $("createdPayable").textContent = rupiah(ord.payableAmount || ord.totalAmount);
+            $("createdPayable").textContent =
+              data.mode === "free_promo" ? "Rp0 (Gratis)" : rupiah(ord.payableAmount || ord.totalAmount);
             $("btnGoPayment").href = data.paymentUrl;
-            if (data.mode === "scalev_paylink") {
+            if (data.mode === "free_promo") {
+              $("btnGoPayment").textContent = "Buka Member Area →";
+            } else if (data.mode === "scalev_paylink") {
               $("btnGoPayment").innerHTML = QRIS_BTN_HTML;
             } else {
               $("btnGoPayment").textContent = "Lanjut ke pembayaran →";
@@ -1435,7 +1667,7 @@
             $("orderCreatedBox").hidden = false;
 
             triggerPdfDownload(data.pdfUrl, ord.orderCode);
-            if (data.mode === "scalev_paylink" && data.paymentUrl) {
+            if ((data.mode === "scalev_paylink" || data.mode === "free_promo") && data.paymentUrl) {
               setTimeout(() => {
                 window.location.href = data.paymentUrl;
               }, 900);
@@ -1452,11 +1684,7 @@
             state.submitting = false;
             if (!state.createdOrder) {
               btn.disabled = false;
-              if (state.scalevDirectPaylink) {
-                btn.innerHTML = QRIS_BTN_HTML;
-              } else {
-                btn.textContent = "Buat pesanan & bayar →";
-              }
+              updateSummary();
             }
           }
         });
@@ -1474,6 +1702,14 @@
             state.androidAddon = Number(catData.catalog.androidAddonPrice || 50000);
             state.scalevDirectPaylink = Boolean(catData.scalevDirectPaylink);
             updateSummary();
+            if (state.scalevDirectPaylink) {
+              const qp = new URLSearchParams(window.location.search);
+              const urlCoupon = (qp.get("coupon") || qp.get("promo") || "").trim();
+              if (urlCoupon) {
+                if ($("inputPromoCode")) $("inputPromoCode").value = urlCoupon.toUpperCase();
+                void applyPromoCode(urlCoupon, true);
+              }
+            }
           }
           if (meData?.ok && meData.authenticated && meData.user) {
             renderLoggedInState(meData.user);

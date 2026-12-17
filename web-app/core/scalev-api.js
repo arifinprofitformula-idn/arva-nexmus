@@ -88,7 +88,16 @@ async function resolveStoreInfo(rawStoreId, apiKey) {
 }
 
 async function createScalevPaylinkOrder(
-  { customerName, customerEmail, customerPhone, includeAndroid, quantity, orderType = "new_license" },
+  {
+    customerName,
+    customerEmail,
+    customerPhone,
+    includeAndroid,
+    quantity,
+    orderType = "new_license",
+    discountCode = "",
+    paymentMethod = "payment_link",
+  },
   env = process.env
 ) {
   const apiKey = String(env.SCALEV_API_KEY || "").trim();
@@ -106,6 +115,8 @@ async function createScalevPaylinkOrder(
   }
 
   const storeInfo = await resolveStoreInfo(rawStoreId, apiKey);
+  const cleanCode = String(discountCode || "").trim().toUpperCase().slice(0, 40);
+  const isNoPayment = paymentMethod === "no_payment";
 
   const createBody = {
     store_unique_id: storeInfo.uniqueId,
@@ -118,8 +129,11 @@ async function createScalevPaylinkOrder(
         variant_unique_id: variantId,
       },
     ],
-    payment_method: "payment_link",
+    payment_method: isNoPayment ? "no_payment" : "payment_link",
   };
+  if (cleanCode) {
+    createBody.discount_code = cleanCode;
+  }
 
   // Step 1: Create order in Scalev
   const res1 = await fetch(`${SCALEV_API_BASE}/v3/orders`, {
@@ -145,8 +159,25 @@ async function createScalevPaylinkOrder(
   const externalOrderId = String(orderObj.order_id || orderObj.id || "").trim();
   const secretSlug = String(orderObj.secret_slug || "").trim();
 
-  if (!externalOrderId || !secretSlug) {
-    return { ok: false, message: "Respon Scalev tidak menyertakan order_id / secret_slug." };
+  if (!externalOrderId) {
+    return { ok: false, message: "Respon Scalev tidak menyertakan order_id." };
+  }
+
+  // For 100% free promo orders (no_payment), no PayLink redirect is needed
+  if (isNoPayment) {
+    return {
+      ok: true,
+      isFreeOrder: true,
+      externalOrderId,
+      secretSlug,
+      redirectUrl: "",
+      variantUniqueId: variantId,
+      totalAmount: Number(orderObj.total || 0),
+    };
+  }
+
+  if (!secretSlug) {
+    return { ok: false, message: "Respon Scalev tidak menyertakan secret_slug." };
   }
 
   // Step 2: Query public order via Storefront API to obtain authoritative redirect_url
@@ -208,8 +239,105 @@ async function createScalevPaylinkOrder(
   };
 }
 
+async function checkScalevDiscountCode(
+  { code, includeAndroid, quantity = 1, orderType = "new_license" },
+  env = process.env
+) {
+  const cleanCode = String(code || "").trim().toUpperCase().slice(0, 40);
+  if (!cleanCode) {
+    return { ok: false, message: "Masukkan kode promo terlebih dahulu." };
+  }
+
+  const apiKey = String(env.SCALEV_API_KEY || "").trim();
+  const rawStoreId = String(env.SCALEV_STORE_ID || "").trim();
+  const storefrontKey = String(env.SCALEV_STOREFRONT_API_KEY || "").trim();
+  const variantId =
+    orderType === "android_upgrade"
+      ? String(env.SCALEV_VARIANT_ANDROID_UPGRADE_ID || "").trim()
+      : includeAndroid
+        ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
+        : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
+
+  if (!apiKey || !rawStoreId || !storefrontKey || !variantId) {
+    return { ok: false, message: "Kode promo belum tersedia saat ini." };
+  }
+
+  const storeInfo = await resolveStoreInfo(rawStoreId, apiKey);
+  const storeCandidates = [storeInfo.numericId, storeInfo.uniqueId].filter(
+    (v, idx, arr) => v && arr.indexOf(v) === idx
+  );
+  const qty = Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
+
+  let lastErr = "Kode promo tidak valid atau sudah kedaluwarsa.";
+  for (const sid of storeCandidates) {
+    try {
+      const res = await fetch(
+        `${SCALEV_API_BASE}/v3/stores/${encodeURIComponent(sid)}/public/discount-codes/check`,
+        {
+          method: "POST",
+          headers: {
+            "X-Scalev-Storefront-Api-Key": storefrontKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            code: cleanCode,
+            items: [
+              {
+                type: "product",
+                variant_unique_id: variantId,
+                quantity: qty,
+              },
+            ],
+            payment_method: "payment_link",
+          }),
+        }
+      );
+
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 404 && /store not found/i.test(JSON.stringify(json))) {
+        continue;
+      }
+      if (!res.ok) {
+        lastErr = extractScalevError(json, res.status);
+        if (res.status === 400 || res.status === 404 || res.status === 422) {
+          return { ok: false, message: lastErr };
+        }
+        continue;
+      }
+
+      const d = json?.data || json || {};
+      if (d.valid === false || d.is_valid === false) {
+        return { ok: false, message: d.message || d.reason || "Kode promo tidak berlaku untuk paket ini." };
+      }
+
+      const rawDiscount =
+        Number(d.discount_amount) ||
+        Number(d.total_discount) ||
+        Number(d.product_discount) ||
+        Number(d.discount) ||
+        Number(d.amount) ||
+        0;
+      const pct = Number(d.percentage || d.discount_percentage || 0);
+
+      return {
+        ok: true,
+        code: cleanCode,
+        discountAmount: Math.max(0, Math.round(rawDiscount)),
+        discountPercent: pct > 0 && pct <= 100 ? pct : 0,
+        message: d.message || `Kode promo ${cleanCode} diterapkan.`,
+      };
+    } catch {
+      lastErr = "Gagal memeriksa kode promo ke Scalev. Coba lagi.";
+    }
+  }
+
+  return { ok: false, message: lastErr };
+}
+
 module.exports = {
   isDirectPaylinkConfigured,
   isAndroidUpgradePaylinkConfigured,
   createScalevPaylinkOrder,
+  checkScalevDiscountCode,
 };
