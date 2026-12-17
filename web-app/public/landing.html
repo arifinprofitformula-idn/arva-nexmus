@@ -39,7 +39,6 @@
         <nav class="header-nav" aria-label="Navigasi utama">
           <a href="#fitur">Fitur</a>
           <a href="#harga">Harga</a>
-          <a href="#unduh">Unduh</a>
           <a href="#changelog">Pembaruan</a>
           <a href="#aturan">Aturan</a>
         </nav>
@@ -102,7 +101,6 @@
         <a href="#harga" class="drawer-link">Harga &amp; Bonus</a>
         <a href="#cara-kerja" class="drawer-link">Cara Kerja</a>
         <a href="#keamanan" class="drawer-link">Keamanan</a>
-        <a href="#unduh" class="drawer-link">Unduh Aplikasi</a>
         <a href="#changelog" class="drawer-link">Log Pembaruan</a>
         <a href="#aturan" class="drawer-link">Aturan &amp; Disclaimer</a>
         <a href="#faq" class="drawer-link">FAQ</a>
@@ -138,7 +136,7 @@
                   <path d="m12 5 7 7-7 7" />
                 </svg>
               </a>
-              <a href="#unduh" class="btn btn-dark-ghost btn-lg">Lihat Aplikasi &amp; Unduh</a>
+              <a href="/login" class="btn btn-dark-ghost btn-lg" id="heroLoginBtn">Masuk Member Area</a>
             </div>
           </div>
 
@@ -411,7 +409,7 @@
                 <div class="pwa-guide-card">
                   <h3>Pengguna Android</h3>
                   <ol>
-                    <li>Unduh file <strong>Arva Nexmus Android</strong> di bagian Unduh di bawah.</li>
+                    <li>Masuk ke <strong>Member Area</strong> setelah pembelian lisensi, lalu unduh file <strong>Arva Nexmus Android</strong>.</li>
                     <li>Ketuk file unduhan lalu pilih <strong>Pasang</strong>.</li>
                     <li>Masukkan kunci lisensi Anda dan langsung mulai kelola akun Muse.</li>
                   </ol>
@@ -431,7 +429,7 @@
                 <button type="button" class="btn btn-primary hidden" id="btnPwaInstall">
                   Pasang Pintasan di Layar Utama
                 </button>
-                <a href="#unduh" class="btn btn-secondary" id="mobileLoginBtn">Unduh Aplikasi Sekarang</a>
+                <a href="#harga" class="btn btn-secondary" id="mobileLoginBtn">Pilih Paket &amp; Mulai</a>
               </div>
               <p class="pwa-note" id="pwaStatusNote">
                 Semua panduan instalasi dan penggunaan lengkap juga tersedia dalam bentuk video di Member Area.
@@ -608,110 +606,6 @@
         </div>
       </section>
 
-      <!-- ==================== DOWNLOAD APLIKASI ==================== -->
-      <section class="section section-alt" id="unduh">
-        <div class="container">
-          <div class="section-header centered reveal">
-            <span class="section-eyebrow">Unduh Aplikasi Resmi</span>
-            <h2>Tersedia untuk Android &amp; Windows.</h2>
-            <p class="section-lead">
-              Unduh langsung dari website resmi <strong>nexmus.arvakreasidigital.tech</strong> tanpa Play Store, lengkap dengan bukti hasil scan VirusTotal.
-            </p>
-          </div>
-
-          <div class="downloads-grid reveal">
-            <!-- Android APK Card -->
-            <article class="dl-card dl-card-android">
-              <div class="dl-card-head">
-                <div class="dl-platform-icon dl-icon-android" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="14" height="20" x="5" y="2" rx="2" />
-                    <path d="M12 18h.01" />
-                  </svg>
-                </div>
-                <div>
-                  <span class="dl-badge dl-badge-emerald" id="dlAndroidVer">Android · v1.1.0</span>
-                  <h3>Arva Nexmus Android (.apk)</h3>
-                </div>
-              </div>
-              <p class="dl-desc">
-                Aplikasi khusus HP Android untuk membuka banyak akun Muse secara terpisah dan menghubungkan jalur koneksi langsung dari ponsel Anda.
-              </p>
-              <ul class="dl-meta-list">
-                <li>Izin minimal: <strong>Internet</strong> &amp; opsional <strong>Mikrofon</strong> hanya saat memakai fitur suara/telepon (tanpa akses kontak/galeri/kamera).</li>
-                <li>Aktif menggunakan kunci lisensi yang menyertakan opsi Android.</li>
-                <li class="dl-sha-row">Kode Verifikasi (SHA-256): <code id="dlAndroidSha">—</code></li>
-              </ul>
-              <div class="dl-actions dl-actions-stack">
-                <a
-                  href="/downloads/Arva-Nexmus-Android-1.1.0.apk"
-                  class="btn-dl-hero btn-dl-android"
-                  id="btnDownloadAndroid"
-                  download
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" x2="12" y1="15" y2="3" />
-                  </svg>
-                  <span>Unduh Aplikasi Android (.apk)</span>
-                </a>
-                <a
-                  href="https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
-                  class="btn btn-secondary btn-block"
-                  id="btnVirusTotalAndroid"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Lihat Bukti Scan VirusTotal (Aman)
-                </a>
-              </div>
-            </article>
-
-            <!-- Windows Desktop Portable Card -->
-            <article class="dl-card dl-card-windows">
-              <div class="dl-card-head">
-                <div class="dl-platform-icon dl-icon-windows" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="20" height="14" x="2" y="3" rx="2" />
-                    <line x1="8" x2="16" y1="21" y2="21" />
-                    <line x1="12" x2="12" y1="17" y2="21" />
-                  </svg>
-                </div>
-                <div>
-                  <span class="dl-badge dl-badge-blue" id="dlDesktopVer">Windows · v1.0.0</span>
-                  <h3>Arva Nexmus Desktop (Windows)</h3>
-                </div>
-              </div>
-              <p class="dl-desc">
-                Aplikasi ringan untuk laptop/PC Windows tanpa instalasi rumit. Buka banyak jendela Muse ukuran HP sekaligus dengan jalur koneksi pilihan Anda.
-              </p>
-              <ul class="dl-meta-list">
-                <li>Buka banyak jendela sekaligus tanpa batas (menyesuaikan kapasitas PC).</li>
-                <li>Cek status jalur koneksi sebelum membuka akun Muse.</li>
-                <li class="dl-sha-row">Kode Verifikasi (SHA-256): <code id="dlDesktopSha">Tersedia saat rilis diunggah</code></li>
-              </ul>
-              <div class="dl-actions dl-actions-stack">
-                <a
-                  href="/downloads/Arva-Nexmus-1.0.0-portable.exe"
-                  class="btn-dl-hero btn-dl-windows"
-                  id="btnDownloadDesktop"
-                  download
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" x2="12" y1="15" y2="3" />
-                  </svg>
-                  <span>Unduh Aplikasi Windows (.exe)</span>
-                </a>
-                <a href="#changelog" class="btn btn-secondary btn-block">Lihat Catatan Rilis &amp; Pembaruan</a>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
       <!-- ==================== LOG PEMBARUAN (OTOMATIS DARI /api/desktop/releases) ==================== -->
       <section class="section section-alt" id="changelog">
         <div class="container">
@@ -870,7 +764,6 @@
         <nav class="footer-nav" aria-label="Navigasi footer">
           <a href="#fitur">Fitur</a>
           <a href="#harga">Harga</a>
-          <a href="#unduh">Unduh</a>
           <a href="#changelog">Pembaruan</a>
           <a href="#aturan">Aturan &amp; Disclaimer</a>
           <a href="#faq">FAQ</a>
@@ -972,6 +865,7 @@
               const map = [
                 ["navLoginBtn", "Member Area", false],
                 ["drawerLoginBtn", "Buka Member Area", false],
+                ["heroLoginBtn", "Buka Member Area", false],
                 ["mobileLoginBtn", "Buka Member Area", false],
               ];
               map.forEach(([id, label, hasSpan]) => {
@@ -1028,29 +922,7 @@
           .then((d) => {
             if (!d || !d.ok) return;
 
-            if (d.android) {
-              const a = d.android;
-              const verEl = document.getElementById("dlAndroidVer");
-              const shaEl = document.getElementById("dlAndroidSha");
-              const dlBtn = document.getElementById("btnDownloadAndroid");
-              const vtBtn = document.getElementById("btnVirusTotalAndroid");
-              if (verEl && a.version) verEl.textContent = `Android · v${a.version}`;
-              if (shaEl && a.sha256) shaEl.textContent = a.sha256;
-              if (dlBtn && a.downloadUrl) dlBtn.href = a.downloadUrl;
-              if (vtBtn && a.virusTotalUrl) vtBtn.href = a.virusTotalUrl;
-            }
-
             const rels = Array.isArray(d.releases) ? d.releases : [];
-            const latestDesktop = rels.find((r) => r.version === d.latest) || rels[0];
-            if (latestDesktop) {
-              const verEl = document.getElementById("dlDesktopVer");
-              const shaEl = document.getElementById("dlDesktopSha");
-              const dlBtn = document.getElementById("btnDownloadDesktop");
-              if (verEl && latestDesktop.version) verEl.textContent = `Windows · v${latestDesktop.version}`;
-              if (shaEl && latestDesktop.sha256) shaEl.textContent = latestDesktop.sha256;
-              if (dlBtn && latestDesktop.downloadUrl) dlBtn.href = latestDesktop.downloadUrl;
-            }
-
             const clBox = document.getElementById("publicChangelogList");
             if (clBox) {
               clBox.innerHTML = rels.length
