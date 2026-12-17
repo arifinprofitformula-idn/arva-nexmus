@@ -950,12 +950,6 @@
 
           <p class="transfer-note" id="transferNoteText">Transfer bank · Kode unik 3 digit ditambahkan saat pesanan dibuat.</p>
 
-          <!-- Instant Scalev PayLink CTA (auto-shown when SCALEV_PAYLINK_*_URL is configured on server) -->
-          <div id="scalevActionArea" hidden style="margin-top: 14px;">
-            <a href="#" class="cta" id="btnScalevPay" style="margin-top: 0;">Bayar Otomatis (QRIS / VA) →</a>
-            <p class="micro">Pembayaran instan via Scalev · Akses lisensi aktif otomatis setelah lunas.</p>
-          </div>
-
           <div id="actionArea">
             <label class="agree" for="chkAgree">
               <input type="checkbox" id="chkAgree" name="agreed" />
@@ -1026,7 +1020,7 @@
           createdOrder: null,
           idempotencyKey: "",
           lastModalTrigger: null,
-          scalevCheckout: { enabled: false, desktopUrl: "", bundleUrl: "" },
+          scalevDirectPaylink: false,
         };
 
         const rupiah = (n) => "Rp" + Math.round(Number(n || 0)).toLocaleString("id-ID");
@@ -1129,14 +1123,11 @@
           $("sumSubtotal").textContent = rupiah(subtotal);
           $("mobileSubtotal").textContent = rupiah(subtotal);
 
-          const sc = state.scalevCheckout || {};
-          const paylinkUrl = isBundle ? sc.bundleUrl : sc.desktopUrl;
-          if (sc.enabled && paylinkUrl) {
-            $("scalevActionArea").hidden = false;
-            $("btnScalevPay").href = paylinkUrl;
-            $("transferNoteText").textContent = "Pilih QRIS / Virtual Account (otomatis) atau transfer manual di bawah.";
-          } else {
-            $("scalevActionArea").hidden = true;
+          if (state.scalevDirectPaylink) {
+            $("transferNoteText").textContent = "Pembayaran instan QRIS / Virtual Account / E-Wallet · Lisensi aktif otomatis.";
+            if (!state.submitting && !state.createdOrder) {
+              $("btnCreateOrder").textContent = "Bayar sekarang (QRIS / VA) →";
+            }
           }
           syncAuthLinks();
         }
@@ -1423,9 +1414,11 @@
 
             $("createdCode").textContent = ord.orderCode;
             $("createdBase").textContent = rupiah(ord.totalAmount);
-            $("createdUnique").textContent = "+" + rupiah(ord.uniqueCode || 0);
+            $("createdUnique").textContent = ord.uniqueCode ? "+" + rupiah(ord.uniqueCode) : "Gratis (Otomatis)";
             $("createdPayable").textContent = rupiah(ord.payableAmount || ord.totalAmount);
             $("btnGoPayment").href = data.paymentUrl;
+            $("btnGoPayment").textContent =
+              data.mode === "scalev_paylink" ? "Lanjut bayar (QRIS / VA) →" : "Lanjut ke pembayaran →";
             $("btnRedownloadPdf").href = data.pdfUrl;
             $("btnRedownloadPdf").download = `Persetujuan-${ord.orderCode}.pdf`;
             $("btnPreviewPdf").href = `${data.pdfUrl}?view=1`;
@@ -1434,6 +1427,11 @@
             $("orderCreatedBox").hidden = false;
 
             triggerPdfDownload(data.pdfUrl, ord.orderCode);
+            if (data.mode === "scalev_paylink" && data.paymentUrl) {
+              setTimeout(() => {
+                window.location.href = data.paymentUrl;
+              }, 900);
+            }
           } catch (err) {
             clearTimeout(timer);
             showBanner(
@@ -1462,7 +1460,7 @@
           if (catData?.ok && catData.catalog) {
             state.basePrice = Number(catData.catalog.baseLicensePrice || 149000);
             state.androidAddon = Number(catData.catalog.androidAddonPrice || 50000);
-            if (catData.scalevCheckout) state.scalevCheckout = catData.scalevCheckout;
+            state.scalevDirectPaylink = Boolean(catData.scalevDirectPaylink);
             updateSummary();
           }
           if (meData?.ok && meData.authenticated && meData.user) {

@@ -40,6 +40,7 @@ const remoteBrowser = require("./core/remote-browser");
 const licenseStore = require("./core/license-store");
 const orderStore = require("./core/order-store");
 const scalevWebhook = require("./core/scalev-webhook");
+const scalevApi = require("./core/scalev-api");
 const { generateAgreementPdf } = require("./core/agreement-pdf");
 
 const app = express();
@@ -495,7 +496,7 @@ app.get("/api/catalog", (_req, res) => {
     catalog: orderStore.getCatalog(),
     paymentInfo: auth.getPaymentInfo(),
     demoVideos: auth.getDemoVideos(),
-    scalevCheckout: scalevWebhook.getPublicScalevCheckoutConfig(process.env),
+    scalevDirectPaylink: scalevApi.isDirectPaylinkConfigured(process.env),
   });
 });
 
@@ -513,7 +514,7 @@ function extractClientIp(req) {
   return req.ip || req.socket?.remoteAddress || "—";
 }
 
-app.post("/api/checkout/order", (req, res) => {
+app.post("/api/checkout/order", async (req, res) => {
   const ip = extractClientIp(req);
   if (!auth.checkRateLimit(`chk:${ip}`, 20)) {
     return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan checkout. Coba sebentar lagi." });
@@ -619,10 +620,57 @@ app.post("/api/checkout/order", (req, res) => {
     };
   }
 
+  const buyerName = String(body.name || sess.name || sess.username).trim();
+  const buyerEmail = String(body.email || sess.email || "").trim().toLowerCase();
+
+  // Mode 1: Direct Scalev API v3 PayLink (1-button seamless flow -> straight to QRIS / VA!)
+  if (scalevApi.isDirectPaylinkConfigured(process.env)) {
+    try {
+      const scRes = await scalevApi.createScalevPaylinkOrder(
+        {
+          customerName: buyerName,
+          customerEmail: buyerEmail,
+          customerPhone: phone,
+          includeAndroid,
+          quantity: qty,
+        },
+        process.env
+      );
+      if (!scRes.ok) {
+        return res.status(502).json({ ok: false, message: scRes.message || "Gagal membuat link pembayaran Scalev." });
+      }
+      const up = orderStore.upsertScalevOrder({
+        externalOrderId: scRes.externalOrderId,
+        userId: sess.userId,
+        userName: buyerName,
+        userEmail: buyerEmail,
+        userPhone: phone,
+        quantity: qty,
+        includeAndroid,
+        variantUniqueId: scRes.variantUniqueId,
+        totalAmount: scRes.totalAmount,
+        paymentMethod: "payment_link",
+        pgReferenceId: scRes.secretSlug,
+      });
+      if (!up.ok) return res.status(400).json(up);
+      const ord = up.order;
+      return res.json({
+        ok: true,
+        mode: "scalev_paylink",
+        order: ord,
+        pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
+        paymentUrl: scRes.redirectUrl,
+      });
+    } catch {
+      return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Silakan coba lagi." });
+    }
+  }
+
+  // Mode 2: Built-in bank transfer fallback (when Scalev API v3 keys are not set)
   const result = orderStore.createOrder({
     userId: sess.userId,
-    userName: String(body.name || sess.name || sess.username).trim(),
-    userEmail: String(body.email || sess.email || "").trim(),
+    userName: buyerName,
+    userEmail: buyerEmail,
     userPhone: phone,
     quantity: qty,
     includeAndroid,
@@ -636,6 +684,7 @@ app.post("/api/checkout/order", (req, res) => {
   const ord = result.order;
   res.json({
     ok: true,
+    mode: "manual_transfer",
     deduplicated: Boolean(result.deduplicated),
     order: ord,
     pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
