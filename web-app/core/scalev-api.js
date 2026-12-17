@@ -40,10 +40,12 @@ function extractScalevError(json, status) {
   return `Gagal membuat tagihan Scalev (HTTP ${status}).`;
 }
 
-async function resolveStoreUniqueId(rawStoreId, apiKey) {
+async function resolveStoreInfo(rawStoreId, apiKey) {
   const clean = String(rawStoreId || "").trim();
-  if (clean.startsWith("store_")) return clean;
-  // Auto-resolve numeric store ID or empty store ID via GET /v3/stores/simplified
+  const info = {
+    uniqueId: clean.startsWith("store_") ? clean : "",
+    numericId: /^\d+$/.test(clean) ? clean : "",
+  };
   try {
     const res = await fetch(`${SCALEV_API_BASE}/v3/stores/simplified`, {
       method: "GET",
@@ -62,11 +64,15 @@ async function resolveStoreUniqueId(rawStoreId, apiKey) {
           : [];
     const match =
       list.find((s) => String(s.id) === clean || String(s.unique_id) === clean) || list[0];
-    if (match?.unique_id) return String(match.unique_id).trim();
+    if (match) {
+      if (match.unique_id) info.uniqueId = String(match.unique_id).trim();
+      if (match.id !== undefined && match.id !== null) info.numericId = String(match.id).trim();
+    }
   } catch {
-    /* fallback to raw */
+    /* fallback */
   }
-  return clean;
+  if (!info.uniqueId) info.uniqueId = clean;
+  return info;
 }
 
 async function createScalevPaylinkOrder(
@@ -84,10 +90,10 @@ async function createScalevPaylinkOrder(
     return { ok: false, message: "Konfigurasi Scalev API v3 belum lengkap di server." };
   }
 
-  const storeId = await resolveStoreUniqueId(rawStoreId, apiKey);
+  const storeInfo = await resolveStoreInfo(rawStoreId, apiKey);
 
   const createBody = {
-    store_unique_id: storeId,
+    store_unique_id: storeInfo.uniqueId,
     customer_name: String(customerName || "Pelanggan Nexmus").trim(),
     customer_phone: normalizeIndoPhone(customerPhone),
     customer_email: String(customerEmail || "").trim().toLowerCase(),
@@ -129,26 +135,51 @@ async function createScalevPaylinkOrder(
   }
 
   // Step 2: Query public order via Storefront API to obtain authoritative redirect_url
-  const res2 = await fetch(
-    `${SCALEV_API_BASE}/v3/stores/${encodeURIComponent(storeId)}/public/orders/${encodeURIComponent(secretSlug)}`,
-    {
-      method: "GET",
-      headers: {
-        "X-Scalev-Storefront-Api-Key": storefrontKey,
-        Accept: "application/json",
-      },
+  // Note: /v3/stores/{store_id}/public/orders/{secret_slug} expects numeric store ID (fallback to unique_id)
+  const storeCandidates = [
+    orderObj.store?.id ? String(orderObj.store.id) : "",
+    orderObj.store_id ? String(orderObj.store_id) : "",
+    storeInfo.numericId,
+    storeInfo.uniqueId,
+  ].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+  let redirectUrl = "";
+  let totalFromPublic = 0;
+  let lastStatus = 0;
+  let lastJson = null;
+
+  for (const sid of storeCandidates) {
+    const res2 = await fetch(
+      `${SCALEV_API_BASE}/v3/stores/${encodeURIComponent(sid)}/public/orders/${encodeURIComponent(secretSlug)}`,
+      {
+        method: "GET",
+        headers: {
+          "X-Scalev-Storefront-Api-Key": storefrontKey,
+          Accept: "application/json",
+        },
+      }
+    );
+    const json2 = await res2.json().catch(() => ({}));
+    lastStatus = res2.status;
+    lastJson = json2;
+    const pubOrder = json2?.data || json2 || {};
+    if (res2.ok && pubOrder.redirect_url) {
+      redirectUrl = String(pubOrder.redirect_url).trim();
+      totalFromPublic = Number(pubOrder.total || 0);
+      break;
     }
-  );
+  }
 
-  const json2 = await res2.json().catch(() => ({}));
-  const pubOrder = json2?.data || json2 || {};
-  const redirectUrl = String(pubOrder.redirect_url || "").trim();
+  if (!redirectUrl) {
+    // Fallback to Scalev's order-level URL if public order lookup returned nothing
+    redirectUrl = String(orderObj.redirect_url || orderObj.payment_url || orderObj.public_order_url || "").trim();
+  }
 
-  if (!res2.ok || !redirectUrl) {
-    console.error("[Scalev API v3] GET public order failed:", res2.status, JSON.stringify(json2));
+  if (!redirectUrl) {
+    console.error("[Scalev API v3] GET public order failed:", lastStatus, JSON.stringify(lastJson));
     return {
       ok: false,
-      message: extractScalevError(json2, res2.status),
+      message: extractScalevError(lastJson, lastStatus || 502),
     };
   }
 
@@ -158,7 +189,7 @@ async function createScalevPaylinkOrder(
     secretSlug,
     redirectUrl,
     variantUniqueId: variantId,
-    totalAmount: Number(pubOrder.total || orderObj.total || 0),
+    totalAmount: Number(totalFromPublic || orderObj.total || 0),
   };
 }
 
