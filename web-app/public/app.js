@@ -5,16 +5,16 @@
 
 const PAGE_META = {
   "my-licenses": {
-    title: "Produk & Lisensi Saya",
-    subtitle: "Lihat kunci lisensi aktif, perangkat terdaftar, dan unduh aplikasi resmi",
+    title: "Produk & Lisensi",
+    subtitle: "Status akses, kunci lisensi, perangkat terdaftar, dan aplikasi Anda",
   },
   "buy-license": {
-    title: "Beli Lisensi Lifetime",
-    subtitle: "Rp 149.000 per lisensi (+Rp 50.000 opsional untuk Smartphone Android) · termasuk 7 Bonus",
+    title: "Beli Lisensi",
+    subtitle: "Pilih paket sekali bayar atau pantau riwayat pesanan Anda",
   },
   bonuses: {
-    title: "Bonus Eksklusif Member",
-    subtitle: "7 panduan & formula praktis khusus pemilik lisensi aktif Arva Nexmus",
+    title: "Nexmus Academy",
+    subtitle: "Bonus Member · Katalog panduan dan materi praktis penggunaan",
   },
   "admin-orders": {
     title: "Pesanan Masuk",
@@ -26,15 +26,15 @@ const PAGE_META = {
   },
   overview: {
     title: "Ringkasan",
-    subtitle: "Kelola lebih mudah, dalam satu tempat.",
+    subtitle: "Kesiapan akun, status koneksi, dan aktivitas terbaru workspace Anda",
   },
   accounts: {
     title: "Kelola Akun",
     subtitle: "Cari, saring, dan kelola daftar akun milik Anda secara terstruktur",
   },
   connection: {
-    title: "Pengaturan Koneksi",
-    subtitle: "Kelola profil server, autentikasi, dan pemeriksaan koneksi",
+    title: "Koneksi",
+    subtitle: "Kelola profil server, status koneksi, dan pemeriksaan jalur keluar",
   },
   activity: {
     title: "Aktivitas",
@@ -45,8 +45,8 @@ const PAGE_META = {
     subtitle: "Ekspor dan pulihkan data workspace tanpa kredensial sensitif",
   },
   install: {
-    title: "Pasang Aplikasi",
-    subtitle: "Pasang Arva Nexmus di ponsel Android atau iPhone tanpa Play Store",
+    title: "Pusat Instalasi",
+    subtitle: "Unduh aplikasi Windows & Android atau pasang versi Web di ponsel",
   },
   settings: {
     title: "Pengaturan",
@@ -75,6 +75,13 @@ const state = {
   settingsTab: "appearance",
   data: null,
   activities: [],
+  // Overview & Connection UX state
+  overviewFilter: "all",
+  connDirty: false,
+  connEditorOpen: false,
+  connCheckSeq: 0,
+  lastActiveProfileId: null,
+  drawerReturnFocus: null,
   // Accounts state
   accSearch: "",
   accStatus: "all",
@@ -91,6 +98,17 @@ const state = {
   promptResolver: null,
   confirmResolver: null,
 };
+
+const AVATAR_TONES = ["#2563eb", "#0f766e", "#7c3aed", "#b45309", "#be123c", "#1d4ed8", "#047857"];
+
+function getAvatarTone(seed) {
+  const str = String(seed || "arva");
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) | 0;
+  }
+  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -191,15 +209,25 @@ function applySidebarMode(mode) {
 }
 
 function openMobileDrawer() {
+  state.drawerReturnFocus = document.activeElement;
   $("sidebar").classList.add("drawer-open");
   $("drawerBackdrop").classList.remove("hidden");
   document.body.classList.add("no-scroll");
+  setTimeout(() => {
+    const first = $("sidebar").querySelector(".nav-item:not(.hidden), #btnCloseDrawer");
+    if (first) first.focus();
+  }, 40);
 }
 
 function closeMobileDrawer() {
+  const wasOpen = $("sidebar")?.classList.contains("drawer-open");
   $("sidebar").classList.remove("drawer-open");
   $("drawerBackdrop").classList.add("hidden");
   document.body.classList.remove("no-scroll");
+  if (wasOpen && state.drawerReturnFocus && typeof state.drawerReturnFocus.focus === "function") {
+    state.drawerReturnFocus.focus();
+    state.drawerReturnFocus = null;
+  }
 }
 
 // ==================== NAVIGATION & TABS ====================
@@ -260,7 +288,17 @@ function navigate(page, opts = {}) {
   });
 
   document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.nav === page);
+    const isAdminLicBtn = btn.id === "navAdminLicensesBtn";
+    const isSettingsBtn = btn.id === "navSettingsBtn";
+    let isActive = btn.dataset.nav === page;
+    if (isAdminLicBtn) {
+      isActive = page === "settings" && (opts.settingsTab || state.settingsTab) === "licenses";
+    } else if (isSettingsBtn) {
+      isActive = page === "settings" && (opts.settingsTab || state.settingsTab) !== "licenses";
+    }
+    btn.classList.toggle("active", isActive);
+    if (isActive) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
 
   // Hide technical connection footer (IP/proxy status) on administrative & transaction pages
@@ -389,35 +427,100 @@ function renderUserIdentity(data) {
   $("tabBtnAdminLicenses")?.classList.toggle("hidden", u.role !== "admin");
 }
 
+function setConnDirty(dirty) {
+  state.connDirty = Boolean(dirty);
+  $("connDirtyBanner")?.classList.toggle("hidden", !state.connDirty);
+}
+
+function setConnEditorOpen(open) {
+  state.connEditorOpen = Boolean(open);
+  $("connectionFormWrap")?.classList.toggle("hidden", !state.connEditorOpen);
+  $("btnToggleConnEditor")?.setAttribute("aria-expanded", String(state.connEditorOpen));
+  if ($("btnToggleConnEditorLabel")) {
+    $("btnToggleConnEditorLabel").textContent = state.connEditorOpen ? "Sembunyikan form" : "Edit profil";
+  }
+}
+
+function resetConnectionCheckDisplay() {
+  state.connCheckSeq++;
+  if ($("ipLocal")) $("ipLocal").textContent = "Belum diperiksa";
+  if ($("ipProxy")) $("ipProxy").textContent = "Belum diperiksa";
+  if ($("ipCountry")) $("ipCountry").textContent = "Belum diperiksa";
+  const box = $("egressResultBox");
+  if (box) {
+    box.className = "alert-box hidden";
+    box.innerHTML = "";
+  }
+}
+
 function renderConnectionIndicators(data) {
   const on = Boolean(data.proxyOn);
-  const statusText = on ? "Terhubung" : "Tidak Terhubung";
+  const statusText = on ? "Terhubung" : "Belum terhubung";
   const profileName = data.vpsHeader?.name || "Profil utama";
   const serverIp = data.vpsHeader?.vpsIp && data.vpsHeader.vpsIp !== "—" ? data.vpsHeader.vpsIp : "";
+  const sshUser = data.profile?.sshUser || "root";
+  const sshPort = data.profile?.sshPort ?? 22;
+  const hasSavedAuth = Boolean(data.profile?.hasSshPassword || data.profile?.privateKeyPath);
 
-  $("sidebarStatusDot").classList.toggle("on", on);
-  $("navConnectionDot").classList.toggle("on", on);
-  $("sidebarStatusTitle").textContent = statusText;
-  $("sidebarProfileName").textContent = serverIp ? `${profileName} · ${serverIp}` : profileName;
+  // Sidebar footer: NEVER display full IP address
+  $("sidebarStatusDot")?.classList.toggle("on", on);
+  $("navConnectionDot")?.classList.toggle("on", on);
+  if ($("sidebarStatusTitle")) $("sidebarStatusTitle").textContent = statusText;
+  if ($("sidebarProfileName")) $("sidebarProfileName").textContent = profileName;
 
-  $("kpiConnStatus").textContent = statusText;
-  $("kpiConnIcon").className = `kpi-icon ${on ? "success" : "neutral"}`;
-  $("kpiConnProfile").textContent = serverIp ? `${profileName} (${serverIp})` : profileName;
+  // Overview connection card
+  if ($("kpiConnStatus")) $("kpiConnStatus").textContent = statusText;
+  if ($("kpiConnIcon")) $("kpiConnIcon").className = `kpi-icon ${on ? "success" : "neutral"}`;
+  if ($("kpiConnProfile")) {
+    $("kpiConnProfile").textContent = /^profil\b/i.test(profileName) ? profileName : `Profil ${profileName}`;
+  }
+  if ($("overviewConnHint")) {
+    $("overviewConnHint").textContent = on
+      ? "Koneksi server sedang aktif."
+      : serverIp
+        ? "Profil siap dihubungkan melalui halaman Koneksi."
+        : "Alamat server belum diatur pada halaman Koneksi.";
+  }
 
-  $("connectionBanner").classList.toggle("is-connected", on);
-  $("connBannerDot").classList.toggle("on", on);
-  $("connBannerStatus").textContent = statusText;
-  $("connBannerTitle").textContent = profileName;
-  $("connBannerSubtitle").textContent = on
-    ? `Koneksi aktif melalui server ${serverIp || "tujuan"}.`
-    : serverIp
-      ? `Server ${serverIp} siap dihubungkan.`
-      : "Alamat server belum diatur. Lengkapi formulir di samping.";
+  // Connection page summary card
+  $("connectionBanner")?.classList.toggle("is-connected", on);
+  $("connBannerDot")?.classList.toggle("on", on);
+  if ($("connBannerStatus")) $("connBannerStatus").textContent = statusText;
+  if ($("connStatusBadge")) {
+    $("connStatusBadge").className = `badge ${on ? "badge-success" : "badge-neutral"}`;
+  }
+  if ($("connBannerTitle")) $("connBannerTitle").textContent = profileName;
+  if ($("connBannerSubtitle")) {
+    $("connBannerSubtitle").textContent = on
+      ? `Koneksi aktif melalui server ${serverIp || "tujuan"}.`
+      : serverIp
+        ? `Server ${serverIp} siap dihubungkan.`
+        : "Alamat server belum diatur. Lengkapi konfigurasi profil di bawah.";
+  }
+  if ($("connSummaryMeta")) {
+    $("connSummaryMeta").innerHTML = serverIp
+      ? `<span>Server: <strong>${escapeHtml(serverIp)}:${escapeHtml(sshPort)}</strong></span>
+         <span>Pengguna: <strong>${escapeHtml(sshUser)}</strong></span>
+         <span>Autentikasi: <strong>${hasSavedAuth ? "Kredensial tersimpan" : "Belum diatur"}</strong></span>`
+      : `<span>Belum ada alamat server tersimpan pada profil ini.</span>`;
+  }
+  if ($("connCheckHint")) {
+    $("connCheckHint").textContent = on
+      ? "Profil sudah terhubung. Klik Periksa Koneksi untuk mengecek jalur keluar IP."
+      : "Hubungkan profil terlebih dahulu untuk memeriksa jalur keluar IP.";
+  }
 
   const btn = $("btnToggleConnection");
-  btn.classList.toggle("btn-danger", on);
-  btn.classList.toggle("btn-primary", !on);
-  $("btnToggleConnectionLabel").textContent = on ? "Putuskan Koneksi" : "Hubungkan";
+  if (btn) {
+    btn.classList.toggle("btn-danger", on);
+    btn.classList.toggle("btn-primary", !on);
+  }
+  if ($("btnToggleConnectionLabel")) $("btnToggleConnectionLabel").textContent = on ? "Putuskan" : "Hubungkan";
+
+  // Auto-open form only on first setup (when serverIp is empty), otherwise keep compact summary
+  if (!serverIp && !state.connEditorOpen) {
+    setConnEditorOpen(true);
+  }
 }
 
 function renderOverview(data) {
@@ -427,95 +530,176 @@ function renderOverview(data) {
   const registering = list.filter((a) => a.status === "registering").length;
   const draft = list.filter((a) => a.status === "draft").length;
   const blocked = list.filter((a) => a.status === "blocked").length;
-  const pending = registering + draft;
+  const incomplete = list.filter((a) => a.status === "draft" || a.status === "registering");
+  const pct = total > 0 ? Math.round((ready / total) * 100) : 0;
 
-  $("kpiTotal").textContent = total;
-  $("kpiReady").textContent = ready;
-  $("kpiReadyPct").textContent = total > 0 ? `${Math.round((ready / total) * 100)}% dari total akun` : "Belum ada akun";
-  $("kpiPending").textContent = pending;
-  $("navAccountsCount").textContent = total;
+  if ($("navAccountsCount")) $("navAccountsCount").textContent = total;
+  if ($("backupAccCount")) $("backupAccCount").textContent = total;
+  if ($("backupProfCount")) $("backupProfCount").textContent = (data.vpsProfiles || []).length;
 
-  // Backup counters
-  $("backupAccCount").textContent = total;
-  $("backupProfCount").textContent = (data.vpsProfiles || []).length;
+  // 1. Action-first top bar
+  const heroTitle = $("overviewHeroTitle");
+  const heroDesc = $("overviewHeroDesc");
+  const quickFixBtn = $("btnOverviewQuickFix");
+
+  if (total === 0) {
+    if (heroTitle) heroTitle.textContent = "Mulai dari akun pertama";
+    if (heroDesc) heroDesc.textContent = "Belum ada akun di ruang kerja ini. Tambahkan akun pertama Anda untuk memulai.";
+    quickFixBtn?.classList.add("hidden");
+  } else if (incomplete.length > 0) {
+    const firstInc = incomplete[0];
+    if (heroTitle) heroTitle.textContent = `${incomplete.length} akun perlu dilengkapi`;
+    if (heroDesc) {
+      heroDesc.textContent = `Lengkapi data ${firstInc.label || "akun"} untuk melanjutkan persiapan workspace.`;
+    }
+    if (quickFixBtn) {
+      quickFixBtn.classList.remove("hidden");
+      quickFixBtn.textContent = `Lengkapi ${firstInc.label || "Akun"}`;
+      quickFixBtn.dataset.editAccountId = firstInc.id;
+    }
+  } else {
+    if (heroTitle) heroTitle.textContent = "Semua akun siap dipakai";
+    if (heroDesc) heroDesc.textContent = `${ready} dari ${total} akun dalam kondisi siap digunakan.`;
+    quickFixBtn?.classList.add("hidden");
+  }
+
+  // 2. Combined readiness ring + clickable status chips (zero-division safe)
+  const ringEl = $("overviewRing");
+  if (ringEl) {
+    ringEl.style.setProperty("--pct", String(pct));
+    ringEl.setAttribute("aria-label", `${pct}% akun siap pakai`);
+  }
+  if ($("overviewRingPct")) $("overviewRingPct").textContent = `${pct}%`;
+  if ($("overviewReadyHeading")) {
+    $("overviewReadyHeading").textContent = total === 0 ? "Belum ada akun" : `${ready} dari ${total} siap pakai`;
+  }
+  if ($("overviewReadySub")) {
+    $("overviewReadySub").textContent =
+      total === 0
+        ? "Tambahkan akun untuk memulai."
+        : "Klik status di bawah untuk menyaring daftar di Kelola Akun.";
+  }
+
+  const chipsBox = $("overviewStatusChips");
+  if (chipsBox) {
+    if (total === 0) {
+      chipsBox.innerHTML = "";
+    } else {
+      const segs = [
+        { key: "ready", label: "Siap pakai", count: ready, color: "#10b981" },
+        { key: "draft", label: "Draf", count: draft, color: "#64748b" },
+        { key: "registering", label: "Proses", count: registering, color: "#f59e0b" },
+        { key: "blocked", label: "Diblokir", count: blocked, color: "#ef4444" },
+      ];
+      chipsBox.innerHTML = segs
+        .map(
+          (s) => `
+          <button type="button" class="overview-status-chip" data-overview-jump-status="${s.key}">
+            <span class="overview-status-dot" style="background:${s.color};"></span>
+            <span>${s.label}</span>
+            <strong class="portal-num">${s.count}</strong>
+          </button>`
+        )
+        .join("");
+    }
+  }
 
   // Onboarding checklist: show when no accounts yet
   const hasServer = Boolean(data.profile?.vpsIp && data.profile.vpsIp.trim());
-  $("onboardingCard").classList.toggle("hidden", total > 0);
-  $("chkStepAccount").classList.toggle("done", total > 0);
-  $("chkCircleAccount").textContent = total > 0 ? "✓" : "1";
-  $("chkStepConnection").classList.toggle("done", hasServer);
-  $("chkCircleConnection").textContent = hasServer ? "✓" : "2";
+  $("onboardingCard")?.classList.toggle("hidden", total > 0);
+  $("chkStepAccount")?.classList.toggle("done", total > 0);
+  if ($("chkCircleAccount")) $("chkCircleAccount").textContent = total > 0 ? "✓" : "1";
+  $("chkStepConnection")?.classList.toggle("done", hasServer);
+  if ($("chkCircleConnection")) $("chkCircleConnection").textContent = hasServer ? "✓" : "2";
 
-  // Account Distribution Chart: ONLY render when total > 0 (never empty uninformative chart)
-  const distCard = $("distributionCard");
-  if (total === 0) {
-    distCard.classList.add("hidden");
-  } else {
-    distCard.classList.remove("hidden");
-    const segs = [
-      { key: "ready", label: "Siap Pakai", count: ready, color: "#10b981" },
-      { key: "registering", label: "Sedang Daftar", count: registering, color: "#f59e0b" },
-      { key: "draft", label: "Draft", count: draft, color: "#64748b" },
-      { key: "blocked", label: "Diblokir", count: blocked, color: "#ef4444" },
-    ];
-    $("distBar").innerHTML = segs
-      .filter((s) => s.count > 0)
-      .map((s) => `<div class="dist-seg ${s.key}" style="width:${(s.count / total) * 100}%"></div>`)
-      .join("");
-    $("distLegend").innerHTML = segs
-      .map(
-        (s) => `
-        <span class="dist-legend-item">
-          <span class="dist-swatch" style="background:${s.color}"></span>
-          <span>${s.label}: <strong>${s.count}</strong></span>
-        </span>`
-      )
-      .join("");
-  }
-
-  // Recent accounts
+  // 3. Recent accounts (filterable by Semua / Draf / Siap pakai)
   const recentBox = $("overviewRecentList");
-  const recent = list.slice(0, 5);
+  if (!recentBox) return;
+  const filtered = list.filter((a) => {
+    if (state.overviewFilter === "draft") return a.status === "draft" || a.status === "registering";
+    if (state.overviewFilter === "ready") return a.status === "ready";
+    return true;
+  });
+  const recent = filtered.slice(0, 5);
   if (!recent.length) {
-    recentBox.innerHTML = `<p class="body-muted" style="padding:12px 0;">Belum ada akun. Klik <strong>Tambah Akun</strong> untuk memulai.</p>`;
+    recentBox.innerHTML = `<p class="body-muted" style="padding:12px 0;">${
+      total === 0 ? "Belum ada akun. Klik Tambah Akun untuk memulai." : "Tidak ada akun pada kategori ini."
+    }</p>`;
   } else {
     recentBox.innerHTML = recent
-      .map(
-        (a) => `
+      .map((a) => {
+        const tone = getAvatarTone(a.id || a.label);
+        const needsFix = a.status === "draft" || a.status === "registering" || !a.email;
+        return `
         <div class="compact-row">
           <div class="compact-row-left">
-            <span class="acc-avatar">${escapeHtml(getInitials(a.label))}</span>
+            <span class="acc-avatar-toned" style="background:${tone};">${escapeHtml(getInitials(a.label))}</span>
             <div class="compact-row-text">
               <strong>${escapeHtml(a.label)}</strong>
               <span>${escapeHtml(a.email || "Email belum diisi")}</span>
             </div>
           </div>
-          ${renderBadge(a.status)}
-        </div>`
-      )
+          <div style="display:flex; align-items:center; gap:8px;">
+            ${renderBadge(a.status)}
+            <button type="button" class="btn btn-ghost btn-xs btn-overview-edit-acc" data-id="${escapeHtml(a.id)}">
+              ${needsFix ? "Lengkapi" : "Detail"}
+            </button>
+          </div>
+        </div>`;
+      })
       .join("");
   }
 }
 
 function renderOverviewActivities() {
   const box = $("overviewActivityList");
-  const items = (state.activities || []).slice(0, 5);
-  if (!items.length) {
+  if (!box) return;
+  const all = state.activities || [];
+  if (!all.length) {
     box.innerHTML = `<p class="body-muted" style="padding:12px 0;">Belum ada aktivitas tercatat.</p>`;
     return;
   }
-  box.innerHTML = items
-    .map(
-      (it) => `
-      <div class="compact-row">
-        <div class="compact-row-text">
-          <strong>${escapeHtml(it.title)}</strong>
-          <span>${escapeHtml(it.detail || formatDate(it.timestamp))}</span>
-        </div>
-        <span class="cell-muted">${escapeHtml(formatDate(it.timestamp))}</span>
-      </div>`
-    )
+
+  // Group repeated login events in Overview summary (raw log stays intact in Aktivitas)
+  const isLoginEvent = (it) => /masuk|login/i.test(`${it.title || ""} ${it.detail || ""}`);
+  const grouped = [];
+  for (const it of all.slice(0, 15)) {
+    if (isLoginEvent(it)) {
+      const prev = grouped[grouped.length - 1];
+      if (prev && prev.type === "login-group") {
+        prev.items.push(it);
+      } else {
+        grouped.push({ type: "login-group", items: [it] });
+      }
+    } else {
+      grouped.push({ type: "single", item: it });
+    }
+    if (grouped.length >= 5) break;
+  }
+
+  box.innerHTML = grouped
+    .map((entry) => {
+      if (entry.type === "login-group" && entry.items.length > 1) {
+        const times = entry.items.map((x) => escapeHtml(formatDate(x.timestamp))).join(" · ");
+        return `
+          <details class="compact-row" style="display:block; cursor:pointer;">
+            <summary style="display:flex; justify-content:space-between; align-items:center; gap:8px; list-style:none;">
+              <strong>Masuk berhasil · ${entry.items.length} kali</strong>
+              <span class="cell-muted">${escapeHtml(formatDate(entry.items[0].timestamp))}</span>
+            </summary>
+            <p class="body-muted" style="margin:6px 0 0; font-size:12px;">${times}</p>
+          </details>`;
+      }
+      const it = entry.type === "login-group" ? entry.items[0] : entry.item;
+      return `
+        <div class="compact-row">
+          <div class="compact-row-text">
+            <strong>${escapeHtml(it.title)}</strong>
+            <span>${escapeHtml(it.detail || formatDate(it.timestamp))}</span>
+          </div>
+          <span class="cell-muted">${escapeHtml(formatDate(it.timestamp))}</span>
+        </div>`;
+    })
     .join("");
 }
 
@@ -668,14 +852,17 @@ function syncAuthFields() {
 
 function fillConnectionForm(profile, profilesList, activeId) {
   const sel = $("vpsProfileSelect");
-  sel.innerHTML = "";
-  (profilesList || []).forEach((p) => {
-    const opt = document.createElement("option");
-    opt.value = p.id;
-    opt.textContent = p.vpsIp ? `${p.name} (${p.vpsIp})` : p.name;
-    if (p.id === activeId) opt.selected = true;
-    sel.appendChild(opt);
-  });
+  if (sel) {
+    sel.innerHTML = "";
+    (profilesList || []).forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.vpsIp ? `${p.name} (${p.vpsIp})` : p.name;
+      if (p.id === activeId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+  state.lastActiveProfileId = activeId || sel?.value || null;
 
   if (!profile) return;
   $("vpsProfileName").value = profile.vpsProfileName || "";
@@ -685,16 +872,21 @@ function fillConnectionForm(profile, profilesList, activeId) {
   $("sshAuth").value = profile.sshAuth || "password";
   $("sshPassword").value = "";
   $("sshPassword").placeholder = profile.hasSshPassword
-    ? "Tersimpan aman — kosongkan jika tidak diubah"
+    ? "Tersimpan aman — kosongkan jika tidak ingin mengubah"
     : "Masukkan password server";
-  $("passwordSavedHint").textContent = profile.hasSshPassword ? "Password sudah tersimpan di server." : "";
+  $("passwordSavedHint").textContent = profile.hasSshPassword
+    ? "Password sudah tersimpan di server. Kosongkan jika tidak ingin mengubah."
+    : "Password disimpan aman di server dan tidak dikirim kembali ke browser.";
   $("privateKeyPath").value = profile.privateKeyPath || "";
   $("keyPassphrase").value = "";
-  $("passphraseSavedHint").textContent = profile.hasKeyPassphrase ? "Passphrase tersimpan di server." : "";
+  $("passphraseSavedHint").textContent = profile.hasKeyPassphrase
+    ? "Passphrase sudah tersimpan di server. Kosongkan jika tidak ingin mengubah."
+    : "Opsional. Kosongkan jika key tidak memakai passphrase.";
   $("localPort").value = profile.localPort ?? 1080;
   $("museSignupUrl").value = profile.museSignupUrl || "https://muse.ai/join";
   $("museHomeUrl").value = profile.museHomeUrl || "https://muse.ai/";
   syncAuthFields();
+  setConnDirty(false);
 }
 
 function readConnectionForm() {
@@ -784,18 +976,23 @@ function renderInstallAndSystem(data) {
     ? OFFICIAL_APP_URL
     : window.location.origin;
 
-  $("lanUrlDesc").textContent =
-    "Pindai QR Code atau buka alamat resmi berikut di browser ponsel Anda untuk mengakses dan memasang Arva Nexmus";
-
-  $("lanUrlList").innerHTML = `
+  const urlRowHtml = `
       <div class="lan-url-row">
         <code>${escapeHtml(officialUrl)}</code>
         <button type="button" class="btn btn-secondary btn-xs btn-copy-url" data-url="${escapeHtml(officialUrl)}">Salin Alamat</button>
       </div>`;
 
-  // Render QR Code SVG from official URL
-  if (typeof window.renderQrSvg === "function") {
-    $("installQrBox").innerHTML = window.renderQrSvg(officialUrl, 168);
+  if ($("lanUrlList")) $("lanUrlList").innerHTML = urlRowHtml;
+  if ($("lanUrlListIos")) $("lanUrlListIos").innerHTML = urlRowHtml;
+
+  // Render QR Code SVG from official URL (no auth tokens) — hidden on small mobile screens
+  const isSmallMobile = window.innerWidth <= 768;
+  $("installQrPanelAndroid")?.classList.toggle("hidden", isSmallMobile);
+  $("installQrPanelIos")?.classList.toggle("hidden", isSmallMobile);
+  if (!isSmallMobile && typeof window.renderQrSvg === "function") {
+    const svg = window.renderQrSvg(officialUrl, 168);
+    if ($("installQrBox")) $("installQrBox").innerHTML = svg;
+    if ($("installQrBoxIos")) $("installQrBoxIos").innerHTML = svg;
   }
 
   const isAdmin = data.currentUser?.role === "admin" && Boolean(data.serverInfo);
@@ -812,23 +1009,48 @@ function initDeviceAwareInstall() {
   const isIos = /iPhone|iPad|iPod/i.test(ua);
   const isAndroid = /Android/i.test(ua);
 
-  const selectDeviceTab = (tab) => {
-    $("tabAndroid").classList.toggle("active", tab === "android");
-    $("tabIos").classList.toggle("active", tab === "ios");
-    $("guideAndroid").classList.toggle("hidden", tab !== "android");
-    $("guideIos").classList.toggle("hidden", tab !== "ios");
+  const panels = {
+    windows: "installPanelWindows",
+    "android-apk": "installPanelAndroidApk",
+    "web-android": "installPanelWebAndroid",
+    "web-ios": "installPanelWebIos",
   };
 
+  const selectInstallTab = (tab) => {
+    const key = panels[tab] ? tab : "windows";
+    document.querySelectorAll("[data-install-tab]").forEach((btn) => {
+      const active = btn.dataset.installTab === key;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    Object.entries(panels).forEach(([k, id]) => {
+      $(id)?.classList.toggle("hidden", k !== key);
+    });
+  };
+
+  window.__arvaSelectInstallTab = selectInstallTab;
+
   if (isIos) {
-    selectDeviceTab("ios");
-    $("deviceDetectNote").textContent = "Perangkat iOS terdeteksi. Gunakan panduan Safari di bawah untuk menambahkan ke Home Screen.";
+    selectInstallTab("web-ios");
+    if ($("deviceDetectNote")) {
+      $("deviceDetectNote").textContent =
+        "Perangkat iPhone/iPad terdeteksi. Gunakan versi Web di Safari (file APK Android tidak berjalan di iOS).";
+    }
   } else if (isAndroid) {
-    selectDeviceTab("android");
-    $("deviceDetectNote").textContent = "Perangkat Android terdeteksi. Gunakan panduan Chrome / Edge di bawah untuk memasang aplikasi.";
+    selectInstallTab("android-apk");
+    if ($("deviceDetectNote")) {
+      $("deviceDetectNote").textContent =
+        "Perangkat Android terdeteksi. Pilih aplikasi APK Android atau versi Web di browser Chrome / Edge.";
+    }
+  } else {
+    selectInstallTab("windows");
   }
 
-  document.querySelectorAll("[data-device-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => selectDeviceTab(btn.dataset.deviceTab));
+  document.querySelectorAll("[data-install-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => selectInstallTab(btn.dataset.installTab));
+  });
+  document.querySelectorAll("[data-switch-install-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => selectInstallTab(btn.dataset.switchInstallTab));
   });
 }
 
@@ -1339,9 +1561,69 @@ function bindEvents() {
   });
   window.addEventListener("resize", () => {
     if (state.page === "accounts") renderAccounts();
+    if (state.page === "install" && state.data) renderInstallAndSystem(state.data);
   });
 
-  // Connection Page
+  // Overview interactive filters, quick-fix, and status jump chips
+  $("btnOverviewQuickFix")?.addEventListener("click", (e) => {
+    const id = e.currentTarget.dataset.editAccountId;
+    const acc = (state.data?.accounts || []).find((a) => a.id === id);
+    if (acc) openAccountDrawer(acc);
+  });
+
+  document.querySelectorAll("[data-overview-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.overviewFilter = btn.dataset.overviewFilter || "all";
+      document.querySelectorAll("[data-overview-filter]").forEach((b) => {
+        const active = b.dataset.overviewFilter === state.overviewFilter;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      if (state.data) renderOverview(state.data);
+    });
+  });
+
+  document.addEventListener("click", (e) => {
+    const statusChip = e.target.closest("[data-overview-jump-status]");
+    if (statusChip) {
+      const targetStatus = statusChip.dataset.overviewJumpStatus;
+      state.accStatus = targetStatus || "all";
+      if ($("accountStatusFilter")) $("accountStatusFilter").value = state.accStatus;
+      state.accPage = 1;
+      navigate("accounts");
+      renderAccounts();
+      return;
+    }
+    const ovEditBtn = e.target.closest(".btn-overview-edit-acc");
+    if (ovEditBtn) {
+      const acc = (state.data?.accounts || []).find((a) => a.id === ovEditBtn.dataset.id);
+      if (acc) openAccountDrawer(acc);
+    }
+  });
+
+  // Expose helpers for portal.js
+  window.navigate = navigate;
+  window.showToast = toast;
+  window.openConfirmModal = openConfirmModal;
+
+  // Connection Page: Summary-first toggle, dirty tracking, stale check-ip guard
+  $("btnToggleConnEditor")?.addEventListener("click", () => setConnEditorOpen(!state.connEditorOpen));
+  $("btnCloseConnEditor")?.addEventListener("click", () => setConnEditorOpen(false));
+  $("btnCancelConnForm")?.addEventListener("click", () => {
+    if (state.data) fillConnectionForm(state.data.profile, state.data.vpsProfiles, state.data.activeVpsProfileId);
+    setConnEditorOpen(false);
+  });
+  $("btnDiscardConnDirty")?.addEventListener("click", () => {
+    if (state.data) fillConnectionForm(state.data.profile, state.data.vpsProfiles, state.data.activeVpsProfileId);
+    toast("Perubahan dibatalkan.", "info");
+  });
+  $("btnSaveConnDirty")?.addEventListener("click", () => {
+    $("connectionForm")?.requestSubmit();
+  });
+
+  $("connectionForm")?.addEventListener("input", () => setConnDirty(true));
+  $("connectionForm")?.addEventListener("change", () => setConnDirty(true));
+
   $("sshAuth").addEventListener("change", syncAuthFields);
   $("btnAdvancedAccordion").addEventListener("click", () => {
     const panel = $("advancedPanel");
@@ -1360,7 +1642,9 @@ function bindEvents() {
         method: "POST",
         body: JSON.stringify(readConnectionForm()),
       });
+      setConnDirty(false);
       if (res.state) applyState(res.state, true);
+      setConnEditorOpen(false);
       toast(res.message || "Perubahan berhasil disimpan.", "success");
     } catch (err) {
       toast(err.message, "error");
@@ -1375,13 +1659,18 @@ function bindEvents() {
     try {
       const on = Boolean(state.data?.proxyOn);
       if (!on) {
-        await api("/api/proxy/profile", { method: "POST", body: JSON.stringify(readConnectionForm()) });
-        $("btnToggleConnectionLabel").textContent = "Sedang menghubungkan...";
+        if (state.connDirty) {
+          await api("/api/proxy/profile", { method: "POST", body: JSON.stringify(readConnectionForm()) });
+          setConnDirty(false);
+        }
+        $("btnToggleConnectionLabel").textContent = "Menghubungkan…";
         const res = await api("/api/proxy/start", { method: "POST" });
+        resetConnectionCheckDisplay();
         if (res.state) applyState(res.state, true);
         toast(res.message, res.ok ? "success" : "error");
       } else {
         const res = await api("/api/proxy/stop", { method: "POST" });
+        resetConnectionCheckDisplay();
         if (res.state) applyState(res.state, false);
         toast(res.message, "info");
       }
@@ -1394,38 +1683,57 @@ function bindEvents() {
 
   $("btnCheckConnection").addEventListener("click", async () => {
     const btn = $("btnCheckConnection");
+    const mySeq = ++state.connCheckSeq;
     btn.disabled = true;
-    btn.querySelector("span").textContent = "Memeriksa...";
+    btn.querySelector("span").textContent = "Memeriksa…";
     try {
       const res = await api("/api/proxy/check-ip");
+      if (mySeq !== state.connCheckSeq) return; // Ignore stale response after profile switch/disconnect
       $("ipLocal").textContent = res.local || "—";
       $("ipProxy").textContent = res.viaProxy || "—";
       $("ipCountry").textContent = res.geo?.countryCode ? `${res.geo.countryCode} (${res.geo.country || ""})` : "—";
       const proof = res.egressProof;
       const box = $("egressResultBox");
-      if (proof) {
+      if (proof && box) {
         const map = { ok: "success", warn: "warning", leak: "error", error: "error", off: "neutral" };
         box.className = `alert-box alert-${map[proof.verdict] || "neutral"}`;
         box.innerHTML = `<strong>${escapeHtml(proof.title)}</strong>${(proof.lines || []).map((l) => `<div>${escapeHtml(l)}</div>`).join("")}`;
       }
       toast("Pemeriksaan koneksi selesai.", "success");
     } catch (err) {
-      toast(err.message, "error");
+      if (mySeq === state.connCheckSeq) toast(err.message, "error");
     } finally {
-      btn.disabled = false;
-      btn.querySelector("span").textContent = "Periksa Koneksi";
+      if (mySeq === state.connCheckSeq) {
+        btn.disabled = false;
+        btn.querySelector("span").textContent = "Periksa Koneksi";
+      }
     }
   });
 
   $("vpsProfileSelect").addEventListener("change", async () => {
+    const nextId = $("vpsProfileSelect").value;
+    if (state.connDirty) {
+      const ok = await openConfirmModal({
+        title: "Ada perubahan belum disimpan",
+        desc: "Anda memiliki perubahan yang belum disimpan pada profil saat ini. Tetap ganti profil dan batalkan perubahan?",
+        okLabel: "Ganti Profil",
+      });
+      if (!ok) {
+        if (state.lastActiveProfileId) $("vpsProfileSelect").value = state.lastActiveProfileId;
+        return;
+      }
+    }
     try {
+      resetConnectionCheckDisplay();
       const res = await api("/api/vps-profiles/active", {
         method: "POST",
-        body: JSON.stringify({ id: $("vpsProfileSelect").value, formPatch: readConnectionForm() }),
+        body: JSON.stringify({ id: nextId }),
       });
+      setConnDirty(false);
       if (res.state) applyState(res.state, true);
       toast(res.message, "info");
     } catch (err) {
+      if (state.lastActiveProfileId) $("vpsProfileSelect").value = state.lastActiveProfileId;
       toast(err.message, "error");
     }
   });
@@ -1663,6 +1971,7 @@ function bindEvents() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      closeMobileDrawer();
       closeAccountDrawer();
       closeAddUserDrawer();
       closeUserDropdown();

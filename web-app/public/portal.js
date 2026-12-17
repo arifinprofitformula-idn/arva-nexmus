@@ -1,13 +1,36 @@
+/* =====================================================================
+   ARVA NEXMUS — MEMBER PORTAL CLIENT (Portal v2)
+   Handles: Produk & Lisensi, Beli Lisensi, Nexmus Academy, Pusat Instalasi
+   ===================================================================== */
 (function () {
   const $ = (id) => document.getElementById(id);
 
   const portalState = {
     dashboard: null,
-    adminOrders: [],
     initializedDefaultTab: false,
+    // Produk & Lisensi
+    selectedLicenseId: null,
+    revealedKeys: {},
+    // Beli Lisensi
+    buyTab: "plans",
+    buyPlan: "desktop", // "desktop" | "bundle"
+    buyQty: 1,
+    submittingOrder: false,
+    // Nexmus Academy
     activeBonusId: null,
     lmsTheater: false,
+    academyAdminMode: false,
   };
+
+  const ACADEMY_THEMES = [
+    { tone: "#027e7c", cat: "Dasar", icon: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>' },
+    { tone: "#3151bd", cat: "Akun", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+    { tone: "#724fb2", cat: "Akun", icon: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>' },
+    { tone: "#8b532d", cat: "Akun", icon: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>' },
+    { tone: "#1560a5", cat: "Produksi", icon: '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2"/>' },
+    { tone: "#a93b71", cat: "Produksi", icon: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>' },
+    { tone: "#18765d", cat: "Distribusi", icon: '<rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>' },
+  ];
 
   function esc(s) {
     return String(s ?? "")
@@ -19,6 +42,12 @@
 
   function formatIdr(n) {
     return "Rp " + Number(n || 0).toLocaleString("id-ID");
+  }
+
+  function formatSize(bytes) {
+    const b = Number(bytes || 0);
+    if (!b || Number.isNaN(b)) return "";
+    return b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
   }
 
   function formatDate(iso) {
@@ -36,15 +65,27 @@
     }
   }
 
-  function notify(msg) {
+  function maskLicenseKey(key) {
+    const raw = String(key || "").trim();
+    if (!raw) return "••••-••••-••••";
+    const parts = raw.split("-");
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      const prefix = parts[0].length <= 5 ? parts[0] : "••••";
+      return `${prefix}-••••-••••-${last}`;
+    }
+    return raw.length > 4 ? `••••-••••-${raw.slice(-4)}` : "••••";
+  }
+
+  function notify(msg, type = "info") {
     if (typeof window.showToast === "function") {
-      window.showToast(msg);
+      window.showToast(msg, type);
       return;
     }
     const box = $("toastContainer");
     if (box) {
       const t = document.createElement("div");
-      t.className = "toast";
+      t.className = `toast toast-${type}`;
       t.textContent = msg;
       box.appendChild(t);
       setTimeout(() => t.remove(), 3200);
@@ -65,23 +106,90 @@
 
   function statusBadge(status) {
     if (status === "paid") return `<span class="badge badge-success">Lunas · Lisensi Aktif</span>`;
-    if (status === "awaiting_verification") return `<span class="badge badge-warning">Menunggu Verifikasi Admin</span>`;
-    if (status === "needs_followup") return `<span class="badge badge-warning">Perlu Perbaikan / Tindak Lanjut</span>`;
-    if (status === "rejected") return `<span class="badge badge-danger">Ditolak</span>`;
-    return `<span class="badge badge-neutral">Menunggu Pembayaran</span>`;
+    if (status === "awaiting_verification") return `<span class="badge badge-warning">Menunggu Verifikasi</span>`;
+    if (status === "needs_followup") return `<span class="badge badge-warning">Perlu Tindak Lanjut</span>`;
+    if (status === "rejected") return `<span class="badge badge-error">Perlu Perbaikan</span>`;
+    return `<span class="badge badge-warning">Menunggu Pembayaran</span>`;
+  }
+
+  function getOpenOrder(orders) {
+    const list = Array.isArray(orders) ? orders : [];
+    return (
+      list.find((o) => o.status === "pending_payment") ||
+      list.find((o) => o.status === "awaiting_verification") ||
+      list.find((o) => o.status === "needs_followup") ||
+      list.find((o) => o.status === "rejected") ||
+      null
+    );
+  }
+
+  function goToPage(pageName, extra = {}) {
+    if (typeof window.navigate === "function") {
+      window.navigate(pageName, extra);
+      return;
+    }
+    const btn = document.querySelector(`[data-nav="${pageName}"]`);
+    if (btn) btn.click();
+  }
+
+  function goToInstallTab(tabKey) {
+    goToPage("install");
+    if (typeof window.__arvaSelectInstallTab === "function") {
+      window.__arvaSelectInstallTab(tabKey);
+    }
+  }
+
+  function setBuyTab(tab) {
+    portalState.buyTab = tab === "history" ? "history" : "plans";
+    document.querySelectorAll("[data-buy-tab]").forEach((btn) => {
+      const active = btn.dataset.buyTab === portalState.buyTab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    $("buyTabPlans")?.classList.toggle("hidden", portalState.buyTab !== "plans");
+    $("buyTabHistory")?.classList.toggle("hidden", portalState.buyTab !== "history");
   }
 
   function updateOrderCalculator() {
     const cat = portalState.dashboard?.catalog || { baseLicensePrice: 149000, androidAddonPrice: 50000 };
-    const qty = Math.max(1, Math.min(20, parseInt($("orderQuantity")?.value, 10) || 1));
-    const incAndroid = Boolean($("orderIncludeAndroid")?.checked);
-    const total = (cat.baseLicensePrice + (incAndroid ? cat.androidAddonPrice : 0)) * qty;
-    if ($("orderTotalDisplay")) $("orderTotalDisplay").textContent = formatIdr(total);
+    const base = Number(cat.baseLicensePrice || 149000);
+    const addon = Number(cat.androidAddonPrice || 50000);
+    const bundle = base + addon;
+
+    if ($("planPriceDesktop")) $("planPriceDesktop").textContent = formatIdr(base);
+    if ($("planPriceBundle")) $("planPriceBundle").textContent = formatIdr(bundle);
+
+    const isBundle = portalState.buyPlan === "bundle";
+    const unit = isBundle ? bundle : base;
+    const qty = [1, 2, 3, 5].includes(portalState.buyQty) ? portalState.buyQty : 1;
+    const subtotal = unit * qty;
+
+    $("planCardDesktop")?.setAttribute("aria-pressed", String(!isBundle));
+    $("planCardBundle")?.setAttribute("aria-pressed", String(isBundle));
+
+    document.querySelectorAll("[data-buy-qty]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(Number(btn.dataset.buyQty) === qty));
+    });
+
+    if ($("buySummaryPlanName")) $("buySummaryPlanName").textContent = isBundle ? "Windows + Android" : "Windows";
+    if ($("buySummaryCalc")) $("buySummaryCalc").textContent = `${qty} × ${formatIdr(unit)}`;
+    if ($("buySummaryDevices")) {
+      $("buySummaryDevices").textContent = isBundle
+        ? `${qty} PC Windows + ${qty} HP Android (${qty * 2} slot perangkat)`
+        : `${qty} PC Windows (${qty} slot perangkat)`;
+    }
+    if ($("orderTotalDisplay")) $("orderTotalDisplay").textContent = formatIdr(subtotal);
   }
 
   function renderOrdersHtml(orders, pay) {
     if (!orders.length) {
-      return `<p style="margin:0; color:var(--text-secondary); font-size:13.5px;">Belum ada riwayat pesanan.</p>`;
+      return `
+        <div style="padding:20px; text-align:center; border:1px dashed var(--border); border-radius:12px;">
+          <p style="margin:0 0 10px; color:var(--text-secondary); font-size:13.5px;">
+            Belum ada riwayat pesanan. Setelah Anda memesan, rincian dan status pembayaran akan muncul di sini.
+          </p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnEmptyOrdersSeePlans">Lihat paket</button>
+        </div>`;
     }
     const waNum = String(pay?.whatsappNumber || "").replace(/[^0-9]/g, "");
     return orders
@@ -91,14 +199,15 @@
           `Halo Admin Arva Nexmus, konfirmasi pesanan ${o.orderCode} (${o.planName} x${o.quantity}) sebesar ${formatIdr(payable)}.`
         );
         const isPending = o.status === "pending_payment";
-        const isRejected = o.status === "rejected";
+        const isVerify = o.status === "awaiting_verification";
+        const isRejected = o.status === "rejected" || o.status === "needs_followup";
         return `
-          <div style="border:1px solid var(--border); border-radius:12px; padding:14px 16px; background:var(--surface);">
+          <div style="border:1px solid var(--border); border-radius:14px; padding:16px; background:var(--surface);">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
               <div>
-                <strong>${esc(o.orderCode)}</strong> · ${esc(o.planName)} (x${o.quantity})
-                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">
-                  Total transfer: <strong>${formatIdr(payable)}</strong> · ${formatDate(o.createdAt)}
+                <strong style="font-family:var(--font-display);">${esc(o.orderCode)}</strong> · ${esc(o.planName)} (×${o.quantity})
+                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
+                  Tagihan: <strong class="portal-num">${formatIdr(payable)}</strong> · ${formatDate(o.createdAt)}
                 </div>
               </div>
               ${statusBadge(o.status)}
@@ -106,17 +215,19 @@
             <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
               ${
                 isPending
-                  ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Selesaikan Pembayaran →</a>`
+                  ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Lanjutkan pembayaran &rarr;</a>`
                   : isRejected
-                    ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Unggah Ulang Bukti →</a>`
-                    : `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-secondary btn-sm">Detail Pembayaran</a>`
+                    ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Perbaiki bukti pembayaran &rarr;</a>`
+                    : isVerify
+                      ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-secondary btn-sm">Lihat status pesanan</a>`
+                      : `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-secondary btn-sm">Detail pesanan</a>`
               }
               <a href="/api/orders/${encodeURIComponent(o.orderCode)}/agreement.pdf" class="btn btn-secondary btn-sm" download>Unduh PDF</a>
-              ${isPending && waNum ? `<a href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Chat Admin</a>` : ""}
+              ${isPending && waNum ? `<a href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Bantuan Admin</a>` : ""}
             </div>
             ${
               o.issuedLicenseKeys?.length
-                ? `<div style="margin-top:10px; font-size:12.5px; color:var(--success-text);">Kunci Lisensi Terbit: <code>${o.issuedLicenseKeys.map(esc).join(", ")}</code></div>`
+                ? `<div style="margin-top:10px; font-size:12.5px; color:var(--success-text);">Lisensi terbit: <code>${o.issuedLicenseKeys.map(maskLicenseKey).map(esc).join(", ")}</code></div>`
                 : ""
             }
             ${
@@ -129,19 +240,472 @@
       .join("");
   }
 
+  function renderMemberHero(d) {
+    const box = $("memberHeroContainer");
+    if (!box) return;
+
+    const isAdmin = d.user?.role === "admin";
+    const licenses = d.licenses || [];
+    const activeLicenses = licenses.filter((l) => l.active);
+    const orders = d.orders || [];
+    const openOrder = getOpenOrder(orders);
+
+    let eyebrow = "";
+    let heading = "";
+    let desc = "";
+    let actions = "";
+    let passCode = "MEMBER";
+    let passMeta = "Arva Nexmus";
+
+    if (isAdmin) {
+      eyebrow = "Akses administrator";
+      heading = "Akses penuh";
+      desc = "Anda dapat mengelola lisensi, meninjau pesanan masuk, dan mengunduh aplikasi Windows serta Android tanpa perlu membeli paket.";
+      actions = `
+        <button type="button" class="btn btn-primary" id="btnHeroAdminManageLic">Kelola lisensi</button>
+        <button type="button" class="btn-hero-ghost" id="btnHeroInstallHub">Pusat Instalasi</button>
+      `;
+      passCode = "ADMIN · FULL";
+      passMeta = "Administrator";
+    } else if (activeLicenses.length > 0) {
+      const selected =
+        activeLicenses.find((l) => l.id === portalState.selectedLicenseId) || activeLicenses[0];
+      portalState.selectedLicenseId = selected.id;
+      const used = (selected.devices || []).length;
+      const cap = Number(selected.maxDevices || 1);
+      const remaining = Math.max(0, cap - used);
+      const isFull = remaining === 0;
+      const planLabel = selected.includeAndroid ? "Windows + Android" : selected.planName || "Windows";
+
+      eyebrow = `Lisensi aktif · ${selected.expiresAt ? "Berjangka" : "Sekali bayar"}`;
+      heading = planLabel;
+      desc = isFull
+        ? `${used} dari ${cap} perangkat terdaftar. Kuota perangkat penuh — lepas salah satu perangkat di bawah untuk memindahkan akses.`
+        : `${used} dari ${cap} perangkat terdaftar. Tersisa ${remaining} slot perangkat siap diaktifkan.`;
+      actions = isFull
+        ? `
+          <button type="button" class="btn btn-primary" id="btnHeroManageDevices">Kelola perangkat</button>
+          <button type="button" class="btn-hero-ghost" id="btnHeroInstallHub">Pusat Instalasi</button>
+        `
+        : `
+          <button type="button" class="btn btn-primary" id="btnHeroInstallHub">Pasang aplikasi</button>
+          <button type="button" class="btn-hero-ghost" id="btnHeroActivation">Cara aktivasi</button>
+        `;
+      passCode = maskLicenseKey(selected.key);
+      passMeta = `${used}/${cap} perangkat`;
+    } else if (openOrder && openOrder.status === "pending_payment") {
+      const payable = Number(openOrder.payableAmount || openOrder.totalAmount || 0);
+      eyebrow = "Pesanan menunggu pembayaran";
+      heading = "Selesaikan pembayaran Anda";
+      desc = `Pesanan ${esc(openOrder.orderCode)} (${esc(openOrder.planName)} ×${openOrder.quantity}) senilai ${formatIdr(payable)} menunggu pelunasan agar akses produk terbuka otomatis.`;
+      actions = `
+        <a href="/payment/${encodeURIComponent(openOrder.orderCode)}" class="btn btn-primary">Lanjutkan pembayaran &rarr;</a>
+        <a href="/api/orders/${encodeURIComponent(openOrder.orderCode)}/agreement.pdf" class="btn-hero-ghost" download>Unduh PDF</a>
+      `;
+      passCode = esc(openOrder.orderCode);
+      passMeta = "Menunggu bayar";
+    } else if (openOrder && openOrder.status === "awaiting_verification") {
+      eyebrow = "Pesanan dalam pemeriksaan";
+      heading = "Pembayaran sedang diverifikasi";
+      desc = `Bukti pembayaran untuk pesanan ${esc(openOrder.orderCode)} sudah kami terima dan sedang diperiksa. Anda tidak perlu melakukan transfer ulang.`;
+      actions = `
+        <a href="/payment/${encodeURIComponent(openOrder.orderCode)}" class="btn btn-primary">Lihat status pesanan</a>
+        <a href="/api/orders/${encodeURIComponent(openOrder.orderCode)}/agreement.pdf" class="btn-hero-ghost" download>Unduh PDF</a>
+      `;
+      passCode = esc(openOrder.orderCode);
+      passMeta = "Sedang diverifikasi";
+    } else if (openOrder && (openOrder.status === "rejected" || openOrder.status === "needs_followup")) {
+      eyebrow = "Perlu tindak lanjut";
+      heading = "Perbaiki bukti pembayaran";
+      desc = `Pesanan ${esc(openOrder.orderCode)} memerlukan perbaikan bukti transfer sebelum lisensi diterbitkan.`;
+      actions = `
+        <a href="/payment/${encodeURIComponent(openOrder.orderCode)}" class="btn btn-primary">Unggah ulang bukti &rarr;</a>
+      `;
+      passCode = esc(openOrder.orderCode);
+      passMeta = "Perlu perbaikan";
+    } else {
+      eyebrow = "Member baru";
+      heading = "Pilih perangkat Anda";
+      desc = "Aktifkan lisensi sekali bayar untuk mengunduh aplikasi Windows atau tambahkan akses Smartphone Android dalam satu paket.";
+      actions = `
+        <a href="/checkout" class="btn btn-primary">Bandingkan paket &rarr;</a>
+      `;
+      passCode = "BELUM AKTIF";
+      passMeta = "Lifetime License";
+    }
+
+    box.innerHTML = `
+      <section class="portal-hero">
+        <div>
+          <div class="portal-hero-eyebrow">${eyebrow}</div>
+          <h2>${heading}</h2>
+          <p>${desc}</p>
+          <div class="portal-hero-actions">${actions}</div>
+        </div>
+        <div class="license-pass-3d" aria-hidden="true">
+          <div class="license-pass-top">
+            <span class="license-pass-brand">ARVA NEXMUS</span>
+            <img src="/brand/arva-nexmus-logo-square.png" alt="" class="license-pass-logo" width="34" height="34" />
+          </div>
+          <div>
+            <div class="license-pass-code">${passCode}</div>
+            <div class="license-pass-meta">${passMeta}</div>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function renderMemberLicensesSection(d) {
+    const card = $("memberLicensesCard");
+    const listBox = $("memberLicensesList");
+    const selector = $("memberLicenseSelector");
+    if (!card || !listBox) return;
+
+    const licenses = d.licenses || [];
+    const orders = d.orders || [];
+
+    if (!licenses.length) {
+      card.classList.add("hidden");
+      listBox.innerHTML = "";
+      return;
+    }
+
+    card.classList.remove("hidden");
+
+    if (selector) {
+      if (licenses.length > 1) {
+        selector.classList.remove("hidden");
+        if (!licenses.some((l) => l.id === portalState.selectedLicenseId)) {
+          portalState.selectedLicenseId = licenses[0].id;
+        }
+        selector.innerHTML = licenses
+          .map(
+            (l, idx) =>
+              `<option value="${esc(l.id)}" ${l.id === portalState.selectedLicenseId ? "selected" : ""}>Lisensi ${idx + 1} · ${esc(l.planName || "Lifetime")} (${maskLicenseKey(l.key)})</option>`
+          )
+          .join("");
+      } else {
+        selector.classList.add("hidden");
+        portalState.selectedLicenseId = licenses[0].id;
+      }
+    }
+
+    const visibleLicenses =
+      licenses.length > 1
+        ? licenses.filter((l) => l.id === portalState.selectedLicenseId)
+        : licenses;
+
+    listBox.innerHTML = visibleLicenses
+      .map((lic) => {
+        const devices = lic.devices || [];
+        const cap = Number(lic.maxDevices || 1);
+        const revealed = Boolean(portalState.revealedKeys[lic.id]);
+        const displayedKey = revealed ? lic.key : maskLicenseKey(lic.key);
+
+        const canUpgradeAndroid = Boolean(lic.active && lic.includeAndroid === false);
+        const openUpgrade = canUpgradeAndroid
+          ? orders.find(
+              (o) =>
+                o.orderType === "android_upgrade" &&
+                o.targetLicenseId === lic.id &&
+                ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
+            )
+          : null;
+
+        const upgradeBlock = canUpgradeAndroid
+          ? openUpgrade
+            ? `<div style="margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--primary-soft); border:1px solid var(--border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+                 <div style="font-size:13px;">
+                   <strong>Upgrade Smartphone Android (${esc(openUpgrade.orderCode)})</strong><br/>
+                   <span style="color:var(--text-secondary);">${
+                     openUpgrade.status === "pending_payment"
+                       ? "Menunggu pembayaran Rp 50.000 untuk mengaktifkan akses Android."
+                       : "Bukti pembayaran upgrade sedang diverifikasi admin."
+                   }</span>
+                 </div>
+                 <a href="/payment/${encodeURIComponent(openUpgrade.orderCode)}" class="btn btn-primary btn-sm">
+                   ${openUpgrade.status === "pending_payment" ? "Lanjutkan pembayaran &rarr;" : "Lihat status upgrade"}
+                 </a>
+               </div>`
+            : `<div style="margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px dashed var(--border-strong); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+                 <div style="font-size:13px;">
+                   <strong>Tambah akses Smartphone Android</strong><br/>
+                   <span style="color:var(--text-secondary);">Upgrade kunci ini ke Windows + Android (+1 slot perangkat · Lifetime · kunci tetap sama).</span>
+                 </div>
+                 <button type="button" class="btn btn-primary btn-sm btn-upgrade-android-lic" data-lic="${esc(lic.id)}">
+                   + Upgrade Android (Rp 50.000)
+                 </button>
+               </div>`
+          : "";
+
+        return `
+          <div>
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <code class="license-key-code">${esc(displayedKey)}</code>
+                  <span class="badge ${lic.active ? "badge-success" : "badge-error"}">${lic.active ? "Aktif" : "Nonaktif"}</span>
+                </div>
+                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
+                  ${esc(lic.planName || "Arva Nexmus Lifetime")} · Terdaftar <strong class="portal-num">${devices.length} / ${cap}</strong> perangkat · Masa berlaku: <strong>${lic.expiresAt ? formatDate(lic.expiresAt) : "Seumur hidup"}</strong>
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-ghost btn-sm btn-toggle-lic-mask" data-lic="${esc(lic.id)}">
+                  ${revealed ? "Sembunyikan" : "Tampilkan"}
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm btn-copy-lic-key" data-key="${esc(lic.key)}">
+                  Salin kunci
+                </button>
+              </div>
+            </div>
+
+            <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+              ${
+                devices.length
+                  ? devices
+                      .map(
+                        (dev) => `
+                        <div class="portal-row-item">
+                          <div class="portal-row-text">
+                            <strong>${esc(dev.deviceName || "Perangkat")} · ${esc(dev.platform || "Windows")}</strong>
+                            <small>ID: <code>${esc(dev.deviceId)}</code></small>
+                          </div>
+                          <div style="display:flex; align-items:center; gap:8px;">
+                            <span class="badge badge-success">Terdaftar</span>
+                            <button type="button" class="btn btn-secondary btn-xs btn-unbind-my-device" data-lic="${esc(lic.id)}" data-dev="${esc(dev.deviceId)}">Lepas perangkat</button>
+                          </div>
+                        </div>`
+                      )
+                      .join("")
+                  : `<p style="margin:0; font-size:13px; color:var(--text-secondary);">Belum ada perangkat yang terdaftar pada kunci ini. Tempel kunci saat membuka aplikasi Arva Nexmus.</p>`
+              }
+            </div>
+            ${upgradeBlock}
+          </div>`;
+      })
+      .join("");
+  }
+
+  function resolveReleasesMeta(d) {
+    const rel = d?.releases || {};
+    const allRels = Array.isArray(rel.releases) ? rel.releases : [];
+    const latestDesk =
+      rel.desktop ||
+      allRels.find((r) => /\.exe$/i.test(r.fileName || r.downloadUrl || "")) ||
+      allRels.find((r) => r.version === rel.latest) ||
+      {};
+    const android = rel.android || {};
+
+    const deskFile = latestDesk.fileName || "Arva-Nexmus-1.0.0-portable.exe";
+    const apkFile = android.fileName || "Arva-Nexmus-Android-1.1.0.apk";
+
+    return {
+      desktop: {
+        version: latestDesk.version || rel.latest || "1.0.0",
+        size: formatSize(latestDesk.sizeBytes),
+        fileName: deskFile,
+        href: `/downloads/${encodeURIComponent(deskFile)}`,
+        available: latestDesk.available !== false,
+      },
+      android: {
+        version: android.version || "1.1.0",
+        size: formatSize(android.sizeBytes),
+        fileName: apkFile,
+        href: `/downloads/${encodeURIComponent(apkFile)}`,
+        available: android.available !== false,
+        virusTotalUrl: android.virusTotalUrl || "",
+      },
+    };
+  }
+
+  function renderMemberAppsAndInstallHub(d) {
+    const isAdmin = d.user?.role === "admin";
+    const activeLicenses = (d.licenses || []).filter((l) => l.active);
+    const hasAccess = isAdmin || activeLicenses.length > 0;
+    const hasAndroid = isAdmin || activeLicenses.some((l) => l.includeAndroid);
+    const meta = resolveReleasesMeta(d);
+
+    // 1. Produk & Lisensi -> Aplikasi Anda
+    const dlCard = $("memberDownloadsCard");
+    const dlBox = $("memberDownloadsGrid");
+    if (dlCard && dlBox) {
+      dlCard.classList.toggle("hidden", !hasAccess);
+      if ($("memberDownloadsTitle")) $("memberDownloadsTitle").textContent = hasAccess ? "Aplikasi Anda" : "Pilihan aplikasi";
+      if ($("memberDownloadsDesc")) {
+        $("memberDownloadsDesc").textContent = hasAccess
+          ? "Unduh aplikasi resmi Arva Nexmus atau buka panduan pemasangan"
+          : "Aktifkan lisensi untuk mengunduh aplikasi Windows atau Android";
+      }
+
+      dlBox.innerHTML = `
+        <div class="portal-row-item">
+          <div class="portal-row-left">
+            <span class="portal-tile blue">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" />
+              </svg>
+            </span>
+            <div class="portal-row-text">
+              <strong>Arva Nexmus untuk Windows</strong>
+              <small>EXE portabel · v${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}</small>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${
+              hasAccess && meta.desktop.available
+                ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary btn-sm" download="${esc(meta.desktop.fileName)}">Unduh EXE</a>`
+                : ""
+            }
+            <button type="button" class="btn btn-secondary btn-sm" data-goto-install="windows">Panduan</button>
+          </div>
+        </div>
+
+        <div class="portal-row-item">
+          <div class="portal-row-left">
+            <span class="portal-tile green">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" />
+              </svg>
+            </span>
+            <div class="portal-row-text">
+              <strong>Arva Nexmus untuk Android</strong>
+              <small>APK · v${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${!hasAndroid ? " · Perlu paket Windows + Android" : ""}</small>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${
+              hasAndroid && meta.android.available
+                ? `<a href="${esc(meta.android.href)}" class="btn btn-primary btn-sm" download="${esc(meta.android.fileName)}">Unduh APK</a>`
+                : ""
+            }
+            <button type="button" class="btn btn-secondary btn-sm" data-goto-install="android-apk">Panduan</button>
+          </div>
+        </div>
+
+        <div class="portal-row-item">
+          <div class="portal-row-left">
+            <span class="portal-tile gray">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+            </span>
+            <div class="portal-row-text">
+              <strong>Versi Web (Android &amp; iPhone / iPad)</strong>
+              <small>Tambahkan portal resmi ke layar utama ponsel tanpa mengunduh APK.</small>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-goto-install="web-android">Cara pasang &rarr;</button>
+        </div>`;
+    }
+
+    // 2. Pusat Instalasi -> Windows EXE panel
+    const winPanel = $("installWindowsMain");
+    if (winPanel) {
+      winPanel.innerHTML = `
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span class="portal-tile blue">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" />
+            </svg>
+          </span>
+          <div>
+            <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Windows Portabel (.exe)</h3>
+            <small style="color:var(--text-secondary);">Versi ${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""} · Sumber resmi Arva Nexmus</small>
+          </div>
+        </div>
+        <ol class="step-list">
+          <li>Unduh berkas EXE portabel dari tombol resmi di bawah.</li>
+          <li>Buka berkas di PC Windows Anda (tidak perlu proses instalasi rumit).</li>
+          <li>Masukkan kunci lisensi aktif Anda pada layar aktivasi.</li>
+        </ol>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          ${
+            !hasAccess
+              ? `<a href="/checkout" class="btn btn-primary">Lihat paket lisensi &rarr;</a>`
+              : meta.desktop.available
+                ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary" download="${esc(meta.desktop.fileName)}">Unduh EXE Windows</a>`
+                : `<span class="badge badge-warning">Berkas Windows (.exe) sedang disiapkan di server</span>`
+          }
+        </div>`;
+    }
+
+    // 3. Pusat Instalasi -> Android APK panel
+    const apkPanel = $("installAndroidApkMain");
+    if (apkPanel) {
+      apkPanel.innerHTML = `
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span class="portal-tile green">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" />
+            </svg>
+          </span>
+          <div>
+            <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Aplikasi Android (.apk)</h3>
+            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""} · Sumber resmi Arva Nexmus</small>
+          </div>
+        </div>
+        <ol class="step-list">
+          <li>Unduh berkas APK resmi di ponsel Android Anda.</li>
+          <li>Periksa nama berkas dan izinkan pemasangan aplikasi dari browser bila diminta sistem.</li>
+          <li>Buka aplikasi Arva Nexmus dan masukkan kunci lisensi paket Windows + Android Anda.</li>
+        </ol>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          ${
+            !hasAccess
+              ? `<a href="/checkout?plan=bundle" class="btn btn-primary">Pilih paket Windows + Android &rarr;</a>`
+              : !hasAndroid
+                ? `<button type="button" class="btn btn-primary" data-nav="my-licenses">Upgrade ke Android (+Rp 50.000)</button>`
+                : meta.android.available
+                  ? `<a href="${esc(meta.android.href)}" class="btn btn-primary" download="${esc(meta.android.fileName)}">Unduh APK Android</a>`
+                  : `<span class="badge badge-warning">Berkas APK Android sedang disiapkan di server</span>`
+          }
+          ${
+            meta.android.virusTotalUrl
+              ? `<a href="${esc(meta.android.virusTotalUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Lihat hasil pindai VirusTotal</a>`
+              : ""
+          }
+        </div>`;
+    }
+  }
+
+  function renderBuyPaymentInfo(pay) {
+    const box = $("orderPaymentInfoBox");
+    if (!box) return;
+    const bankName = String(pay?.bankName || "").trim();
+    const accNum = String(pay?.accountNumber || "").trim();
+    const holder = String(pay?.accountHolder || "").trim();
+    const hasValidBank = Boolean(bankName && accNum && accNum !== "—" && accNum !== "-");
+    const waNum = String(pay?.whatsappNumber || "").replace(/[^0-9]/g, "");
+
+    if (hasValidBank) {
+      box.innerHTML = `
+        <div style="padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px solid var(--border);">
+          <strong style="display:block; margin-bottom:4px;">Metode pembayaran tersedia</strong>
+          <div>QRIS / Virtual Account (otomatis) atau transfer <strong>${esc(bankName)}</strong> · <code>${esc(accNum)}</code>${holder ? ` (a.n. ${esc(holder)})` : ""}</div>
+        </div>`;
+    } else {
+      box.innerHTML = `
+        <div style="padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px solid var(--border); color:var(--text-secondary);">
+          Metode pembayaran otomatis (QRIS / Virtual Account / E-Wallet) ditampilkan langsung di halaman checkout resmi.${
+            waNum
+              ? ` Butuh bantuan? <a href="https://wa.me/${waNum}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); font-weight:600;">Hubungi admin</a>.`
+              : ""
+          }
+        </div>`;
+    }
+  }
+
   function renderMemberDashboard(d) {
     portalState.dashboard = d;
     const isAdmin = d.user?.role === "admin";
     const licenses = d.licenses || [];
     const orders = d.orders || [];
     const activeLicenses = licenses.filter((l) => l.active);
-    const totalUsed = licenses.reduce((sum, l) => sum + (l.devices?.length || 0), 0);
-    const totalSlots = licenses.reduce((sum, l) => sum + (l.maxDevices || 1), 0);
-
-    const pendingOrder = orders.find((o) => o.status === "pending_payment") || null;
-    const verifyOrder = orders.find((o) => o.status === "awaiting_verification") || null;
-    const rejectedOrder = orders.find((o) => o.status === "rejected") || null;
-    const openOrder = pendingOrder || verifyOrder || rejectedOrder;
+    const openOrder = getOpenOrder(orders);
+    const openOrderCount = orders.filter((o) =>
+      ["pending_payment", "awaiting_verification", "needs_followup", "rejected"].includes(o.status)
+    ).length;
 
     const isRestricted = !isAdmin && !activeLicenses.length;
     const allowedPages = isRestricted ? ["my-licenses", "settings"] : null;
@@ -151,298 +715,61 @@
     };
 
     // Role & license-based navigation visibility
-    if ($("adminNavGroup")) $("adminNavGroup").classList.toggle("hidden", !isAdmin);
-    if ($("workspaceNavGroup")) $("workspaceNavGroup").classList.toggle("hidden", !isAdmin);
-    if ($("navBuyLicenseBtn")) $("navBuyLicenseBtn").classList.toggle("hidden", isRestricted);
-    if ($("navBonusesBtn")) $("navBonusesBtn").classList.toggle("hidden", isRestricted);
-    if ($("navBackupBtn")) $("navBackupBtn").classList.toggle("hidden", isRestricted);
-    if ($("navInstallBtn")) $("navInstallBtn").classList.toggle("hidden", isRestricted);
+    $("adminNavGroup")?.classList.toggle("hidden", !isAdmin);
+    $("workspaceNavGroup")?.classList.toggle("hidden", !isAdmin);
+    $("navBuyLicenseBtn")?.classList.toggle("hidden", isRestricted);
+    $("navBonusesBtn")?.classList.toggle("hidden", isRestricted);
+    $("navBackupBtn")?.classList.toggle("hidden", isRestricted);
+    $("navInstallBtn")?.classList.toggle("hidden", isRestricted);
+    $("memberAcademyTeaser")?.classList.toggle("hidden", isRestricted);
+
     const activeHash = window.location.hash.replace(/^#/, "");
     const onAdminPage = activeHash === "admin-orders" || activeHash === "admin-portal";
-    if ($("sidebarFooterConn")) $("sidebarFooterConn").classList.toggle("hidden", !isAdmin || onAdminPage);
-    if ($("memberDownloadsCard")) $("memberDownloadsCard").classList.toggle("hidden", isRestricted);
+    $("sidebarFooterConn")?.classList.toggle("hidden", !isAdmin || onAdminPage);
 
-    // Auto-open Member Area for regular customers (and enforce restriction if on a blocked hash)
+    // Auto-open Member Area for regular customers (and enforce restriction if on blocked hash)
     const currentHash = window.location.hash.replace(/^#/, "");
     if (!portalState.initializedDefaultTab) {
       portalState.initializedDefaultTab = true;
       if (!isAdmin) {
         const target = isRestricted && currentHash === "settings" ? "settings" : "my-licenses";
-        const btn = document.querySelector(`[data-nav="${target}"]`);
-        if (btn) btn.click();
+        goToPage(target, { silent: true });
       }
     } else if (isRestricted && currentHash && !allowedPages.includes(currentHash)) {
-      const btn = document.querySelector('[data-nav="my-licenses"]');
-      if (btn) btn.click();
+      goToPage("my-licenses", { silent: true });
     }
 
-    if ($("navMyLicenseCount")) $("navMyLicenseCount").textContent = isAdmin && !activeLicenses.length ? "∞" : activeLicenses.length;
-    if ($("mKpiLicenses")) $("mKpiLicenses").textContent = isAdmin && !activeLicenses.length ? "Unlimited" : activeLicenses.length;
-    if ($("mKpiDevices")) $("mKpiDevices").textContent = isAdmin && !totalSlots ? "Unlimited" : `${totalUsed} / ${totalSlots}`;
-    if ($("mKpiStatus")) {
-      $("mKpiStatus").textContent = isAdmin
-        ? "Administrator (Akses Penuh)"
-        : activeLicenses.length
-          ? "Lifetime Aktif"
-          : pendingOrder
-            ? "Menunggu Pembayaran"
-            : verifyOrder
-              ? "Menunggu Verifikasi"
-              : rejectedOrder
-                ? "Perlu Perbaikan"
-                : "Belum Ada Lisensi";
+    // Sidebar badges
+    if ($("navMyLicenseCount")) {
+      $("navMyLicenseCount").textContent = isAdmin && !activeLicenses.length ? "∞" : String(activeLicenses.length);
     }
 
-    // 0. Priority Pending / Verification Banner at top of Member Area
-    const pendingCard = $("memberPendingOrderCard");
-    if (pendingCard) {
-      if (!isAdmin && openOrder) {
-        const payable = Number(openOrder.payableAmount || openOrder.totalAmount || 0);
-        const payUrl = `/payment/${encodeURIComponent(openOrder.orderCode)}`;
-        const pdfUrl = `/api/orders/${encodeURIComponent(openOrder.orderCode)}/agreement.pdf`;
-        const isPending = openOrder.status === "pending_payment";
-        const isVerify = openOrder.status === "awaiting_verification";
-        const isRej = openOrder.status === "rejected";
-
-        pendingCard.classList.remove("hidden");
-        pendingCard.innerHTML = `
-          <div class="card" style="border-color: ${isRej ? "#FECACA" : isPending ? "#FDE68A" : "#BFDBFE"}; background: ${isRej ? "rgba(254, 242, 242, 0.7)" : isPending ? "rgba(255, 251, 235, 0.85)" : "rgba(239, 246, 255, 0.85)"};">
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
-              <div>
-                ${statusBadge(openOrder.status)}
-                <h2 style="margin:8px 0 4px; font-size:18px; color:#0F172A;">
-                  ${isPending ? "Selesaikan Pembayaran Pesanan Anda" : isVerify ? "Bukti Transfer Sedang Diverifikasi Admin" : "Perbaiki Bukti Transfer Pesanan Anda"}
-                </h2>
-                <p style="margin:0; font-size:13.5px; color:#334155;">
-                  Pesanan <strong>${esc(openOrder.orderCode)}</strong> · ${esc(openOrder.planName)} (x${openOrder.quantity}) · Total transfer <strong>${formatIdr(payable)}</strong>
-                </p>
-              </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <a href="${payUrl}" class="btn btn-primary btn-sm">
-                  ${isPending ? "Selesaikan Pembayaran →" : isRej ? "Unggah Ulang Bukti →" : "Lihat Status Pembayaran →"}
-                </a>
-                <a href="${pdfUrl}" class="btn btn-secondary btn-sm" download>Unduh PDF</a>
-              </div>
-            </div>
-          </div>`;
-      } else {
-        pendingCard.classList.add("hidden");
-        pendingCard.innerHTML = "";
-      }
+    // Buy page badges & admin notice
+    $("buyAdminOptionalNotice")?.classList.toggle("hidden", !isAdmin);
+    const histBadge = $("buyHistoryOpenBadge");
+    if (histBadge) {
+      histBadge.textContent = String(openOrderCount);
+      histBadge.classList.toggle("hidden", openOrderCount === 0);
     }
 
-    // Update header action button on Kunci Lisensi Saya
-    const hdrBtn = $("btnMyLicHeaderAction");
-    if (hdrBtn) {
-      if (!isAdmin && !licenses.length && openOrder) {
-        hdrBtn.href = `/payment/${encodeURIComponent(openOrder.orderCode)}`;
-        hdrBtn.textContent =
-          openOrder.status === "pending_payment"
-            ? "Selesaikan Pembayaran →"
-            : openOrder.status === "rejected"
-              ? "Perbaiki Bukti →"
-              : "Lihat Status Pembayaran";
-      } else {
-        hdrBtn.href = "/checkout";
-        hdrBtn.textContent = "+ Beli Lisensi Baru";
-      }
-    }
+    // Render Produk & Lisensi
+    renderMemberHero(d);
+    renderMemberLicensesSection(d);
+    renderMemberAppsAndInstallHub(d);
 
-    // 1. Render User's Licenses
-    const licBox = $("memberLicensesList");
-    if (licBox) {
-      if (!licenses.length && isAdmin) {
-        licBox.innerHTML = `
-          <div style="padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface-muted); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
-            <div>
-              <span class="badge badge-success" style="margin-bottom:6px; display:inline-block;">Akses Penuh Administrator</span>
-              <p style="margin:4px 0 0; color:var(--text-secondary); font-size:13.5px;">Sebagai Administrator, seluruh akses Desktop, Android, 7 Bonus Eksklusif, dan manajemen lisensi terbuka penuh tanpa perlu membeli paket.</p>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" data-nav="settings">Kelola Kunci Lisensi</button>
-          </div>`;
-      } else if (!licenses.length && openOrder) {
-        const payUrl = `/payment/${encodeURIComponent(openOrder.orderCode)}`;
-        const payable = Number(openOrder.payableAmount || openOrder.totalAmount || 0);
-        const isPending = openOrder.status === "pending_payment";
-        const isVerify = openOrder.status === "awaiting_verification";
-        licBox.innerHTML = `
-          <div style="padding:20px; text-align:center; border:1px dashed var(--border); border-radius:12px;">
-            <p style="margin:0 0 12px; color:var(--text-secondary);">
-              ${
-                isPending
-                  ? `Pesanan <strong>${esc(openOrder.orderCode)}</strong> (${formatIdr(payable)}) belum dibayar. Selesaikan pembayaran agar kunci lisensi Anda segera diterbitkan.`
-                  : isVerify
-                    ? `Bukti transfer untuk pesanan <strong>${esc(openOrder.orderCode)}</strong> sedang diperiksa admin. Kunci lisensi akan muncul otomatis di sini setelah diverifikasi.`
-                    : `Pesanan <strong>${esc(openOrder.orderCode)}</strong> perlu perbaikan bukti transfer sebelum lisensi dapat diaktifkan.`
-              }
-            </p>
-            <a href="${payUrl}" class="btn btn-primary btn-sm">
-              ${isPending ? "Selesaikan Pembayaran →" : isVerify ? "Lihat Detail Pembayaran" : "Unggah Ulang Bukti →"}
-            </a>
-          </div>`;
-      } else if (!licenses.length) {
-        licBox.innerHTML = `
-          <div style="padding:20px; text-align:center; border:1px dashed var(--border); border-radius:12px;">
-            <p style="margin:0 0 12px; color:var(--text-secondary);">Anda belum memiliki kunci lisensi aktif.</p>
-            <a href="/checkout" class="btn btn-primary btn-sm">Beli Lisensi Sekarang</a>
-          </div>`;
-      } else {
-        licBox.innerHTML = licenses
-          .map((lic) => {
-            const devices = lic.devices || [];
-            const canUpgradeAndroid = Boolean(lic.active && lic.includeAndroid === false);
-            const openUpgrade = canUpgradeAndroid
-              ? orders.find(
-                  (o) =>
-                    o.orderType === "android_upgrade" &&
-                    o.targetLicenseId === lic.id &&
-                    ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
-                )
-              : null;
-            const upgradeBlock = canUpgradeAndroid
-              ? openUpgrade
-                ? `<div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
-                     <div style="font-size:12.5px;">
-                       <strong>Upgrade Smartphone Android (${esc(openUpgrade.orderCode)})</strong><br/>
-                       <span style="color:var(--text-secondary);">${
-                         openUpgrade.status === "pending_payment"
-                           ? "Menunggu pembayaran Rp 50.000 (+ kode unik) untuk mengaktifkan akses Android."
-                           : "Bukti transfer upgrade sedang diverifikasi admin."
-                       }</span>
-                     </div>
-                     <a href="/payment/${encodeURIComponent(openUpgrade.orderCode)}" class="btn btn-primary btn-sm">
-                       ${openUpgrade.status === "pending_payment" ? "Lanjutkan Pembayaran →" : "Lihat Status Upgrade"}
-                     </a>
-                   </div>`
-                : `<div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--surface-muted); border:1px dashed var(--border-strong); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
-                     <div style="font-size:12.5px;">
-                       <strong>Ingin pakai juga di Smartphone Android?</strong><br/>
-                       <span style="color:var(--text-secondary);">Upgrade kunci lisensi ini ke Desktop + Android (+1 slot perangkat · Lifetime · tanpa ganti kunci).</span>
-                     </div>
-                     <button type="button" class="btn btn-primary btn-sm btn-upgrade-android-lic" data-lic="${esc(lic.id)}">
-                       + Upgrade ke Android (Rp 50.000)
-                     </button>
-                   </div>`
-              : "";
-
-            return `
-              <div style="border:1px solid var(--border); border-radius:12px; padding:16px; background:var(--surface);">
-                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-                  <div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <code style="font-size:15px; font-weight:700; color:var(--primary);">${esc(lic.key)}</code>
-                      <button type="button" class="btn btn-secondary btn-sm btn-copy-lic-key" data-key="${esc(lic.key)}">Salin Kunci</button>
-                    </div>
-                    <div style="font-size:12.5px; color:var(--text-secondary); margin-top:4px;">
-                      ${esc(lic.planName || "Arva Nexmus Lifetime")} · Slot: <strong>${devices.length}/${lic.maxDevices}</strong> · Masa berlaku: <strong>${lic.expiresAt ? formatDate(lic.expiresAt) : "Lifetime"}</strong>
-                    </div>
-                  </div>
-                  <span class="badge ${lic.active ? "badge-success" : "badge-danger"}">${lic.active ? "Aktif" : "Nonaktif"}</span>
-                </div>
-                ${
-                  devices.length
-                    ? `<div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:8px;">
-                        <div style="font-size:12px; font-weight:600; color:var(--text-secondary);">Perangkat Terdaftar:</div>
-                        ${devices
-                          .map(
-                            (dev) => `
-                          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:var(--surface-muted); font-size:12.5px;">
-                            <div>
-                              <strong>${esc(dev.deviceName || "Perangkat")}</strong> (${esc(dev.platform || "win32")})<br/>
-                              <code style="font-size:11px; color:var(--text-secondary);">${esc(dev.deviceId)}</code>
-                            </div>
-                            <button type="button" class="btn btn-secondary btn-sm btn-unbind-my-device" data-lic="${esc(lic.id)}" data-dev="${esc(dev.deviceId)}">Lepas Perangkat</button>
-                          </div>`
-                          )
-                          .join("")}
-                      </div>`
-                    : `<div style="font-size:12px; color:var(--text-secondary);">Belum ada perangkat yang diaktifkan. Masukkan kunci di atas pada aplikasi Arva Nexmus.</div>`
-                }
-                ${upgradeBlock}
-              </div>`;
-          })
-          .join("");
-      }
-    }
-
-    // 2. Render Official Downloads inside Member Portal
-    const dlBox = $("memberDownloadsGrid");
-    if (dlBox) {
-      const rel = d.releases || {};
-      const allRels = Array.isArray(rel.releases) ? rel.releases : [];
-      const latestDesk =
-        rel.desktop ||
-        allRels.find((r) => /\.exe$/i.test(r.fileName || r.downloadUrl || "")) ||
-        allRels.find((r) => r.version === rel.latest) ||
-        {};
-      const android = rel.android || {};
-      const hasAndroidAddon = isAdmin || activeLicenses.some((l) => l.includeAndroid);
-
-      const formatSize = (bytes) => {
-        const b = Number(bytes || 0);
-        if (!b) return "";
-        return b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
-      };
-
-      const deskFile = latestDesk.fileName || "Arva-Nexmus-1.0.0-portable.exe";
-      const deskHref = `/downloads/${encodeURIComponent(deskFile)}`;
-      const deskAvailable = latestDesk.available !== false;
-      const deskSize = formatSize(latestDesk.sizeBytes);
-
-      const apkFile = android.fileName || "Arva-Nexmus-Android-1.1.0.apk";
-      const apkHref = `/downloads/${encodeURIComponent(apkFile)}`;
-      const apkAvailable = android.available !== false;
-      const apkSize = formatSize(android.sizeBytes);
-
-      dlBox.innerHTML = `
-        <div style="border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px;">
-          <div>
-            <span class="badge ${isAdmin ? "badge-success" : "badge-neutral"}">Windows Desktop · v${esc(latestDesk.version || "1.0.0")}${deskSize ? ` · ${deskSize}` : ""}</span>
-            <h3 style="margin:8px 0 4px; font-size:16px;">Arva Nexmus Desktop (.exe Portable)</h3>
-            <p style="margin:0; font-size:13px; color:var(--text-secondary);">Multi-jendela Muse ukuran mobile tanpa batas, SSH/UDP proxy lokal, bukti egress 3-lapis.</p>
-          </div>
-          ${
-            deskAvailable
-              ? `<a href="${esc(deskHref)}" class="btn btn-primary btn-sm" download="${esc(deskFile)}" style="align-self:flex-start;">Unduh Windows Portable</a>`
-              : `<span class="badge badge-warning" style="align-self:flex-start;">File Windows (.exe) belum tersedia di server</span>`
-          }
-        </div>
-        <div style="border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px;">
-          <div>
-            <span class="badge ${hasAndroidAddon ? "badge-success" : "badge-neutral"}">Android · v${esc(android.version || "1.1.0")}${apkSize ? ` · ${apkSize}` : ""}</span>
-            <h3 style="margin:8px 0 4px; font-size:16px;">Arva Nexmus Android (.apk)</h3>
-            <p style="margin:0; font-size:13px; color:var(--text-secondary);">Pasang langsung tanpa Play Store. ${isAdmin ? "Akses penuh Administrator aktif." : hasAndroidAddon ? "Lisensi Anda mendukung akses Android." : "Memerlukan opsi add-on Android (+Rp 50.000)."}</p>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            ${
-              apkAvailable
-                ? `<a href="${esc(apkHref)}" class="btn btn-primary btn-sm" download="${esc(apkFile)}">Unduh APK Android</a>`
-                : `<span class="badge badge-warning">File APK Android belum tersedia di server</span>`
-            }
-            ${android.virusTotalUrl ? `<a href="${esc(android.virusTotalUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Cek VirusTotal</a>` : ""}
-          </div>
-        </div>`;
-    }
-
-    // 3. Render Payment Info & 7 Bonuses Preview on Buy Page
+    // Render Buy License page details
     const pay = d.paymentInfo || {};
-    if ($("orderPaymentInfoBox")) {
-      $("orderPaymentInfoBox").innerHTML = `
-        <strong>Informasi Pembayaran:</strong><br/>
-        Bank / Metode: <strong>${esc(pay.bankName || "—")}</strong><br/>
-        Nomor Rekening: <code>${esc(pay.accountNumber || "—")}</code> (a.n. ${esc(pay.accountHolder || "Arva Kreasi Digital")})<br/>
-        <span style="color:var(--text-secondary);">${esc(pay.instructions || "")}</span>
-      `;
-    }
+    renderBuyPaymentInfo(pay);
 
     const bonuses = d.catalog?.bonuses || [];
+    if ($("navAcademyCount")) $("navAcademyCount").textContent = String(bonuses.length || 7);
     if ($("buyBonusPreviewList")) {
       $("buyBonusPreviewList").innerHTML = bonuses
-        .map((b) => `<li><strong>${esc(b.title)}</strong><div style="color:var(--text-secondary); font-size:12.5px;">${esc(b.desc)}</div></li>`)
+        .map((b) => `<li><strong>${esc(b.title)}</strong></li>`)
         .join("");
     }
 
-    // 4. Render Member Orders List (both on Member Area main page and Buy License page)
+    // Render Orders Lists
     const ordersHtml = renderOrdersHtml(orders, pay);
     const recentOrdersCard = $("memberRecentOrdersCard");
     const myOrdersBox = $("memberMyOrdersList");
@@ -450,15 +777,22 @@
       recentOrdersCard.classList.toggle("hidden", !orders.length);
       myOrdersBox.innerHTML = ordersHtml;
     }
-    const ordBox = $("memberOrdersList");
-    if (ordBox) {
-      ordBox.innerHTML = ordersHtml;
+    if ($("memberOrdersList")) {
+      $("memberOrdersList").innerHTML = ordersHtml;
     }
 
-    // 5. Render Simple LMS (Catalog Cards + Active Video Player)
+    // Render Nexmus Academy
     renderLms(d);
-
     updateOrderCalculator();
+
+    // Update Academy teaser count on Produk & Lisensi
+    const playableCount = bonuses.filter((b) => Boolean(String(b.videoUrl || "").trim())).length;
+    if ($("memberAcademyTeaserSub")) {
+      $("memberAcademyTeaserSub").textContent =
+        playableCount > 0
+          ? `${playableCount} dari ${bonuses.length} materi tersedia · Lanjutkan belajar`
+          : `${bonuses.length} modul dalam katalog · Materi sedang disiapkan`;
+    }
   }
 
   function extractYouTubeId(url) {
@@ -481,22 +815,15 @@
     if (!url) {
       return `
         <div class="lms-video-empty">
-          <div class="lms-empty-play-icon">
-            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="6 3 20 12 6 21 6 3" />
-            </svg>
-          </div>
-          <h3>Video tutorial segera hadir</h3>
-          <p>Admin belum menautkan URL video untuk modul <strong>${esc(title)}</strong>. Jika Anda Admin, klik <strong>Edit Video</strong> di atas untuk menempelkan link YouTube, Google Drive, Vimeo, atau MP4.</p>
+          <h3>Materi sedang disiapkan</h3>
+          <p>Video untuk modul <strong>${esc(title)}</strong> belum tersedia saat ini.</p>
         </div>`;
     }
 
-    // Direct MP4 / WebM
     if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
       return `<video class="lms-video-el" controls playsinline controlsList="nodownload" preload="metadata" src="${esc(url)}"></video>`;
     }
 
-    // YouTube (privacy-enhanced + top/watermark click shields so users stay inside LMS)
     const ytId = extractYouTubeId(url);
     if (ytId) {
       return `
@@ -513,105 +840,166 @@
         </div>`;
     }
 
-    // Google Drive (/file/d/<ID>/...)
     const gdMatch = /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(url);
     if (gdMatch) {
       return `<iframe class="lms-video-iframe" src="https://drive.google.com/file/d/${gdMatch[1]}/preview" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
     }
 
-    // Vimeo
     const vmMatch = /vimeo\.com\/(?:video\/)?(\d+)/.exec(url);
     if (vmMatch) {
       return `<iframe class="lms-video-iframe" src="https://player.vimeo.com/video/${vmMatch[1]}" title="${esc(title)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
     }
 
-    // Loom
     const lmMatch = /loom\.com\/(?:share|embed)\/([a-zA-Z0-9]+)/.exec(url);
     if (lmMatch) {
       return `<iframe class="lms-video-iframe" src="https://www.loom.com/embed/${lmMatch[1]}" title="${esc(title)}" allow="fullscreen" allowfullscreen></iframe>`;
     }
 
-    // Generic HTTPS iframe fallback
     if (/^https:\/\//i.test(url)) {
       return `<iframe class="lms-video-iframe" src="${esc(url)}" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
     }
 
-    return `<div class="lms-video-empty"><p>Format tautan video tidak dikenali.</p></div>`;
+    return `
+      <div class="lms-video-empty">
+        <h3>Video gagal dimuat</h3>
+        <p>Format tautan video tidak dikenali. Silakan hubungi admin atau coba beberapa saat lagi.</p>
+      </div>`;
   }
 
   function renderLms(d) {
     const isAdmin = d.user?.role === "admin";
     const hasAccess = Boolean(d.hasActiveLicense || isAdmin);
     const bonuses = d.catalog?.bonuses || [];
-    const orders = d.orders || [];
-    const openOrder =
-      orders.find((o) => o.status === "pending_payment") ||
-      orders.find((o) => o.status === "awaiting_verification") ||
-      orders.find((o) => o.status === "rejected") ||
-      null;
+    const openOrder = getOpenOrder(d.orders || []);
     const completedSet = new Set(d.lmsCompletedIds || []);
-    const doneCount = bonuses.filter((b) => completedSet.has(b.id)).length;
-    const pct = bonuses.length ? Math.round((doneCount / bonuses.length) * 100) : 0;
 
-    if ($("bonusAccessNotice")) {
-      $("bonusAccessNotice").textContent = hasAccess
-        ? "Klik salah satu kartu modul di bawah untuk memutar video tutorial secara penuh di laptop maupun smartphone."
-        : openOrder
-          ? `Materi video akan terbuka otomatis setelah pembayaran pesanan ${openOrder.orderCode} diverifikasi admin.`
-          : "Materi video terkunci — aktifkan minimal 1 lisensi Lifetime Arva Nexmus untuk membuka seluruh 7 video tutorial.";
+    const playableList = bonuses.filter((b) => Boolean(String(b.videoUrl || "").trim()));
+    const playableCount = playableList.length;
+    const donePlayable = playableList.filter((b) => completedSet.has(b.id)).length;
+    const pct = playableCount > 0 ? Math.round((donePlayable / playableCount) * 100) : 0;
+
+    // Admin manage toggle button
+    const adminToggleBtn = $("btnToggleAcademyAdmin");
+    if (adminToggleBtn) {
+      adminToggleBtn.classList.toggle("hidden", !isAdmin);
+      adminToggleBtn.setAttribute("aria-pressed", String(portalState.academyAdminMode));
+      adminToggleBtn.textContent = portalState.academyAdminMode ? "Selesai kelola" : "Kelola materi";
     }
-    if ($("lmsProgressText")) $("lmsProgressText").textContent = `${doneCount} / ${bonuses.length} Selesai (${pct}%)`;
-    if ($("lmsProgressFill")) $("lmsProgressFill").style.width = `${pct}%`;
-    if ($("lmsPlaylistDone")) $("lmsPlaylistDone").textContent = `${doneCount}/${bonuses.length}`;
+
+    // Header copy & state honesty (6 states: unpublished, locked, available, in progress, completed, error)
+    if ($("academyEyebrow")) {
+      $("academyEyebrow").textContent = `Nexmus Academy · Bonus Member · ${bonuses.length} modul`;
+    }
+
+    const progBox = $("lmsProgressBox");
+    const ctaBox = $("academyHeaderCta");
+
+    if (playableCount === 0) {
+      // ALL UNPUBLISHED — hide progress bar, hide play CTA
+      if ($("academyHeading")) $("academyHeading").textContent = "Materi sedang disiapkan";
+      if ($("bonusAccessNotice")) {
+        $("bonusAccessNotice").textContent =
+          "Daftar topik sudah dapat dilihat di bawah. Video panduan sedang dalam tahap persiapan dan akan segera tersedia.";
+      }
+      progBox?.classList.add("hidden");
+      if (ctaBox) {
+        ctaBox.innerHTML = !hasAccess
+          ? `<a href="/checkout" class="btn btn-primary btn-sm">Lihat paket</a>`
+          : "";
+      }
+    } else if (!hasAccess) {
+      // LOCKED
+      if ($("academyHeading")) $("academyHeading").textContent = "Buka materi dengan lisensi aktif";
+      if ($("bonusAccessNotice")) {
+        $("bonusAccessNotice").textContent = openOrder
+          ? `Tersedia ${playableCount} dari ${bonuses.length} materi. Akses terbuka otomatis setelah pembayaran pesanan ${openOrder.orderCode} lunas.`
+          : `Tersedia ${playableCount} dari ${bonuses.length} materi. Aktifkan lisensi sekali bayar untuk mulai belajar.`;
+      }
+      progBox?.classList.add("hidden");
+      if (ctaBox) {
+        ctaBox.innerHTML = openOrder
+          ? `<a href="/payment/${encodeURIComponent(openOrder.orderCode)}" class="btn btn-primary btn-sm">${openOrder.status === "pending_payment" ? "Lanjutkan pembayaran" : "Lihat status pesanan"}</a>`
+          : `<a href="/checkout" class="btn btn-primary btn-sm">Lihat paket</a>`;
+      }
+    } else {
+      // AVAILABLE / IN PROGRESS / COMPLETED
+      const nextLesson = playableList.find((b) => !completedSet.has(b.id)) || playableList[0];
+      if ($("academyHeading")) {
+        $("academyHeading").textContent =
+          donePlayable === playableCount
+            ? `${donePlayable} dari ${playableCount} materi tersedia selesai`
+            : donePlayable > 0
+              ? `Lanjutkan belajar (${donePlayable}/${playableCount} selesai)`
+              : "Mulai belajar dari modul tersedia";
+      }
+      if ($("bonusAccessNotice")) {
+        $("bonusAccessNotice").textContent =
+          playableCount < bonuses.length
+            ? `${playableCount} dari ${bonuses.length} modul sudah tersedia dan siap dipelajari.`
+            : `Seluruh ${playableCount} modul siap dipelajari kapan saja.`;
+      }
+      progBox?.classList.remove("hidden");
+      if ($("lmsProgressText")) $("lmsProgressText").textContent = `${donePlayable} / ${playableCount} Selesai (${pct}%)`;
+      if ($("lmsProgressFill")) $("lmsProgressFill").style.width = `${pct}%`;
+      if (ctaBox && nextLesson) {
+        ctaBox.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(nextLesson.id)}">${donePlayable > 0 && donePlayable < playableCount ? "Lanjutkan" : "Mulai belajar"}</button>`;
+      }
+    }
+
+    if ($("lmsPlaylistDone")) $("lmsPlaylistDone").textContent = `${donePlayable}/${playableCount}`;
+    if ($("lmsPlaylistHeading")) $("lmsPlaylistHeading").textContent = `Daftar Materi (${playableCount} tersedia)`;
 
     // 1. Render Catalog Grid
     const grid = $("memberBonusesGrid");
     if (grid) {
       grid.innerHTML = bonuses
-        .map((b) => {
-          const isDone = completedSet.has(b.id);
-          const hasVideo = Boolean(b.videoUrl);
-          const thumbUrl = resolveBonusThumbnail(b);
+        .map((b, idx) => {
+          const theme = ACADEMY_THEMES[idx % ACADEMY_THEMES.length];
+          const hasVideo = Boolean(String(b.videoUrl || "").trim());
+          const isDone = hasVideo && completedSet.has(b.id);
+          const thumbUrl = hasVideo ? resolveBonusThumbnail(b) : "";
+          const canOpen = hasAccess && hasVideo;
+          const modNum = String(b.number || idx + 1).padStart(2, "0");
+
+          let footAction = "";
+          if (!hasVideo) {
+            footAction = `<span class="badge badge-neutral">Segera hadir</span>`;
+          } else if (!hasAccess) {
+            footAction = `<span class="badge badge-warning">Perlu lisensi</span>`;
+          } else if (isDone) {
+            footAction = `<button type="button" class="btn btn-secondary btn-sm" data-open-bonus-btn="${esc(b.id)}">Tonton ulang</button>`;
+          } else {
+            footAction = `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(b.id)}">Buka materi</button>`;
+          }
+
           return `
-            <article class="lms-card ${hasAccess ? "is-unlocked" : "is-locked"}" data-open-bonus="${esc(b.id)}" tabindex="${hasAccess ? "0" : "-1"}" role="button" aria-label="Buka video ${esc(b.title)}">
-              <div class="lms-thumb ${thumbUrl ? "has-image" : ""}">
-                ${thumbUrl ? `<img class="lms-thumb-img" src="${esc(thumbUrl)}" alt="" loading="lazy" />` : ""}
-                <div class="lms-thumb-overlay" aria-hidden="true"></div>
-                <div class="lms-thumb-top">
-                  <span class="lms-mod-pill">Modul ${String(b.number).padStart(2, "0")}</span>
+            <article class="academy-card ${canOpen ? "is-clickable" : ""}" ${canOpen ? `data-open-bonus="${esc(b.id)}"` : ""}>
+              <div class="academy-cover" style="--tone:${theme.tone};">
+                ${thumbUrl ? `<img class="academy-cover-img" src="${esc(thumbUrl)}" alt="" loading="lazy" />` : ""}
+                <div class="academy-cover-top">
+                  <span class="academy-cover-cat">${esc(b.category || theme.cat)}</span>
                   ${
                     isDone
-                      ? `<span class="lms-done-pill">✓ Selesai</span>`
-                      : `<span class="lms-dur-pill">${esc(b.duration || "Video")}</span>`
+                      ? `<span class="badge badge-success" style="font-size:11px;">Selesai</span>`
+                      : hasVideo && b.duration
+                        ? `<span style="font-size:11.5px; font-weight:600; color:rgba(255,255,255,0.9);">${esc(b.duration)}</span>`
+                        : ""
                   }
                 </div>
-                <div class="lms-play-circle ${hasAccess ? "" : "is-locked"}">
-                  ${
-                    hasAccess
-                      ? `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4" /></svg>`
-                      : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
-                  }
-                </div>
-                <div class="lms-thumb-bottom">
-                  <span>${esc(b.category || "Materi")}</span>
-                  <span>${hasVideo ? "Video Siap" : "Segera Hadir"}</span>
-                </div>
+                <div class="academy-cover-num">${modNum}</div>
+                <svg class="academy-cover-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  ${theme.icon}
+                </svg>
               </div>
 
-              <div class="lms-card-body">
+              <div class="academy-card-body">
                 <h3>${esc(b.title)}</h3>
                 <p>${esc(b.desc)}</p>
-                <div class="lms-card-foot">
+                <div class="academy-card-foot">
+                  ${footAction}
                   ${
-                    hasAccess
-                      ? `<span class="lms-watch-cta">${isDone ? "Tonton Ulang &rarr;" : "Tonton Video &rarr;"}</span>`
-                      : openOrder
-                        ? `<a href="/payment/${encodeURIComponent(openOrder.orderCode)}" class="btn btn-primary btn-sm" onclick="event.stopPropagation()">${openOrder.status === "pending_payment" ? "Selesaikan Pembayaran" : "Lihat Status Pesanan"}</a>`
-                        : `<a href="/checkout" class="btn btn-primary btn-sm" onclick="event.stopPropagation()">Buka dengan Lisensi</a>`
-                  }
-                  ${
-                    isAdmin
-                      ? `<button type="button" class="btn btn-secondary btn-sm btn-admin-edit-bonus" data-id="${esc(b.id)}">Edit Video</button>`
+                    isAdmin && portalState.academyAdminMode
+                      ? `<button type="button" class="btn btn-ghost btn-xs btn-admin-edit-bonus" data-id="${esc(b.id)}">Edit</button>`
                       : ""
                   }
                 </div>
@@ -635,22 +1023,21 @@
       if ($("lmsPlayerCounter")) $("lmsPlayerCounter").textContent = `Modul ${idx + 1} dari ${bonuses.length}`;
       if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = buildVideoEmbedHtml(current.videoUrl, current.title);
       if ($("lmsLessonCategory")) $("lmsLessonCategory").textContent = current.category || "Materi";
-      if ($("lmsLessonDuration")) $("lmsLessonDuration").textContent = current.duration || "Video Tutorial";
-      if ($("lmsLessonTitle")) $("lmsLessonTitle").textContent = `${current.number}. ${current.title}`;
+      if ($("lmsLessonDuration")) $("lmsLessonDuration").textContent = current.videoUrl && current.duration ? current.duration : "";
+      if ($("lmsLessonTitle")) $("lmsLessonTitle").textContent = `${current.number || idx + 1}. ${current.title}`;
       if ($("lmsLessonDesc")) $("lmsLessonDesc").textContent = current.desc || "";
       if ($("lmsLessonSummary")) {
         $("lmsLessonSummary").textContent = current.summary || "";
         $("lmsLessonSummary").classList.toggle("hidden", !current.summary);
       }
 
-      const prevBtn = $("btnLmsPrev");
-      const nextBtn = $("btnLmsNext");
-      if (prevBtn) prevBtn.disabled = idx <= 0;
-      if (nextBtn) nextBtn.disabled = idx >= bonuses.length - 1;
+      if ($("btnLmsPrev")) $("btnLmsPrev").disabled = idx <= 0;
+      if ($("btnLmsNext")) $("btnLmsNext").disabled = idx >= bonuses.length - 1;
 
       const compBtn = $("btnLmsToggleComplete");
       if (compBtn) {
-        compBtn.textContent = isDone ? "✓ Sudah Selesai" : "Tandai Selesai";
+        compBtn.classList.toggle("hidden", !current.videoUrl);
+        compBtn.textContent = isDone ? "✓ Sudah selesai" : "Tandai selesai";
         compBtn.classList.toggle("btn-secondary", isDone);
         compBtn.classList.toggle("btn-primary", !isDone);
       }
@@ -672,19 +1059,19 @@
         $("btnLmsTheaterMode").textContent = portalState.lmsTheater ? "Tampilkan Daftar" : "Mode Penuh";
       }
 
-      // Render Right / Bottom Playlist
       const pl = $("lmsPlaylistItems");
       if (pl) {
         pl.innerHTML = bonuses
-          .map((b) => {
+          .map((b, i) => {
             const active = b.id === current.id;
-            const done = completedSet.has(b.id);
+            const hasVid = Boolean(String(b.videoUrl || "").trim());
+            const done = hasVid && completedSet.has(b.id);
             return `
-              <button type="button" class="lms-pl-item ${active ? "is-active" : ""} ${done ? "is-done" : ""}" data-select-bonus="${esc(b.id)}">
-                <span class="lms-pl-num">${done ? "✓" : String(b.number).padStart(2, "0")}</span>
+              <button type="button" class="lms-pl-item ${active ? "is-active" : ""} ${done ? "is-done" : ""}" data-select-bonus="${esc(b.id)}" ${!hasVid && !isAdmin ? "disabled" : ""}>
+                <span class="lms-pl-num">${done ? "✓" : String(b.number || i + 1).padStart(2, "0")}</span>
                 <span class="lms-pl-text">
                   <strong>${esc(b.title)}</strong>
-                  <small>${esc(b.category || "Materi")} · ${esc(b.duration || "Video")}</small>
+                  <small>${hasVid ? `${esc(b.category || "Materi")}${b.duration ? ` · ${esc(b.duration)}` : ""}` : "Segera hadir"}</small>
                 </span>
               </button>`;
           })
@@ -696,14 +1083,19 @@
   function openBonusLesson(bonusId) {
     const d = portalState.dashboard;
     if (!d) return;
-    const hasAccess = Boolean(d.hasActiveLicense || d.user?.role === "admin");
+    const isAdmin = d.user?.role === "admin";
+    const hasAccess = Boolean(d.hasActiveLicense || isAdmin);
     if (!hasAccess) {
-      notify("Aktifkan minimal 1 lisensi Lifetime terlebih dahulu untuk membuka video tutorial.");
+      notify("Aktifkan minimal 1 lisensi untuk membuka materi Nexmus Academy.");
+      return;
+    }
+    const item = (d.catalog?.bonuses || []).find((b) => b.id === bonusId);
+    if (!item || (!String(item.videoUrl || "").trim() && !isAdmin)) {
+      notify("Materi ini sedang disiapkan dan belum tersedia.");
       return;
     }
     portalState.activeBonusId = bonusId;
     renderLms(d);
-    document.querySelector(".content")?.scrollTo({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -720,11 +1112,25 @@
     $("bonusEditDesc").value = item.desc || "";
     $("bonusEditSummary").value = item.summary || "";
     $("bonusEditResourceUrl").value = item.resourceUrl || "";
-    $("adminBonusDrawerBackdrop").classList.remove("hidden");
+    $("adminBonusDrawerBackdrop")?.classList.remove("hidden");
   }
 
   function closeBonusEditDrawer() {
     $("adminBonusDrawerBackdrop")?.classList.add("hidden");
+  }
+
+  function showActivationGuide() {
+    if (typeof window.openConfirmModal === "function") {
+      window.openConfirmModal({
+        title: "Cara Aktivasi Lisensi",
+        desc: "1) Salin kunci lisensi di halaman Produk & Lisensi. 2) Unduh & buka aplikasi Arva Nexmus di perangkat sesuai paket Anda. 3) Tempel kunci pada layar aktivasi lalu klik Aktifkan.",
+        okLabel: "Buka Pusat Instalasi",
+      }).then((ok) => {
+        if (ok) goToPage("install");
+      });
+    } else {
+      notify("Salin kunci lisensi, buka aplikasi Arva Nexmus, lalu tempel kunci di layar aktivasi.");
+    }
   }
 
   async function loadMemberDashboard() {
@@ -740,21 +1146,69 @@
   }
 
   window.__arvaRefreshMemberDashboard = loadMemberDashboard;
+  window.__arvaOpenBuyHistoryTab = () => {
+    goToPage("buy-license");
+    setBuyTab("history");
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
-    $("orderIncludeAndroid")?.addEventListener("change", updateOrderCalculator);
-    $("orderQuantity")?.addEventListener("input", updateOrderCalculator);
+    // Multi-license selector
+    $("memberLicenseSelector")?.addEventListener("change", (e) => {
+      portalState.selectedLicenseId = e.target.value;
+      if (portalState.dashboard) {
+        renderMemberHero(portalState.dashboard);
+        renderMemberLicensesSection(portalState.dashboard);
+      }
+    });
 
+    $("btnShowActivationGuide")?.addEventListener("click", showActivationGuide);
+
+    // Buy License tabs
+    document.querySelectorAll("[data-buy-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setBuyTab(btn.dataset.buyTab));
+    });
+    $("btnBackToBuyPlans")?.addEventListener("click", () => setBuyTab("plans"));
+
+    // Plan cards
+    document.querySelectorAll("[data-select-plan]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        portalState.buyPlan = btn.dataset.selectPlan === "bundle" ? "bundle" : "desktop";
+        updateOrderCalculator();
+      });
+    });
+
+    // Qty pills
+    document.querySelectorAll("[data-buy-qty]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        portalState.buyQty = Number(btn.dataset.buyQty) || 1;
+        updateOrderCalculator();
+      });
+    });
+
+    // Review / Checkout CTA with double-click guard
     $("btnCreateOrder")?.addEventListener("click", () => {
-      const qty = Math.max(1, Math.min(20, parseInt($("orderQuantity")?.value, 10) || 1));
-      const plan = $("orderIncludeAndroid")?.checked ? "bundle" : "desktop";
+      if (portalState.submittingOrder) return;
+      portalState.submittingOrder = true;
+      const btn = $("btnCreateOrder");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Membuka halaman checkout…";
+      }
+      const plan = portalState.buyPlan === "bundle" ? "bundle" : "desktop";
+      const qty = [1, 2, 3, 5].includes(portalState.buyQty) ? portalState.buyQty : 1;
       window.location.href = `/checkout?plan=${plan}&qty=${qty}`;
+    });
+
+    // Admin toggle on Academy
+    $("btnToggleAcademyAdmin")?.addEventListener("click", () => {
+      portalState.academyAdminMode = !portalState.academyAdminMode;
+      if (portalState.dashboard) renderLms(portalState.dashboard);
     });
 
     // LMS Player & Admin Video Editor Controls
     $("btnLmsBackToGrid")?.addEventListener("click", () => {
       portalState.activeBonusId = null;
-      if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = ""; // Stop video playback cleanly
+      if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = "";
       if (portalState.dashboard) renderLms(portalState.dashboard);
     });
 
@@ -778,16 +1232,17 @@
     $("btnLmsToggleComplete")?.addEventListener("click", async () => {
       if (!portalState.activeBonusId) return;
       try {
-        const res = await apiJson(`/api/member/bonuses/${encodeURIComponent(portalState.activeBonusId)}/toggle-complete`, {
-          method: "POST",
-        });
+        const res = await apiJson(
+          `/api/member/bonuses/${encodeURIComponent(portalState.activeBonusId)}/toggle-complete`,
+          { method: "POST" }
+        );
         if (portalState.dashboard) {
           portalState.dashboard.lmsCompletedIds = res.completedIds || [];
           renderLms(portalState.dashboard);
         }
-        notify(res.completed ? "Modul ditandai selesai." : "Tanda selesai dibatalkan.");
+        notify(res.completed ? "Modul ditandai selesai." : "Tanda selesai dibatalkan.", "success");
       } catch (err) {
-        notify(err.message);
+        notify(err.message, "error");
       }
     });
 
@@ -822,22 +1277,78 @@
             resourceUrl: $("bonusEditResourceUrl").value.trim(),
           }),
         });
-        notify(res.message || "Video modul berhasil disimpan.");
+        notify(res.message || "Materi modul berhasil disimpan.", "success");
         closeBonusEditDrawer();
         await loadMemberDashboard();
       } catch (err) {
-        notify(err.message);
+        notify(err.message, "error");
       } finally {
         btn.disabled = false;
         btn.textContent = "Simpan Video";
       }
     });
 
+    // Global delegated clicks for portal components
     document.addEventListener("click", async (e) => {
+      if (e.target.closest("#btnHeroAdminManageLic")) {
+        goToPage("settings", { settingsTab: "licenses" });
+        return;
+      }
+      if (e.target.closest("#btnHeroInstallHub")) {
+        goToPage("install");
+        return;
+      }
+      if (e.target.closest("#btnHeroActivation")) {
+        showActivationGuide();
+        return;
+      }
+      if (e.target.closest("#btnHeroManageDevices")) {
+        $("memberLicensesCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      if (e.target.closest("#btnEmptyOrdersSeePlans")) {
+        setBuyTab("plans");
+        return;
+      }
+
+      const gotoInstallBtn = e.target.closest("[data-goto-install]");
+      if (gotoInstallBtn) {
+        goToInstallTab(gotoInstallBtn.dataset.gotoInstall);
+        return;
+      }
+
+      const maskBtn = e.target.closest(".btn-toggle-lic-mask");
+      if (maskBtn) {
+        const licId = maskBtn.dataset.lic;
+        if (licId) {
+          portalState.revealedKeys[licId] = !portalState.revealedKeys[licId];
+          if (portalState.dashboard) renderMemberLicensesSection(portalState.dashboard);
+        }
+        return;
+      }
+
+      const copyBtn = e.target.closest(".btn-copy-lic-key");
+      if (copyBtn) {
+        try {
+          await navigator.clipboard.writeText(copyBtn.dataset.key || "");
+          notify("Kunci lisensi disalin ke clipboard.", "success");
+        } catch {
+          notify("Gagal menyalin kunci.", "error");
+        }
+        return;
+      }
+
       const editBonusBtn = e.target.closest(".btn-admin-edit-bonus");
       if (editBonusBtn) {
         e.stopPropagation();
         openBonusEditDrawer(editBonusBtn.dataset.id);
+        return;
+      }
+
+      const openBonusBtn = e.target.closest("[data-open-bonus-btn]");
+      if (openBonusBtn) {
+        e.stopPropagation();
+        openBonusLesson(openBonusBtn.dataset.openBonusBtn);
         return;
       }
 
@@ -850,17 +1361,6 @@
       const selectPl = e.target.closest("[data-select-bonus]");
       if (selectPl) {
         openBonusLesson(selectPl.dataset.selectBonus);
-        return;
-      }
-
-      const copyBtn = e.target.closest(".btn-copy-lic-key");
-      if (copyBtn) {
-        try {
-          await navigator.clipboard.writeText(copyBtn.dataset.key || "");
-          notify("Kunci lisensi disalin ke clipboard.");
-        } catch {
-          notify("Gagal menyalin kunci.");
-        }
         return;
       }
 
@@ -883,7 +1383,7 @@
           notify(res.existing ? "Mengarahkan ke pesanan upgrade yang sudah ada…" : "Pesanan upgrade Android dibuat.");
           window.location.href = res.paymentUrl || `/payment/${encodeURIComponent(res.order.orderCode)}`;
         } catch (err) {
-          notify(err.message);
+          notify(err.message, "error");
           upgradeBtn.disabled = false;
           upgradeBtn.textContent = prevText;
         }
@@ -898,28 +1398,10 @@
             method: "POST",
             body: JSON.stringify({ deviceId: unbindBtn.dataset.dev }),
           });
-          notify(res.message || "Perangkat dilepas.");
+          notify(res.message || "Perangkat dilepas.", "success");
           await loadMemberDashboard();
         } catch (err) {
-          notify(err.message);
-        }
-        return;
-      }
-
-      const confirmBtn = e.target.closest(".btn-confirm-payment");
-      if (confirmBtn) {
-        const sender = prompt("Masukkan nama pengirim / rekening transfer Anda:", portalState.dashboard?.user?.name || "");
-        if (sender === null) return;
-        const note = prompt("Catatan tambahan (opsional, mis. jam transfer / bank):", "") || "";
-        try {
-          const res = await apiJson(`/api/member/orders/${encodeURIComponent(confirmBtn.dataset.id)}/confirm`, {
-            method: "POST",
-            body: JSON.stringify({ senderName: sender, paymentNote: note }),
-          });
-          notify(res.message);
-          await loadMemberDashboard();
-        } catch (err) {
-          notify(err.message);
+          notify(err.message, "error");
         }
         return;
       }

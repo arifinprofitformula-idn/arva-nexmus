@@ -644,6 +644,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        gap: 8px;
         text-decoration: none;
       }
 
@@ -1023,6 +1024,9 @@
           scalevDirectPaylink: false,
         };
 
+        const QR_ICON_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h1v1h-1z"/></svg>`;
+        const QRIS_BTN_HTML = `${QR_ICON_SVG}<span>Bayar via QRIS</span>`;
+
         const rupiah = (n) => "Rp" + Math.round(Number(n || 0)).toLocaleString("id-ID");
 
         function newIdempotencyKey() {
@@ -1127,7 +1131,7 @@
             $("transferNoteText").textContent = "Pembayaran instan QRIS / Virtual Account / E-Wallet · Lisensi aktif otomatis.";
             if ($("ctaMicroText")) $("ctaMicroText").textContent = "Aktivasi otomatis setelah lunas · Bukti PDF diunduh otomatis.";
             if (!state.submitting && !state.createdOrder) {
-              $("btnCreateOrder").textContent = "Bayar sekarang (QRIS / VA) →";
+              $("btnCreateOrder").innerHTML = QRIS_BTN_HTML;
             }
           }
           syncAuthLinks();
@@ -1418,8 +1422,11 @@
             $("createdUnique").textContent = ord.uniqueCode ? "+" + rupiah(ord.uniqueCode) : "Gratis (Otomatis)";
             $("createdPayable").textContent = rupiah(ord.payableAmount || ord.totalAmount);
             $("btnGoPayment").href = data.paymentUrl;
-            $("btnGoPayment").textContent =
-              data.mode === "scalev_paylink" ? "Lanjut bayar (QRIS / VA) →" : "Lanjut ke pembayaran →";
+            if (data.mode === "scalev_paylink") {
+              $("btnGoPayment").innerHTML = QRIS_BTN_HTML;
+            } else {
+              $("btnGoPayment").textContent = "Lanjut ke pembayaran →";
+            }
             $("btnRedownloadPdf").href = data.pdfUrl;
             $("btnRedownloadPdf").download = `Persetujuan-${ord.orderCode}.pdf`;
             $("btnPreviewPdf").href = `${data.pdfUrl}?view=1`;
@@ -1445,7 +1452,11 @@
             state.submitting = false;
             if (!state.createdOrder) {
               btn.disabled = false;
-              btn.textContent = "Buat pesanan & bayar →";
+              if (state.scalevDirectPaylink) {
+                btn.innerHTML = QRIS_BTN_HTML;
+              } else {
+                btn.textContent = "Buat pesanan & bayar →";
+              }
             }
           }
         });
