@@ -2,7 +2,9 @@ package tech.arvakreasidigital.nexmus
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
@@ -10,6 +12,7 @@ import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -62,6 +65,29 @@ class MuseBrowserActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMuseBrowserBinding
     private var pendingAudioRequest: PermissionRequest? = null
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = fileUploadCallback
+        fileUploadCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        val uris: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val data = result.data!!
+            val clip = data.clipData
+            if (clip != null && clip.itemCount > 0) {
+                Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+            } else {
+                WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+                    ?: data.data?.let { arrayOf(it) }
+            }
+        } else {
+            null
+        }
+        callback.onReceiveValue(uris)
+    }
 
     private val requestMicLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -127,6 +153,8 @@ class MuseBrowserActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
+            allowContentAccess = true
+            allowFileAccess = true
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
             loadWithOverviewMode = true
@@ -146,6 +174,49 @@ class MuseBrowserActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 binding.pbBrowser.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
                 binding.pbBrowser.progress = newProgress
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                fileUploadCallback?.onReceiveValue(null)
+                fileUploadCallback = filePathCallback
+
+                val acceptTypes = fileChooserParams?.acceptTypes
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?: emptyList()
+
+                val primaryType = when {
+                    acceptTypes.isEmpty() -> "*/*"
+                    acceptTypes.size == 1 -> acceptTypes.first()
+                    acceptTypes.all { it.startsWith("image/") } -> "image/*"
+                    acceptTypes.all { it.startsWith("video/") } -> "video/*"
+                    else -> "*/*"
+                }
+
+                val contentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = primaryType
+                    if (acceptTypes.size > 1) {
+                        putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes.toTypedArray())
+                    }
+                    if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                }
+
+                val chooser = Intent.createChooser(contentIntent, "Pilih foto atau berkas")
+                return try {
+                    fileChooserLauncher.launch(chooser)
+                    true
+                } catch (_: Exception) {
+                    fileUploadCallback?.onReceiveValue(null)
+                    fileUploadCallback = null
+                    false
+                }
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
@@ -198,6 +269,8 @@ class MuseBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        fileUploadCallback?.onReceiveValue(null)
+        fileUploadCallback = null
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         runCatching {
             @Suppress("DEPRECATION")

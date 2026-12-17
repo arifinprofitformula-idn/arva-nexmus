@@ -2,14 +2,26 @@
   "product": "Arva Nexmus",
   "latest": "1.0.0",
   "android": {
-    "version": "1.1.0",
+    "version": "1.1.1",
     "releaseDate": "2026-12-17",
-    "fileName": "Arva-Nexmus-Android-1.1.0.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.0.apk",
+    "fileName": "Arva-Nexmus-Android-1.1.1.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.1.apk",
     "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.1.1",
+      "releaseDate": "2026-12-17",
+      "title": "Arva Nexmus Android v1.1.1 — Perbaikan Upload Foto & Media di Browser Terisolasi",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.1.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.1.apk",
+      "sha256": "",
+      "changes": [
+        "Perbaikan dukungan unggah foto, selfie verifikasi, dan berkas media (onShowFileChooser) di dalam browser terisolasi Android tanpa perlu izin penyimpanan tambahan."
+      ]
+    },
     {
       "version": "1.1.0",
       "releaseDate": "2026-12-17",
