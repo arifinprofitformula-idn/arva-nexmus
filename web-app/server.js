@@ -999,14 +999,57 @@ app.post("/api/member/licenses/:id/upgrade-android", async (req, res) => {
       ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
   );
   if (openUpgrade) {
-    return res.json({
-      ok: true,
-      existing: true,
-      mode: openUpgrade.paylinkUrl ? "scalev_paylink" : "manual_transfer",
-      order: openUpgrade,
-      paymentUrl: openUpgrade.paylinkUrl || `/payment/${encodeURIComponent(openUpgrade.orderCode)}`,
-      pdfUrl: `/api/orders/${encodeURIComponent(openUpgrade.orderCode)}/agreement.pdf`,
-    });
+    // If already has Scalev PayLink OR already submitted/verifying OR Scalev upgrade isn't configured, reuse as-is
+    if (
+      openUpgrade.paylinkUrl ||
+      openUpgrade.status !== "pending_payment" ||
+      !scalevApi.isAndroidUpgradePaylinkConfigured(process.env)
+    ) {
+      return res.json({
+        ok: true,
+        existing: true,
+        mode: openUpgrade.paylinkUrl ? "scalev_paylink" : "manual_transfer",
+        order: openUpgrade,
+        paymentUrl: openUpgrade.paylinkUrl || `/payment/${encodeURIComponent(openUpgrade.orderCode)}`,
+        pdfUrl: `/api/orders/${encodeURIComponent(openUpgrade.orderCode)}/agreement.pdf`,
+      });
+    }
+    // Upgrade legacy manual pending order seamlessly into a Scalev PayLink (QRIS / VA)
+    const prevPhone = openUpgrade.userPhone || existingOrders.find((o) => o.userPhone)?.userPhone || "";
+    const buyerPhone = String(req.body?.phone || prevPhone || "080000000000").trim();
+    try {
+      const scRes = await scalevApi.createScalevPaylinkOrder(
+        {
+          customerName: userName,
+          customerEmail: userEmail,
+          customerPhone: buyerPhone,
+          includeAndroid: true,
+          quantity: 1,
+          orderType: "android_upgrade",
+        },
+        process.env
+      );
+      if (!scRes.ok) {
+        return res.status(502).json({ ok: false, message: scRes.message || "Gagal membuat tagihan QRIS Scalev." });
+      }
+      const patched = orderStore.attachScalevPaylinkToOrder(openUpgrade.id, {
+        externalOrderId: scRes.externalOrderId,
+        paylinkUrl: scRes.redirectUrl,
+        variantUniqueId: scRes.variantUniqueId,
+        totalAmount: scRes.totalAmount || orderStore.getCatalog().androidAddonPrice,
+      });
+      const ord = patched.ok ? patched.order : openUpgrade;
+      return res.json({
+        ok: true,
+        existing: true,
+        mode: "scalev_paylink",
+        order: ord,
+        paymentUrl: scRes.redirectUrl,
+        pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
+      });
+    } catch {
+      return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Silakan coba lagi." });
+    }
   }
 
   // Mode 1: Scalev Direct PayLink (QRIS / VA / E-Wallet) when SCALEV_VARIANT_ANDROID_UPGRADE_ID is configured

@@ -215,7 +215,9 @@
             <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
               ${
                 isPending
-                  ? `<a href="${esc(o.paylinkUrl || `/payment/${encodeURIComponent(o.orderCode)}`)}" class="btn btn-primary btn-sm">Lanjutkan pembayaran &rarr;</a>`
+                  ? o.orderType === "android_upgrade" && o.targetLicenseId && !o.paylinkUrl
+                    ? `<button type="button" class="btn btn-primary btn-sm btn-upgrade-android-lic" data-lic="${esc(o.targetLicenseId)}">Bayar via QRIS &rarr;</button>`
+                    : `<a href="${esc(o.paylinkUrl || `/payment/${encodeURIComponent(o.orderCode)}`)}" class="btn btn-primary btn-sm">Lanjutkan pembayaran &rarr;</a>`
                   : isRejected
                     ? `<a href="/payment/${encodeURIComponent(o.orderCode)}" class="btn btn-primary btn-sm">Perbaiki bukti pembayaran &rarr;</a>`
                     : isVerify
@@ -423,9 +425,11 @@
                        : "Bukti pembayaran upgrade sedang diverifikasi admin."
                    }</span>
                  </div>
-                 <a href="${esc(openUpgrade.paylinkUrl || `/payment/${encodeURIComponent(openUpgrade.orderCode)}`)}" class="btn btn-primary btn-sm">
-                   ${openUpgrade.status === "pending_payment" ? "Bayar via QRIS &rarr;" : "Lihat status upgrade"}
-                 </a>
+                 ${
+                   openUpgrade.status === "pending_payment" && !openUpgrade.paylinkUrl
+                     ? `<button type="button" class="btn btn-primary btn-sm btn-upgrade-android-lic" data-lic="${esc(lic.id)}">Bayar via QRIS &rarr;</button>`
+                     : `<a href="${esc(openUpgrade.paylinkUrl || `/payment/${encodeURIComponent(openUpgrade.orderCode)}`)}" class="btn btn-primary btn-sm">${openUpgrade.status === "pending_payment" ? "Bayar via QRIS &rarr;" : "Lihat status upgrade"}</a>`
+                 }
                </div>`
             : `<div style="margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px dashed var(--border-strong); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
                  <div style="font-size:13px;">

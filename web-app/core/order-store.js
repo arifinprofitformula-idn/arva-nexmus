@@ -1424,6 +1424,27 @@ function fulfillScalevOrder(params) {
   return { ok: true, alreadyFulfilled: false, order, issuedKeys: issueRes.allKeys };
 }
 
+function attachScalevPaylinkToOrder(orderId, { externalOrderId, paylinkUrl, variantUniqueId, totalAmount }) {
+  const store = loadStore();
+  const order = store.orders.find((o) => o.id === orderId);
+  if (!order) return { ok: false, message: "Pesanan tidak ditemukan." };
+  order.source = "scalev";
+  order.externalOrderId = String(externalOrderId || "").trim();
+  order.paylinkUrl = String(paylinkUrl || "").trim();
+  order.variantUniqueId = String(variantUniqueId || "").trim();
+  order.uniqueCode = 0;
+  if (totalAmount > 0) {
+    order.totalAmount = Math.round(Number(totalAmount));
+    order.payableAmount = Math.round(Number(totalAmount));
+  } else {
+    order.payableAmount = order.totalAmount;
+  }
+  order.paymentBank = "payment_link";
+  order.updatedAt = new Date().toISOString();
+  saveStore(store);
+  return { ok: true, order };
+}
+
 module.exports = {
   PROOFS_DIR,
   getCatalog,
@@ -1452,4 +1473,5 @@ module.exports = {
   maskLicenseKey,
   upsertScalevOrder,
   fulfillScalevOrder,
+  attachScalevPaylinkToOrder,
 };
