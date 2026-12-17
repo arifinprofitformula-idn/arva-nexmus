@@ -387,18 +387,24 @@ function closePromptModal(val) {
   }
 }
 
-function openConfirmModal({ title, desc, okLabel = "Hapus" }) {
+function openConfirmModal({ title, desc, okLabel = "Hapus", variant = "danger" }) {
   return new Promise((resolve) => {
     $("confirmModalTitle").textContent = title;
     $("confirmModalDesc").textContent = desc;
-    $("btnOkConfirm").textContent = okLabel;
+    const okBtn = $("btnOkConfirm");
+    okBtn.textContent = okLabel;
+    okBtn.classList.toggle("btn-primary", variant === "primary");
+    okBtn.classList.toggle("btn-danger", variant !== "primary");
     $("confirmModalBackdrop").classList.remove("hidden");
+    $("confirmModalBackdrop").setAttribute("aria-hidden", "false");
+    setTimeout(() => okBtn.focus(), 40);
     state.confirmResolver = resolve;
   });
 }
 
 function closeConfirmModal(ok) {
   $("confirmModalBackdrop").classList.add("hidden");
+  $("confirmModalBackdrop").setAttribute("aria-hidden", "true");
   if (state.confirmResolver) {
     const fn = state.confirmResolver;
     state.confirmResolver = null;
@@ -1968,9 +1974,14 @@ function bindEvents() {
   });
   $("btnCancelConfirm").addEventListener("click", () => closeConfirmModal(false));
   $("btnOkConfirm").addEventListener("click", () => closeConfirmModal(true));
+  $("confirmModalBackdrop")?.addEventListener("click", (e) => {
+    if (e.target === $("confirmModalBackdrop")) closeConfirmModal(false);
+  });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      closeConfirmModal(false);
+      closePromptModal(null);
       closeMobileDrawer();
       closeAccountDrawer();
       closeAddUserDrawer();

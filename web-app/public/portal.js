@@ -1125,6 +1125,7 @@
         title: "Cara Aktivasi Lisensi",
         desc: "1) Salin kunci lisensi di halaman Produk & Lisensi. 2) Unduh & buka aplikasi Arva Nexmus di perangkat sesuai paket Anda. 3) Tempel kunci pada layar aktivasi lalu klik Aktifkan.",
         okLabel: "Buka Pusat Instalasi",
+        variant: "primary",
       }).then((ok) => {
         if (ok) goToPage("install");
       });
@@ -1368,19 +1369,25 @@
       if (upgradeBtn) {
         const licId = upgradeBtn.dataset.lic;
         if (!licId) return;
-        const ok = confirm(
-          "Buat pesanan Upgrade Smartphone Android (+Rp 50.000 · Lifetime) untuk kunci lisensi ini? Kunci lama dan perangkat Windows Anda tetap aktif."
-        );
+        const ok =
+          typeof window.openConfirmModal === "function"
+            ? await window.openConfirmModal({
+                title: "Upgrade ke Android",
+                desc: "Tambah 1 slot Smartphone Android (+Rp 50.000 · Lifetime). Kunci lama dan perangkat Windows tetap aktif.",
+                okLabel: "Bayar via QRIS",
+                variant: "primary",
+              })
+            : confirm("Tambah 1 slot Smartphone Android (+Rp 50.000 · Lifetime)?");
         if (!ok) return;
         upgradeBtn.disabled = true;
         const prevText = upgradeBtn.textContent;
-        upgradeBtn.textContent = "Membuat pesanan…";
+        upgradeBtn.textContent = "Membuat tagihan…";
         try {
           const res = await apiJson(`/api/member/licenses/${encodeURIComponent(licId)}/upgrade-android`, {
             method: "POST",
             body: JSON.stringify({}),
           });
-          notify(res.existing ? "Mengarahkan ke pesanan upgrade yang sudah ada…" : "Pesanan upgrade Android dibuat.");
+          notify(res.existing ? "Mengarahkan ke tagihan upgrade…" : "Mengarahkan ke pembayaran QRIS…");
           window.location.href = res.paymentUrl || `/payment/${encodeURIComponent(res.order.orderCode)}`;
         } catch (err) {
           notify(err.message, "error");
@@ -1392,7 +1399,16 @@
 
       const unbindBtn = e.target.closest(".btn-unbind-my-device");
       if (unbindBtn) {
-        if (!confirm("Lepas perangkat ini dari lisensi Anda agar slot bisa dipakai di perangkat lain?")) return;
+        const ok =
+          typeof window.openConfirmModal === "function"
+            ? await window.openConfirmModal({
+                title: "Lepas Perangkat?",
+                desc: "Perangkat ini akan dilepas agar slot bisa digunakan di perangkat lain.",
+                okLabel: "Ya, Lepas",
+                variant: "danger",
+              })
+            : confirm("Lepas perangkat ini agar slot bisa dipakai di perangkat lain?");
+        if (!ok) return;
         try {
           const res = await apiJson(`/api/member/licenses/${encodeURIComponent(unbindBtn.dataset.lic)}/unbind`, {
             method: "POST",
