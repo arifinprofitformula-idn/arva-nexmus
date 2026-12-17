@@ -87,6 +87,7 @@ app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (re
       ok: true,
       variantUniqueId: existingOrder.variantUniqueId || "",
       includeAndroid: Boolean(existingOrder.includeAndroid),
+      orderType: existingOrder.orderType || "new_license",
       quantity: existingOrder.quantity || 1,
     };
   }
@@ -101,12 +102,15 @@ app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (re
     const existingUser = parsed.customerEmail ? auth.findUserByEmail(parsed.customerEmail) : null;
     const up = orderStore.upsertScalevOrder({
       externalOrderId: parsed.scalevOrderId,
-      userId: existingUser ? existingUser.id : "",
+      userId: existingOrder?.userId || (existingUser ? existingUser.id : ""),
       userName: parsed.customerName,
       userEmail: parsed.customerEmail,
       userPhone: parsed.customerPhone,
       quantity: planInfo.quantity,
       includeAndroid: planInfo.includeAndroid,
+      orderType: existingOrder?.orderType || planInfo.orderType || "new_license",
+      targetLicenseId: existingOrder?.targetLicenseId || "",
+      targetLicenseKeyMasked: existingOrder?.targetLicenseKeyMasked || "",
       variantUniqueId: planInfo.variantUniqueId,
       totalAmount: parsed.totalAmount,
       paymentMethod: parsed.paymentMethod,
@@ -125,14 +129,30 @@ app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (re
       return res.status(200).json({ ok: true, ignored: true, reason: acct.message });
     }
 
+    const effectiveOrderType = existingOrder?.orderType || planInfo.orderType || "new_license";
+    let targetLicenseId = existingOrder?.targetLicenseId || "";
+    let targetLicenseKeyMasked = existingOrder?.targetLicenseKeyMasked || "";
+    if (effectiveOrderType === "android_upgrade" && !targetLicenseId) {
+      // Fallback: find the buyer's active Windows-only license if webhook arrived directly from Scalev
+      const userLics = licenseStore.listLicensesByUser(acct.user.id);
+      const desktopOnly = userLics.find((l) => l.active && l.includeAndroid === false);
+      if (desktopOnly) {
+        targetLicenseId = desktopOnly.id;
+        targetLicenseKeyMasked = orderStore.maskLicenseKey(desktopOnly.key);
+      }
+    }
+
     const fulfilled = orderStore.fulfillScalevOrder({
       externalOrderId: parsed.scalevOrderId,
-      userId: acct.user.id,
+      userId: existingOrder?.userId || acct.user.id,
       userName: acct.user.name,
       userEmail: acct.user.email,
       userPhone: parsed.customerPhone || existingOrder?.userPhone || "",
       quantity: planInfo.quantity,
       includeAndroid: planInfo.includeAndroid,
+      orderType: effectiveOrderType,
+      targetLicenseId,
+      targetLicenseKeyMasked,
       variantUniqueId: planInfo.variantUniqueId,
       totalAmount: parsed.totalAmount,
       paymentMethod: parsed.paymentMethod,
@@ -955,12 +975,103 @@ app.post("/api/member/licenses/:id/unbind", (req, res) => {
   res.json(result);
 });
 
-app.post("/api/member/licenses/:id/upgrade-android", (req, res) => {
+app.post("/api/member/licenses/:id/upgrade-android", async (req, res) => {
   const ip = extractClientIp(req);
+  const uid = req.user.userId;
+  const userName = req.user.name || req.user.username || "Pelanggan";
+  const userEmail = req.user.email || "";
+
+  // Validate target license belongs to this user and is eligible for Android upgrade
+  const userLics = licenseStore.listLicensesByUser(uid);
+  const lic = userLics.find((l) => l.id === req.params.id);
+  if (!lic) return res.status(404).json({ ok: false, message: "Lisensi tidak ditemukan." });
+  if (!lic.active) return res.status(400).json({ ok: false, message: "Lisensi ini sedang nonaktif." });
+  if (lic.includeAndroid) {
+    return res.status(400).json({ ok: false, message: "Lisensi ini sudah mendukung Smartphone Android." });
+  }
+
+  // Reuse existing open upgrade order if present
+  const existingOrders = orderStore.listOrdersByUser(uid);
+  const openUpgrade = existingOrders.find(
+    (o) =>
+      o.orderType === "android_upgrade" &&
+      o.targetLicenseId === lic.id &&
+      ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
+  );
+  if (openUpgrade) {
+    return res.json({
+      ok: true,
+      existing: true,
+      mode: openUpgrade.paylinkUrl ? "scalev_paylink" : "manual_transfer",
+      order: openUpgrade,
+      paymentUrl: openUpgrade.paylinkUrl || `/payment/${encodeURIComponent(openUpgrade.orderCode)}`,
+      pdfUrl: `/api/orders/${encodeURIComponent(openUpgrade.orderCode)}/agreement.pdf`,
+    });
+  }
+
+  // Mode 1: Scalev Direct PayLink (QRIS / VA / E-Wallet) when SCALEV_VARIANT_ANDROID_UPGRADE_ID is configured
+  if (scalevApi.isAndroidUpgradePaylinkConfigured(process.env)) {
+    const prevPhone = existingOrders.find((o) => o.userPhone)?.userPhone || "";
+    const buyerPhone = String(req.body?.phone || prevPhone || "080000000000").trim();
+    const maskedKey = orderStore.maskLicenseKey(lic.key);
+    try {
+      const scRes = await scalevApi.createScalevPaylinkOrder(
+        {
+          customerName: userName,
+          customerEmail: userEmail,
+          customerPhone: buyerPhone,
+          includeAndroid: true,
+          quantity: 1,
+          orderType: "android_upgrade",
+        },
+        process.env
+      );
+      if (!scRes.ok) {
+        return res.status(502).json({ ok: false, message: scRes.message || "Gagal membuat tagihan QRIS Scalev." });
+      }
+      const up = orderStore.upsertScalevOrder({
+        externalOrderId: scRes.externalOrderId,
+        userId: uid,
+        userName,
+        userEmail,
+        userPhone: buyerPhone,
+        quantity: 1,
+        includeAndroid: true,
+        orderType: "android_upgrade",
+        targetLicenseId: lic.id,
+        targetLicenseKeyMasked: maskedKey,
+        paylinkUrl: scRes.redirectUrl,
+        variantUniqueId: scRes.variantUniqueId,
+        totalAmount: scRes.totalAmount || orderStore.getCatalog().androidAddonPrice,
+        paymentMethod: "payment_link",
+      });
+      if (!up.ok) return res.status(400).json(up);
+      const ord = up.order;
+      userData.recordActivity(
+        uid,
+        "system",
+        "Pesanan upgrade Android (QRIS) dibuat",
+        `Pesanan ${ord.orderCode} untuk lisensi ${maskedKey}`,
+        "info"
+      );
+      return res.json({
+        ok: true,
+        existing: false,
+        mode: "scalev_paylink",
+        order: ord,
+        paymentUrl: scRes.redirectUrl,
+        pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
+      });
+    } catch {
+      return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Silakan coba lagi." });
+    }
+  }
+
+  // Mode 2: Manual transfer fallback (when SCALEV_VARIANT_ANDROID_UPGRADE_ID is not yet set)
   const result = orderStore.createAndroidUpgradeOrder({
-    userId: req.user.userId,
-    userName: req.user.name || req.user.username,
-    userEmail: req.user.email || "",
+    userId: uid,
+    userName,
+    userEmail,
     userPhone: String(req.body?.phone || "").trim(),
     licenseId: req.params.id,
     buyerIp: ip,
@@ -970,7 +1081,7 @@ app.post("/api/member/licenses/:id/upgrade-android", (req, res) => {
   if (!result.ok) return res.status(result.status || 400).json(result);
   const ord = result.order;
   userData.recordActivity(
-    req.user.userId,
+    uid,
     "system",
     "Pesanan upgrade Android dibuat",
     `Pesanan ${ord.orderCode} untuk lisensi ${ord.targetLicenseKeyMasked || ""}`,
@@ -979,6 +1090,7 @@ app.post("/api/member/licenses/:id/upgrade-android", (req, res) => {
   res.json({
     ok: true,
     existing: Boolean(result.existing),
+    mode: "manual_transfer",
     order: ord,
     paymentUrl: `/payment/${encodeURIComponent(ord.orderCode)}`,
     pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,

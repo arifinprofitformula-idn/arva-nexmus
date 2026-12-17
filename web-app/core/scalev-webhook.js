@@ -70,6 +70,7 @@ function verifyScalevSignature(rawBodyBuffer, receivedSignature, signingSecret) 
 function resolvePlanFromScalevItems(items = [], env = process.env) {
   const desktopVariantId = String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
   const bundleVariantId = String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim();
+  const upgradeVariantId = String(env.SCALEV_VARIANT_ANDROID_UPGRADE_ID || "").trim();
 
   if (!Array.isArray(items) || !items.length) {
     return { ok: false, reason: "Payload Scalev tidak berisi item/varian produk." };
@@ -78,13 +79,20 @@ function resolvePlanFromScalevItems(items = [], env = process.env) {
   let matched = null;
   let totalQty = 0;
   let includeAndroid = false;
+  let orderType = "new_license";
 
   for (const item of items) {
     const vid = String(item?.variant_unique_id || item?.variant_id || "").trim();
     const qty = Math.max(1, Math.min(50, Math.floor(Number(item?.quantity) || 1)));
     if (!vid) continue;
 
-    if (bundleVariantId && vid === bundleVariantId) {
+    if (upgradeVariantId && vid === upgradeVariantId) {
+      matched = vid;
+      includeAndroid = true;
+      orderType = "android_upgrade";
+      totalQty = 1;
+      break;
+    } else if (bundleVariantId && vid === bundleVariantId) {
       matched = vid;
       includeAndroid = true;
       totalQty += qty;
@@ -97,7 +105,7 @@ function resolvePlanFromScalevItems(items = [], env = process.env) {
   if (!matched || totalQty < 1) {
     return {
       ok: false,
-      reason: "variant_unique_id tidak cocok dengan konfigurasi SCALEV_VARIANT_DESKTOP_ID / SCALEV_VARIANT_BUNDLE_ID.",
+      reason: "variant_unique_id tidak cocok dengan konfigurasi SCALEV_VARIANT_DESKTOP_ID / SCALEV_VARIANT_BUNDLE_ID / SCALEV_VARIANT_ANDROID_UPGRADE_ID.",
     };
   }
 
@@ -105,6 +113,7 @@ function resolvePlanFromScalevItems(items = [], env = process.env) {
     ok: true,
     variantUniqueId: matched,
     includeAndroid,
+    orderType,
     quantity: totalQty,
   };
 }

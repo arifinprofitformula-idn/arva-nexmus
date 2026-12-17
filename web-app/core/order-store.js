@@ -1293,6 +1293,10 @@ function upsertScalevOrder({
   userPhone = "",
   quantity = 1,
   includeAndroid = false,
+  orderType = "new_license",
+  targetLicenseId = "",
+  targetLicenseKeyMasked = "",
+  paylinkUrl = "",
   variantUniqueId = "",
   totalAmount = 0,
   paymentMethod = "scalev",
@@ -1304,13 +1308,18 @@ function upsertScalevOrder({
   const store = loadStore();
   let order = store.orders.find((o) => o.externalOrderId === extId);
   const nowIso = new Date().toISOString();
-  const qty = Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
-  const withAndroid = Boolean(includeAndroid);
-  const unitPrice = CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
+  const isUpgrade = orderType === "android_upgrade";
+  const qty = isUpgrade ? 1 : Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
+  const withAndroid = isUpgrade ? true : Boolean(includeAndroid);
+  const unitPrice = isUpgrade
+    ? CATALOG.androidAddonPrice
+    : CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
   const computedTotal = totalAmount > 0 ? Math.round(Number(totalAmount)) : unitPrice * qty;
-  const planName = withAndroid
-    ? "Arva Nexmus Lifetime (Windows + Smartphone Android)"
-    : "Arva Nexmus Lifetime (Desktop Windows)";
+  const planName = isUpgrade
+    ? `Upgrade Smartphone Android — Add-on Lifetime${targetLicenseKeyMasked ? ` (${targetLicenseKeyMasked})` : ""}`
+    : withAndroid
+      ? "Arva Nexmus Lifetime (Windows + Smartphone Android)"
+      : "Arva Nexmus Lifetime (Desktop Windows)";
 
   if (order) {
     if (userId && !order.userId) order.userId = userId;
@@ -1319,6 +1328,10 @@ function upsertScalevOrder({
     if (userPhone && !order.userPhone) order.userPhone = userPhone;
     if (paymentMethod) order.paymentBank = paymentMethod;
     if (pgReferenceId) order.pgReferenceId = pgReferenceId;
+    if (paylinkUrl && !order.paylinkUrl) order.paylinkUrl = paylinkUrl;
+    if (isUpgrade && !order.orderType) order.orderType = "android_upgrade";
+    if (targetLicenseId && !order.targetLicenseId) order.targetLicenseId = targetLicenseId;
+    if (targetLicenseKeyMasked && !order.targetLicenseKeyMasked) order.targetLicenseKeyMasked = targetLicenseKeyMasked;
     order.updatedAt = nowIso;
     saveStore(store);
     return { ok: true, order, created: false };
@@ -1328,6 +1341,10 @@ function upsertScalevOrder({
   order = {
     id: uuidv4(),
     source: "scalev",
+    orderType: isUpgrade ? "android_upgrade" : "new_license",
+    targetLicenseId: isUpgrade ? String(targetLicenseId || "") : "",
+    targetLicenseKeyMasked: isUpgrade ? String(targetLicenseKeyMasked || "") : "",
+    paylinkUrl: String(paylinkUrl || ""),
     externalOrderId: extId,
     variantUniqueId: String(variantUniqueId || ""),
     pgReferenceId: String(pgReferenceId || ""),
@@ -1349,7 +1366,9 @@ function upsertScalevOrder({
     status: "pending_payment",
     paymentBank: String(paymentMethod || "scalev"),
     paymentSender: String(userName || "").trim(),
-    paymentNote: `Scalev Order ${extId}`,
+    paymentNote: isUpgrade
+      ? `Scalev Upgrade Android ${extId}`
+      : `Scalev Order ${extId}`,
     proofFile: "",
     issuedLicenseKeys: [],
     createdAt: nowIso,
