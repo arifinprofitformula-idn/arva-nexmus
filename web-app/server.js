@@ -955,6 +955,36 @@ app.post("/api/member/licenses/:id/unbind", (req, res) => {
   res.json(result);
 });
 
+app.post("/api/member/licenses/:id/upgrade-android", (req, res) => {
+  const ip = extractClientIp(req);
+  const result = orderStore.createAndroidUpgradeOrder({
+    userId: req.user.userId,
+    userName: req.user.name || req.user.username,
+    userEmail: req.user.email || "",
+    userPhone: String(req.body?.phone || "").trim(),
+    licenseId: req.params.id,
+    buyerIp: ip,
+    buyerUserAgent: req.get("user-agent") || "",
+    paymentDestination: auth.getPaymentInfo(),
+  });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  const ord = result.order;
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pesanan upgrade Android dibuat",
+    `Pesanan ${ord.orderCode} untuk lisensi ${ord.targetLicenseKeyMasked || ""}`,
+    "info"
+  );
+  res.json({
+    ok: true,
+    existing: Boolean(result.existing),
+    order: ord,
+    paymentUrl: `/payment/${encodeURIComponent(ord.orderCode)}`,
+    pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
+  });
+});
+
 app.post("/api/member/orders", (req, res) => {
   const { quantity, includeAndroid, notes } = req.body || {};
   const result = orderStore.createOrder({

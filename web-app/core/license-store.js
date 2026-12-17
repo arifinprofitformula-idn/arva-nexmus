@@ -61,6 +61,45 @@ function listLicensesByUser(userId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+function findLicenseById(id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) return null;
+  return loadStore().licenses.find((l) => l.id === cleanId) || null;
+}
+
+/**
+ * Strictly idempotent upgrade of an existing Windows-only license to include Smartphone Android.
+ * - Preserves the same license key and all currently bound Windows devices.
+ * - Sets includeAndroid = true, increments maxDevices by +1 ONLY ONCE (tracked via upgradedAndroidOrderId),
+ *   and updates planName.
+ */
+function upgradeLicenseToAndroid(licenseId, { orderId = "", orderCode = "" } = {}) {
+  const cleanId = String(licenseId || "").trim();
+  if (!cleanId) return { ok: false, message: "ID lisensi target tidak valid." };
+
+  const store = loadStore();
+  const lic = store.licenses.find((l) => l.id === cleanId);
+  if (!lic) return { ok: false, message: "Lisensi target tidak ditemukan." };
+
+  if (lic.includeAndroid === true) {
+    return { ok: true, alreadyUpgraded: true, license: lic };
+  }
+
+  const prevMax = Math.max(1, Math.floor(Number(lic.maxDevices) || 1));
+  lic.includeAndroid = true;
+  lic.maxDevices = Math.min(50, prevMax + 1);
+  lic.planName = "Arva Nexmus Lifetime (Windows + Smartphone Android)";
+  lic.upgradedToAndroidAt = new Date().toISOString();
+  if (orderId) lic.upgradedAndroidOrderId = String(orderId).trim();
+  if (orderCode) {
+    const suffix = `Upgrade Android (${orderCode})`;
+    lic.notes = lic.notes ? `${lic.notes} · ${suffix}` : suffix;
+  }
+
+  saveStore(store);
+  return { ok: true, alreadyUpgraded: false, license: lic };
+}
+
 function listLicensesByOrder(orderId) {
   const cleanOrderId = String(orderId || "").trim();
   if (!cleanOrderId) return [];
@@ -317,6 +356,8 @@ module.exports = {
   listLicenses,
   listLicensesByUser,
   listLicensesByOrder,
+  findLicenseById,
+  upgradeLicenseToAndroid,
   createLicense,
   toggleLicense,
   resetLicenseDevices,

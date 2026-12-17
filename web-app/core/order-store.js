@@ -365,6 +365,9 @@ function toAdminListRow(rawOrder, allOrders) {
   return {
     id: o.id,
     orderCode: o.orderCode,
+    orderType: o.orderType || "license",
+    targetLicenseId: o.targetLicenseId || "",
+    targetLicenseKeyMasked: o.targetLicenseKeyMasked || "",
     source: o.source || "manual",
     externalOrderId: o.externalOrderId || "",
     bankReference: o.bankReference || "",
@@ -399,7 +402,10 @@ function toAdminOrderDetail(rawOrder, allOrders) {
   const group = getOrderGroup(o);
   const duplicateRefs = findDuplicateRefOrders(o, allOrders);
   const devicesPerLicense = o.includeAndroid ? 2 : 1;
-  const linkedLicenses = licenseStore.listLicensesByOrder(o.id);
+  const linkedLicenses =
+    o.orderType === "android_upgrade" && o.targetLicenseId
+      ? [licenseStore.findLicenseById(o.targetLicenseId)].filter(Boolean)
+      : licenseStore.listLicensesByOrder(o.id);
   const issuedSummary =
     linkedLicenses.length > 0
       ? linkedLicenses.map((l, idx) => ({
@@ -434,6 +440,9 @@ function toAdminOrderDetail(rawOrder, allOrders) {
   return {
     id: o.id,
     orderCode: o.orderCode,
+    orderType: o.orderType || "license",
+    targetLicenseId: o.targetLicenseId || "",
+    targetLicenseKeyMasked: o.targetLicenseKeyMasked || "",
     agreementRef: o.agreementRef || `AGR-${o.orderCode}`,
     termsVersion: o.termsVersion || TERMS_VERSION,
     agreedAt: o.agreedAt || o.createdAt,
@@ -695,6 +704,125 @@ function createOrder({
   return { ok: true, order };
 }
 
+/**
+ * Create an Android Add-on Upgrade order (+Rp 50.000 Lifetime) bound to an existing
+ * Windows-only active license owned by the user.
+ * Prevents duplicate open upgrade orders for the same targetLicenseId.
+ */
+function createAndroidUpgradeOrder({
+  userId,
+  userName,
+  userEmail,
+  userPhone = "",
+  licenseId,
+  buyerIp = "",
+  buyerUserAgent = "",
+  paymentDestination = null,
+}) {
+  const cleanLicId = String(licenseId || "").trim();
+  if (!cleanLicId) return { ok: false, status: 400, message: "Lisensi target wajib dipilih." };
+
+  const targetLic = licenseStore.findLicenseById(cleanLicId);
+  if (!targetLic || targetLic.userId !== userId) {
+    return { ok: false, status: 404, message: "Lisensi tidak ditemukan pada akun Anda." };
+  }
+  if (!targetLic.active) {
+    return { ok: false, status: 400, message: "Lisensi ini sedang nonaktif dan tidak dapat di-upgrade." };
+  }
+  if (targetLic.includeAndroid === true) {
+    return { ok: false, status: 409, message: "Lisensi ini sudah mendukung Smartphone Android." };
+  }
+
+  const store = loadStore();
+  const existingOpen = store.orders.find((o) => {
+    const n = normalizeOrder(o);
+    return (
+      n.orderType === "android_upgrade" &&
+      n.targetLicenseId === targetLic.id &&
+      ["unpaid", "submitted", "needs_followup"].includes(n.paymentStatus)
+    );
+  });
+  if (existingOpen) {
+    return { ok: true, existing: true, order: existingOpen };
+  }
+
+  const unitPrice = CATALOG.androidAddonPrice;
+  const totalAmount = unitPrice;
+  const uniqueCode = makeUniqueCode();
+  const payableAmount = totalAmount + uniqueCode;
+  const orderCode = makeOrderCode();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  const maskedKey = maskLicenseKey(targetLic.key);
+
+  const destSnapshot =
+    paymentDestination && typeof paymentDestination === "object"
+      ? {
+          bankName: String(paymentDestination.bankName || "").trim(),
+          accountNumber: String(paymentDestination.accountNumber || "").trim(),
+          accountHolder: String(paymentDestination.accountHolder || "").trim(),
+          capturedAt: now.toISOString(),
+        }
+      : null;
+
+  const order = {
+    id: uuidv4(),
+    orderType: "android_upgrade",
+    targetLicenseId: targetLic.id,
+    targetLicenseKeyMasked: maskedKey,
+    idempotencyKey: "",
+    orderCode,
+    agreementRef: `AGR-${orderCode}`,
+    termsVersion: TERMS_VERSION,
+    agreedAt: now.toISOString(),
+    buyerIp: String(buyerIp || "").slice(0, 64),
+    buyerUserAgent: String(buyerUserAgent || "").slice(0, 240),
+    userId,
+    userName: String(userName || "Pelanggan").trim(),
+    userEmail: String(userEmail || "").trim(),
+    userPhone: String(userPhone || "").trim().slice(0, 30),
+    planName: `Upgrade Smartphone Android — Add-on Lifetime (${maskedKey})`,
+    quantity: 1,
+    includeAndroid: true,
+    unitPrice,
+    totalAmount,
+    uniqueCode,
+    payableAmount,
+    receivedAmount: null,
+    expiresAt,
+    status: "pending_payment",
+    paymentStatus: "unpaid",
+    issuanceStatus: "pending",
+    paymentDestination: destSnapshot,
+    paymentBank: "",
+    paymentSender: "",
+    paymentNote: `Upgrade Android untuk lisensi ${maskedKey}`,
+    bankReference: "",
+    proofFile: "",
+    internalNote: "",
+    customerMessage: "",
+    issuedLicenseKeys: [],
+    activityLog: [
+      {
+        at: now.toISOString(),
+        actorId: userId || "customer",
+        actorName: String(userName || "Pelanggan").trim(),
+        action: "order_created",
+        fromStatus: "",
+        toStatus: "unpaid",
+        result: "ok",
+        reason: `Pesanan upgrade Smartphone Android dibuat untuk lisensi ${maskedKey}`,
+      },
+    ],
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  };
+
+  store.orders.push(order);
+  saveStore(store);
+  return { ok: true, existing: false, order };
+}
+
 function submitPaymentProof(codeOrId, userId, { bankName = "", senderName = "", paymentNote = "", proofFile = "" }) {
   const store = loadStore();
   const order = store.orders.find((o) => (o.orderCode === codeOrId || o.id === codeOrId) && o.userId === userId);
@@ -760,6 +888,35 @@ function confirmPayment(orderId, userId, { senderName = "", paymentNote = "" }) 
 }
 
 function issueMissingLicensesForOrder(order, { simulateFailAfter = null } = {}) {
+  // Special idempotent path for Android Add-on Upgrade orders: upgrade existing license key in place
+  if (order.orderType === "android_upgrade" && order.targetLicenseId) {
+    const up = licenseStore.upgradeLicenseToAndroid(order.targetLicenseId, {
+      orderId: order.id,
+      orderCode: order.orderCode,
+    });
+    if (!up.ok) {
+      order.issuanceStatus = "failed";
+      return {
+        allKeys: Array.isArray(order.issuedLicenseKeys) ? order.issuedLicenseKeys : [],
+        newlyIssued: 0,
+        issuedCount: 0,
+        quantity: 1,
+        issuanceStatus: "failed",
+        errorMsg: up.message || "Gagal meng-upgrade lisensi target.",
+      };
+    }
+    order.issuedLicenseKeys = [up.license.key];
+    order.issuanceStatus = "issued";
+    return {
+      allKeys: [up.license.key],
+      newlyIssued: up.alreadyUpgraded ? 0 : 1,
+      issuedCount: 1,
+      quantity: 1,
+      issuanceStatus: "issued",
+      errorMsg: "",
+    };
+  }
+
   const qty = Math.max(1, Math.floor(Number(order.quantity) || 1));
   const devicesPerLicense = order.includeAndroid ? 2 : 1;
   const existingLicenses = licenseStore.listLicensesByOrder(order.id);
@@ -1263,6 +1420,7 @@ module.exports = {
   getAdminOrderDetail,
   listOrdersByUser,
   createOrder,
+  createAndroidUpgradeOrder,
   confirmPayment,
   submitPaymentProof,
   approveOrder,

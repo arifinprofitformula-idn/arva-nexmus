@@ -219,5 +219,103 @@ test("7. Reject requires reason (>= 4 chars) and works cleanly on unpaid/submitt
   assert.strictEqual(okRej.order.paymentStatus, "rejected");
 });
 
+test("8. Windows-only license upgrade to Android (+Rp 50k) is anti-duplicate, idempotent, preserves Windows slot, and unlocks Android activation", () => {
+  const winLic = licenseStore.createLicense({
+    ownerName: "Andi Wijaya",
+    userId: "user-win-1",
+    maxDevices: 1,
+    includeAndroid: false,
+    planName: "Arva Nexmus Lifetime (Desktop Windows)",
+  });
+
+  // Bind 1 Windows device
+  const actWin = licenseStore.activateDevice({
+    licenseKey: winLic.key,
+    deviceId: "WIN-HWID-001",
+    deviceName: "Laptop Kerja",
+    platform: "win32",
+  });
+  assert.strictEqual(actWin.ok, true);
+
+  // Android activation MUST fail before upgrade
+  const actAndBefore = licenseStore.activateDevice({
+    licenseKey: winLic.key,
+    deviceId: "AND-HWID-001",
+    deviceName: "Pixel 9",
+    platform: "android",
+  });
+  assert.strictEqual(actAndBefore.ok, false);
+  assert.strictEqual(actAndBefore.status, 403);
+
+  // Create Android upgrade order (+Rp 50.000)
+  const up1 = orderStore.createAndroidUpgradeOrder({
+    userId: "user-win-1",
+    userName: "Andi Wijaya",
+    userEmail: "andi@example.test",
+    licenseId: winLic.id,
+    paymentDestination: auth.getPaymentInfo(),
+  });
+  assert.strictEqual(up1.ok, true);
+  assert.strictEqual(up1.existing, false);
+  assert.strictEqual(up1.order.orderType, "android_upgrade");
+  assert.strictEqual(up1.order.totalAmount, 50000);
+  assert.strictEqual(up1.order.targetLicenseId, winLic.id);
+
+  // Anti-duplicate: calling again returns the existing open order
+  const up2 = orderStore.createAndroidUpgradeOrder({
+    userId: "user-win-1",
+    userName: "Andi Wijaya",
+    userEmail: "andi@example.test",
+    licenseId: winLic.id,
+  });
+  assert.strictEqual(up2.ok, true);
+  assert.strictEqual(up2.existing, true);
+  assert.strictEqual(up2.order.id, up1.order.id);
+
+  const countBefore = licenseStore.listLicensesByUser("user-win-1").length;
+
+  // Customer submits proof, admin verifies payment
+  orderStore.submitPaymentProof(up1.order.orderCode, "user-win-1", {
+    bankName: "BCA",
+    senderName: "Andi Wijaya",
+    proofFile: "proof-upg.png",
+  });
+  const ver = orderStore.verifyAndIssueOrder(up1.order.id, {
+    actor: adminActor,
+    receivedAmount: up1.order.payableAmount,
+    bankReference: "TRF-UPG-50K",
+  });
+  assert.strictEqual(ver.ok, true);
+  assert.strictEqual(ver.issuanceStatus, "issued");
+
+  // Repeat verify must be idempotent
+  const verRepeat = orderStore.verifyAndIssueOrder(up1.order.id, {
+    actor: adminActor,
+    receivedAmount: up1.order.payableAmount,
+  });
+  assert.strictEqual(verRepeat.ok, true);
+  assert.strictEqual(verRepeat.alreadyIssued, true);
+
+  // Same license upgraded in place: no extra license created, Windows device preserved, maxDevices = 2
+  const countAfter = licenseStore.listLicensesByUser("user-win-1").length;
+  assert.strictEqual(countAfter, countBefore);
+  const upgraded = licenseStore.findLicenseById(winLic.id);
+  assert.strictEqual(upgraded.includeAndroid, true);
+  assert.strictEqual(upgraded.maxDevices, 2);
+  assert.strictEqual(upgraded.devices.length, 1);
+  assert.strictEqual(upgraded.devices[0].deviceId, "WIN-HWID-001");
+
+  // Android activation with the SAME license key now succeeds!
+  const actAndAfter = licenseStore.activateDevice({
+    licenseKey: winLic.key,
+    deviceId: "AND-HWID-001",
+    deviceName: "Pixel 9",
+    platform: "android",
+  });
+  assert.strictEqual(actAndAfter.ok, true);
+  assert.strictEqual(actAndAfter.license.usedDevices, 2);
+  assert.strictEqual(actAndAfter.license.maxDevices, 2);
+});
+
 fs.rmSync(tmpDir, { recursive: true, force: true });
 console.log(`\nDone: ${passed} tests passed.`);

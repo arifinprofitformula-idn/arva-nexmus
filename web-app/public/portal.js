@@ -290,6 +290,41 @@
         licBox.innerHTML = licenses
           .map((lic) => {
             const devices = lic.devices || [];
+            const canUpgradeAndroid = Boolean(lic.active && lic.includeAndroid === false);
+            const openUpgrade = canUpgradeAndroid
+              ? orders.find(
+                  (o) =>
+                    o.orderType === "android_upgrade" &&
+                    o.targetLicenseId === lic.id &&
+                    ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
+                )
+              : null;
+            const upgradeBlock = canUpgradeAndroid
+              ? openUpgrade
+                ? `<div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+                     <div style="font-size:12.5px;">
+                       <strong>Upgrade Smartphone Android (${esc(openUpgrade.orderCode)})</strong><br/>
+                       <span style="color:var(--text-secondary);">${
+                         openUpgrade.status === "pending_payment"
+                           ? "Menunggu pembayaran Rp 50.000 (+ kode unik) untuk mengaktifkan akses Android."
+                           : "Bukti transfer upgrade sedang diverifikasi admin."
+                       }</span>
+                     </div>
+                     <a href="/payment/${encodeURIComponent(openUpgrade.orderCode)}" class="btn btn-primary btn-sm">
+                       ${openUpgrade.status === "pending_payment" ? "Lanjutkan Pembayaran →" : "Lihat Status Upgrade"}
+                     </a>
+                   </div>`
+                : `<div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--surface-muted); border:1px dashed var(--border-strong); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+                     <div style="font-size:12.5px;">
+                       <strong>Ingin pakai juga di Smartphone Android?</strong><br/>
+                       <span style="color:var(--text-secondary);">Upgrade kunci lisensi ini ke Desktop + Android (+1 slot perangkat · Lifetime · tanpa ganti kunci).</span>
+                     </div>
+                     <button type="button" class="btn btn-primary btn-sm btn-upgrade-android-lic" data-lic="${esc(lic.id)}">
+                       + Upgrade ke Android (Rp 50.000)
+                     </button>
+                   </div>`
+              : "";
+
             return `
               <div style="border:1px solid var(--border); border-radius:12px; padding:16px; background:var(--surface);">
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
@@ -323,6 +358,7 @@
                       </div>`
                     : `<div style="font-size:12px; color:var(--text-secondary);">Belum ada perangkat yang diaktifkan. Masukkan kunci di atas pada aplikasi Arva Nexmus.</div>`
                 }
+                ${upgradeBlock}
               </div>`;
           })
           .join("");
@@ -824,6 +860,32 @@
           notify("Kunci lisensi disalin ke clipboard.");
         } catch {
           notify("Gagal menyalin kunci.");
+        }
+        return;
+      }
+
+      const upgradeBtn = e.target.closest(".btn-upgrade-android-lic");
+      if (upgradeBtn) {
+        const licId = upgradeBtn.dataset.lic;
+        if (!licId) return;
+        const ok = confirm(
+          "Buat pesanan Upgrade Smartphone Android (+Rp 50.000 · Lifetime) untuk kunci lisensi ini? Kunci lama dan perangkat Windows Anda tetap aktif."
+        );
+        if (!ok) return;
+        upgradeBtn.disabled = true;
+        const prevText = upgradeBtn.textContent;
+        upgradeBtn.textContent = "Membuat pesanan…";
+        try {
+          const res = await apiJson(`/api/member/licenses/${encodeURIComponent(licId)}/upgrade-android`, {
+            method: "POST",
+            body: JSON.stringify({}),
+          });
+          notify(res.existing ? "Mengarahkan ke pesanan upgrade yang sudah ada…" : "Pesanan upgrade Android dibuat.");
+          window.location.href = res.paymentUrl || `/payment/${encodeURIComponent(res.order.orderCode)}`;
+        } catch (err) {
+          notify(err.message);
+          upgradeBtn.disabled = false;
+          upgradeBtn.textContent = prevText;
         }
         return;
       }

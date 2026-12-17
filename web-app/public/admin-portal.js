@@ -121,8 +121,12 @@
     return `<span class="admin-sub-text">Belum terbit</span>`;
   }
 
-  function planShortLabel(includeAndroid) {
-    return includeAndroid ? "Desktop + Android" : "Desktop Windows";
+  function planShortLabel(orderOrBool) {
+    if (orderOrBool && typeof orderOrBool === "object") {
+      if (orderOrBool.orderType === "android_upgrade") return "Upgrade Android";
+      return orderOrBool.includeAndroid ? "Desktop + Android" : "Desktop Windows";
+    }
+    return orderOrBool ? "Desktop + Android" : "Desktop Windows";
   }
 
   function actionMeta(order) {
@@ -303,8 +307,12 @@
               ${senderDiff}
             </td>
             <td class="admin-col-plan">
-              <span>${planShortLabel(o.includeAndroid)}</span>
-              <small class="admin-sub-text">${o.quantity} lisensi</small>
+              <span>${planShortLabel(o)}</span>
+              <small class="admin-sub-text">${
+                o.orderType === "android_upgrade"
+                  ? `Add-on · ${esc(o.targetLicenseKeyMasked || "Lisensi lama")}`
+                  : `${o.quantity} lisensi`
+              }</small>
             </td>
             <td class="admin-col-cash text-right">
               <strong>${formatIdr(o.payableAmount)}</strong>
@@ -644,7 +652,12 @@
 
       <div class="admin-receipt-box">
         <div class="admin-receipt-title">${esc(o.product?.planName || "Paket Arva Nexmus")}</div>
-        ${dataRow("Jumlah lisensi", `${o.product?.quantity || 1} lisensi (${o.product?.totalDeviceSlots || 1} slot perangkat)`)}
+        ${
+          o.orderType === "android_upgrade"
+            ? dataRow("Jenis pesanan", "Upgrade Smartphone Android (Add-on)") +
+              dataRow("Lisensi target", `<code>${esc(o.targetLicenseKeyMasked || "—")}</code>`)
+            : dataRow("Jumlah lisensi", `${o.product?.quantity || 1} lisensi (${o.product?.totalDeviceSlots || 1} slot perangkat)`)
+        }
         ${dataRow("Subtotal dasar", formatIdr(baseAmt))}
         ${
           uniqueCode !== null && uniqueCode !== undefined && Number(uniqueCode) > 0
@@ -783,31 +796,44 @@
 
   function renderFinalConfirmStep(o, ctx) {
     const isRetry = ctx.mode === "retry";
+    const isUpgrade = o.orderType === "android_upgrade";
     const toIssue = isRetry ? o.remainingUnits : o.product.quantity;
-    const title = isRetry ? "Konfirmasi penerbitan lanjutan" : "Konfirmasi verifikasi pembayaran";
-    const btnText = isRetry
-      ? `Terbitkan sisa ${toIssue} lisensi`
-      : `Verifikasi & terbitkan ${toIssue} lisensi`;
+    const title = isUpgrade
+      ? "Konfirmasi verifikasi upgrade Android"
+      : isRetry
+        ? "Konfirmasi penerbitan lanjutan"
+        : "Konfirmasi verifikasi pembayaran";
+    const btnText = isUpgrade
+      ? "Verifikasi & aktifkan Upgrade Android"
+      : isRetry
+        ? `Terbitkan sisa ${toIssue} lisensi`
+        : `Verifikasi & terbitkan ${toIssue} lisensi`;
 
     const html = `
-      <p class="admin-sub-text">Periksa kembali rincian akhir sebelum menerbitkan hak akses ke akun pelanggan.</p>
+      <p class="admin-sub-text">Periksa kembali rincian akhir sebelum ${isUpgrade ? "mengaktifkan akses Android pada lisensi pelanggan" : "menerbitkan hak akses ke akun pelanggan"}.</p>
 
       <div class="admin-receipt-box">
         ${dataRow("Kode pesanan", esc(o.orderCode))}
         ${dataRow("Akun tujuan", `${esc(o.customer?.name)} (${esc(o.customer?.emailMasked || "—")})`)}
         ${dataRow("Paket", esc(o.product?.planName))}
+        ${isUpgrade ? dataRow("Lisensi target", `<code>${esc(o.targetLicenseKeyMasked || "—")}</code>`) : ""}
         ${dataRow("Tagihan akhir", formatIdr(o.amounts?.payableAmount))}
         ${!isRetry ? dataRow("Dana masuk dicatat", formatIdr(ctx.receivedAmount)) : ""}
         ${ctx.bankReference ? dataRow("Referensi mutasi", esc(ctx.bankReference)) : ""}
-        ${dataRow("Sudah terbit", `${o.issuedCount} lisensi`)}
-        <div class="admin-data-row admin-data-total">
-          <span>Akan diterbitkan</span>
-          <b>${toIssue} lisensi</b>
-        </div>
+        ${
+          isUpgrade
+            ? `<div class="admin-data-row admin-data-total"><span>Dampak</span><b>+1 slot &amp; akses Android aktif</b></div>`
+            : `${dataRow("Sudah terbit", `${o.issuedCount} lisensi`)}
+               <div class="admin-data-row admin-data-total"><span>Akan diterbitkan</span><b>${toIssue} lisensi</b></div>`
+        }
       </div>
 
       <div class="admin-callout admin-callout-blue">
-        Tindakan ini akan memverifikasi pembayaran di server dan menerbitkan ${toIssue} kunci lisensi Lifetime secara otomatis ke Member Area pelanggan.
+        ${
+          isUpgrade
+            ? "Tindakan ini akan mengaktifkan akses Smartphone Android (+1 slot perangkat) pada kunci lisensi lama pelanggan tanpa menerbitkan kunci baru dan tanpa memutus perangkat Windows."
+            : `Tindakan ini akan memverifikasi pembayaran di server dan menerbitkan ${toIssue} kunci lisensi Lifetime secara otomatis ke Member Area pelanggan.`
+        }
       </div>
 
       <p class="admin-form-error hidden" id="drawerFinalErr" role="alert"></p>
