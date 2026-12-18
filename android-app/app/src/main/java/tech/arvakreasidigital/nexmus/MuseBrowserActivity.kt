@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Message
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -324,7 +325,7 @@ class MuseBrowserActivity : AppCompatActivity() {
             allowContentAccess = true
             allowFileAccess = true
             javaScriptCanOpenWindowsAutomatically = true
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
             loadWithOverviewMode = true
             useWideViewPort = true
             if (desktopMode) {
@@ -362,6 +363,42 @@ class MuseBrowserActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 binding.pbBrowser.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
                 binding.pbBrowser.progress = newProgress
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (!SshSocksProxy.isConnected()) {
+                    proxyDropListener("Koneksi VPS tidak aktif.")
+                    return false
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val tempWebView = WebView(this@MuseBrowserActivity)
+                tempWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        v: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val uri = request?.url ?: return true
+                        if (isBlockedStoreUri(uri)) {
+                            Toast.makeText(
+                                this@MuseBrowserActivity,
+                                "Pengalihan ke Play Store diblokir agar proses tetap di web.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else if (isNavigableUri(uri)) {
+                            binding.museWebView.loadUrl(uri.toString())
+                        }
+                        runCatching { v?.destroy() }
+                        return true
+                    }
+                }
+                transport.webView = tempWebView
+                resultMsg.sendToTarget()
+                return true
             }
 
             override fun onShowFileChooser(
@@ -467,7 +504,7 @@ class MuseBrowserActivity : AppCompatActivity() {
                     ).show()
                     return true
                 }
-                return !isAllowedUri(uri)
+                return !isNavigableUri(uri)
             }
         }
 
@@ -492,6 +529,13 @@ class MuseBrowserActivity : AppCompatActivity() {
         if (scheme == "market" || scheme == "intent") return true
         val host = uri.host?.lowercase() ?: return false
         return BLOCKED_STORE_HOSTS.any { host == it || host.endsWith(".$it") }
+    }
+
+    private fun isNavigableUri(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme == "about") return true
+        if (scheme != "https") return false
+        return !isBlockedStoreUri(uri)
     }
 
     private fun isAllowedUri(uri: Uri): Boolean {

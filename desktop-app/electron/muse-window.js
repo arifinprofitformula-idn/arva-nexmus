@@ -76,8 +76,21 @@ function isAllowedHttpsUrl(raw) {
   }
 }
 
+const BLOCKED_STORE_HOSTS = ["play.google.com", "apps.apple.com", "itunes.apple.com"];
+
+function isNavigableHttpsUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    return !BLOCKED_STORE_HOSTS.some((b) => host === b || host.endsWith(`.${b}`));
+  } catch {
+    return false;
+  }
+}
+
 function blockDisallowedNavigation(event, url) {
-  if (!url || isAllowedHttpsUrl(url) || url.startsWith("about:")) return;
+  if (!url || isNavigableHttpsUrl(url) || url.startsWith("about:")) return;
   if (typeof event?.preventDefault === "function") event.preventDefault();
 }
 

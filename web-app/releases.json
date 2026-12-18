@@ -2,14 +2,28 @@
   "product": "Arva Nexmus",
   "latest": "1.0.3",
   "android": {
-    "version": "1.1.4",
+    "version": "1.1.5",
     "releaseDate": "2026-12-18",
-    "fileName": "Arva-Nexmus-Android-1.1.4.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.4.apk",
+    "fileName": "Arva-Nexmus-Android-1.1.5.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.5.apk",
     "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.1.5",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Android v1.1.5 — Perbaikan Verifikasi Kartu Kredit & Checkout 3DS",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.5.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.5.apk",
+      "sha256": "",
+      "changes": [
+        "Perbaikan alur verifikasi usia menggunakan kartu kredit (Meta Pay / Stripe / 3D Secure bank) agar tidak lagi gagal dengan pesan 'Ada masalah saat checkout'.",
+        "Penambahan dukungan popup window.open (onCreateWindow) di dalam browser terisolasi untuk halaman autentikasi kartu & 3DS.",
+        "Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS."
+      ]
+    },
     {
       "version": "1.1.4",
       "releaseDate": "2026-12-18",
