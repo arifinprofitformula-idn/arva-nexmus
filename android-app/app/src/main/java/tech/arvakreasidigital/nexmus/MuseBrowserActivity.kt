@@ -345,7 +345,7 @@ class MuseBrowserActivity : AppCompatActivity() {
                     .setPlatform("Windows")
                     .setPlatformVersion("15.0.0")
                     .setArchitecture("x86")
-                    .setBitness(UserAgentMetadata.BITNESS_64)
+                    .setBitness(64)
                     .setModel("")
                     .setFullVersion("131.0.6778.200")
                     .build()
