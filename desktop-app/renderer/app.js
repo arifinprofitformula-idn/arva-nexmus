@@ -170,17 +170,21 @@ function navigate(page) {
     overview: ["Ringkasan", "Kelola akun Muse multi-session secara lokal lewat proxy VPS"],
     accounts: ["Kelola Akun", "Buka jendela Muse ukuran mobile terisolasi per akun"],
     musepool: ["NexPool", "Ruang percakapan multi-akun AI, Video Panjang, Soul Skill & Media Vault lokal"],
-    connection: ["Koneksi VPS", "Hubungkan SSH SOCKS5 ke VPS & verifikasi bukti egress 3-lapis"],
+    connection: ["Koneksi VPS", "Hubungkan VPS dan periksa alamat koneksi jendela Muse"],
     license: ["Lisensi & Pengaturan", "Informasi lisensi perangkat aktif"],
   };
   const [t, s] = titles[page] || titles.overview;
   $("pageTitle").textContent = t;
   $("pageSub").textContent = s;
   document.body.classList.toggle("is-nexpool-page", page === "musepool");
+  document.body.classList.toggle("is-vps-page", page === "connection");
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   if (page === "musepool" && typeof window.__arvaOnShowMusePool === "function") {
     void window.__arvaOnShowMusePool();
+  }
+  if (page === "connection" && typeof window.__arvaOnShowConnection === "function") {
+    window.__arvaOnShowConnection();
   }
 }
 window.__arvaNavigate = navigate;
@@ -215,6 +219,22 @@ function renderLicenseGate(licStatus) {
   }
 }
 
+const AVATAR_PRESETS = {
+  muse: "assets/muse-mascot.png",
+  siera: "assets/avatar_siera.webp",
+  arka: "assets/avatar_arka.webp",
+  lyra: "assets/avatar_lyra.webp",
+  nova: "assets/avatar_nova.webp",
+};
+
+function resolveAccountAvatar(raw) {
+  const val = String(raw || "muse").trim();
+  if (val.startsWith("data:image/")) return { src: val, isPhoto: true, key: "custom" };
+  if (AVATAR_PRESETS[val]) return { src: AVATAR_PRESETS[val], isPhoto: val !== "muse", key: val };
+  return { src: AVATAR_PRESETS.muse, isPhoto: false, key: "muse" };
+}
+window.__arvaResolveAvatar = resolveAccountAvatar;
+
 function renderState(d) {
   state.data = d;
   const list = d.accounts || [];
@@ -234,9 +254,11 @@ function renderState(d) {
   $("sideRuntimeText").textContent = rt.maxWindows > 0 ? `Muse ${rt.openCount}/${rt.maxWindows}` : `Muse ${rt.openCount} aktif`;
 
   const proxyBtn = $("btnToggleProxy");
-  proxyBtn.textContent = d.proxyOn ? "Putuskan Koneksi" : "Hubungkan";
-  proxyBtn.classList.toggle("btn-danger", Boolean(d.proxyOn));
-  proxyBtn.classList.toggle("btn-primary", !d.proxyOn);
+  if (proxyBtn) {
+    proxyBtn.textContent = d.proxyOn ? "Putuskan Koneksi" : "Hubungkan";
+    proxyBtn.classList.toggle("btn-danger", Boolean(d.proxyOn));
+    proxyBtn.classList.toggle("btn-primary", !d.proxyOn);
+  }
 
   const lic = d.license?.license;
   $("licKey").textContent = lic?.key || "—";
@@ -298,32 +320,9 @@ function renderState(d) {
         .join("")
     : `<p class="muted">Belum ada akun. Klik "+ Tambah Akun" untuk mulai.</p>`;
 
-  const sel = $("vpsProfileSelect");
-  sel.innerHTML = (d.vpsProfiles || [])
-    .map(
-      (p) =>
-        `<option value="${escapeHtml(p.id)}" ${p.id === d.activeVpsProfileId ? "selected" : ""}>${escapeHtml(p.name)}${p.vpsIp ? ` (${escapeHtml(p.vpsIp)})` : ""}</option>`
-    )
-    .join("");
-
-  const prof = d.profile || {};
-  $("connectionMode").value = prof.connectionMode || "ssh";
-  $("vpsProfileName").value = prof.vpsProfileName || "";
-  $("vpsIp").value = prof.vpsIp || "";
-  $("sshPort").value = prof.sshPort ?? 22;
-  $("sshUser").value = prof.sshUser || "root";
-  $("sshAuth").value = prof.sshAuth || "password";
-  $("sshPassword").value = prof.sshPassword || "";
-  $("privateKeyPath").value = prof.privateKeyPath || "";
-  $("keyPassphrase").value = prof.keyPassphrase || "";
-  $("udpPort").value = prof.udpPort ?? 10808;
-  $("udpUser").value = prof.udpUser || "arva";
-  $("udpPassword").value = prof.udpPassword || "";
-  $("localPort").value = prof.localPort ?? 1080;
-  $("museMaxWindows").value = prof.museMaxWindows ?? 0;
-  $("museIdleMinutes").value = prof.museIdleMinutes ?? 10;
-  $("museSignupUrl").value = prof.museSignupUrl || "https://muse.ai/join";
-  syncAuth();
+  if (typeof window.__arvaVpsOnState === "function") {
+    window.__arvaVpsOnState(d);
+  }
 
   renderAccounts(list, openSet);
 }
@@ -356,11 +355,36 @@ function renderAccounts(list, openSet) {
   const icoReset = `<svg class="btn-ico ico-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
   const icoTrash = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
 
+  const STATUS_META = {
+    ready: {
+      label: "Siap Pakai (Live)",
+      cls: "status-ready",
+      hint: "Terverifikasi live di Muse · Siap masuk NexPool",
+    },
+    registering: {
+      label: "Sedang Daftar",
+      cls: "status-registering",
+      hint: "Belum login / sedang daftar · Belum bisa masuk NexPool",
+    },
+    draft: {
+      label: "Draft",
+      cls: "status-draft",
+      hint: "Belum diverifikasi · Buka Muse untuk deteksi otomatis",
+    },
+    blocked: {
+      label: "Diblokir",
+      cls: "status-blocked",
+      hint: "Terdeteksi dibatasi/diblokir · Tidak aktif di NexPool",
+    },
+  };
+
   $("accountsList").innerHTML = filtered.length
     ? filtered
         .map((a) => {
           const isOpen = openSet.has(a.id);
           const stKey = ["draft", "registering", "ready", "blocked"].includes(a.status) ? a.status : "draft";
+          const stMeta = STATUS_META[stKey] || STATUS_META.draft;
+          const liveNote = a.statusReason || stMeta.hint;
           const av = resolveAvatar(a.avatar);
           return `
       <article class="acc-card ${isOpen ? "is-open" : ""}">
@@ -376,13 +400,12 @@ function renderAccounts(list, openSet) {
               ${isOpen ? `<span class="badge badge-success">Terbuka</span>` : ""}
             </div>
           </div>
-          <select class="input acc-status-sel status-${stKey}" data-id="${escapeHtml(a.id)}">
-            <option value="draft" ${stKey === "draft" ? "selected" : ""}>Draft</option>
-            <option value="registering" ${stKey === "registering" ? "selected" : ""}>Sedang Daftar</option>
-            <option value="ready" ${stKey === "ready" ? "selected" : ""}>Siap Pakai</option>
-            <option value="blocked" ${stKey === "blocked" ? "selected" : ""}>Diblokir</option>
-          </select>
+          <span class="acc-live-pill ${stMeta.cls}" title="${escapeHtml(liveNote)}">
+            <span class="acc-live-dot" aria-hidden="true"></span>
+            <span>${escapeHtml(stMeta.label)}</span>
+          </span>
         </div>
+        <div class="acc-status-hint">${escapeHtml(liveNote)}</div>
         <div class="acc-email-row">
           <input class="input acc-email-inp" data-id="${escapeHtml(a.id)}" type="email" value="${escapeHtml(a.email || "")}" placeholder="email@domain.com" />
           <button type="button" class="btn btn-soft-emerald btn-sm btn-save-acc" data-id="${escapeHtml(a.id)}">${icoSave}<span>Simpan</span></button>
@@ -563,6 +586,8 @@ async function refresh() {
     void checkAppUpdate(false);
   }
 }
+window.__arvaRefresh = refresh;
+window.__arvaToast = toast;
 
 document.addEventListener("DOMContentLoaded", async () => {
   const initialTheme = getSavedTheme() || "dark";
@@ -583,6 +608,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   const lic = await api.getLicenseStatus();
   renderLicenseGate(lic);
   if (lic.activated) await refresh();
+
+  if (api && typeof api.onAccountsChanged === "function") {
+    api.onAccountsChanged((ev) => {
+      if (!state.data) return;
+      const next = {
+        ...state.data,
+        accounts: ev?.accounts || state.data.accounts,
+        museWindowsOpen: ev?.museWindowsOpen || state.data.museWindowsOpen,
+        museRuntime: ev?.museRuntime || state.data.museRuntime,
+      };
+      renderState(next);
+      if (ev?.statusChanged && ev.accountId) {
+        const target = (next.accounts || []).find((a) => a.id === ev.accountId);
+        if (target && ev.status === "ready") {
+          toast(`${target.label} terdeteksi Siap Pakai (Live) — otomatis siap masuk NexPool!`);
+        } else if (target && ev.status === "blocked") {
+          toast(`${target.label} terdeteksi Diblokir di Muse.`);
+        }
+      }
+    });
+  }
 
   // Clear inline feedback as user edits key
   $("licenseKeyInput").addEventListener("input", () => {
@@ -740,54 +786,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("updateBanner")?.classList.add("hidden");
   });
 
-  $("connectionMode").addEventListener("change", syncAuth);
-  $("sshAuth").addEventListener("change", syncAuth);
-
-  $("btnPickKey").addEventListener("click", async () => {
-    const r = await api.pickPrivateKeyFile();
-    if (r.ok && r.path) $("privateKeyPath").value = r.path;
-  });
-
-  $("proxyForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const res = await api.saveProxyProfile(readProxyForm());
-    toast(res.message || "Disimpan.");
-    await refresh();
-  });
-
-  $("btnToggleProxy").addEventListener("click", async () => {
-    if (!state.data?.proxyOn) {
-      await api.saveProxyProfile(readProxyForm());
-      toast("Menghubungkan SSH ke VPS...");
-      const r = await api.proxyStart();
-      toast(r.message);
-    } else {
-      const r = await api.proxyStop();
-      toast(r.message);
-    }
-    await refresh();
-  });
-
-  $("btnCheckIp").addEventListener("click", async () => {
-    toast("Memeriksa IP 3-lapis...");
-    const r = await api.checkIp();
-    $("ipLocal").textContent = r.local || "—";
-    $("ipProxy").textContent = r.viaProxy || "—";
-    $("ipCountry").textContent = r.geo?.countryCode ? `${r.geo.countryCode} (${r.geo.country || ""})` : "—";
-    $("ipMuse").textContent = r.museWindowIp || "—";
-    const box = $("egressBox");
-    if (r.egressProof) {
-      box.className = `egress-box ${r.egressProof.verdict}`;
-      box.innerHTML = `<strong>${escapeHtml(r.egressProof.title)}</strong><br/>${(r.egressProof.lines || []).map(escapeHtml).join("<br/>")}`;
-    }
-  });
-
-  $("vpsProfileSelect").addEventListener("change", async () => {
-    const r = await api.setActiveVpsProfile($("vpsProfileSelect").value, readProxyForm());
-    toast(r.message);
-    await refresh();
-  });
-
   $("inputModalForm").addEventListener("submit", (e) => {
     e.preventDefault();
     closeInputModal($("inputModalField").value.trim());
@@ -801,28 +799,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (e.key === "Escape" && !$("inputModal").classList.contains("hidden")) {
       closeInputModal(null);
     }
-  });
-
-  $("btnNewVps").addEventListener("click", async () => {
-    const name = await openInputModal({
-      title: "Tambah Profil VPS",
-      desc: "Buat profil koneksi server baru untuk memisahkan konfigurasi VPS.",
-      label: "Nama profil",
-      placeholder: "Contoh: VPS Singapura",
-      defaultValue: "VPS Singapura",
-      submitText: "Buat Profil",
-    });
-    if (name === null) return;
-    const r = await api.createVpsProfile(name);
-    toast(r.message);
-    await refresh();
-  });
-
-  $("btnDelVps").addEventListener("click", async () => {
-    if (!confirm("Hapus profil VPS aktif?")) return;
-    const r = await api.deleteVpsProfile($("vpsProfileSelect").value);
-    toast(r.message);
-    await refresh();
   });
 
   const addAcc = async () => {
@@ -852,8 +828,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const r = await api.pruneJunk();
     toast(r.message);
   };
-  $("btnPruneCache").addEventListener("click", prune);
-  $("btnQuickPrune").addEventListener("click", prune);
+  $("btnPruneCache")?.addEventListener("click", prune);
+  $("btnQuickPrune")?.addEventListener("click", prune);
 
   $("accSearch").addEventListener("input", (e) => {
     state.search = e.target.value.trim();
@@ -976,9 +952,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (saveAcc) {
       const id = saveAcc.dataset.id;
       const email = document.querySelector(`.acc-email-inp[data-id="${id}"]`)?.value.trim() || "";
-      const status = document.querySelector(`.acc-status-sel[data-id="${id}"]`)?.value || "draft";
-      await api.updateAccount(id, { email, status });
-      toast("Akun disimpan.");
+      await api.updateAccount(id, { email });
+      toast("Email akun disimpan.");
       return refresh();
     }
     const resetSess = e.target.closest(".btn-reset-sess");

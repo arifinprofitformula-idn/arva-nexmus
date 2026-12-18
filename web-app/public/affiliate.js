@@ -1270,101 +1270,6 @@
     });
   }
 
-  // ==================== ADMIN: AFFILIATE SETTINGS & PENCAIRAN (PRESERVED) ====================
-
-  async function loadAdminAffiliate() {
-    const { data } = await apiJson("/api/admin/affiliate");
-    if (!data?.ok) {
-      notify(data?.message || "Gagal memuat data affiliate admin.", "error");
-      return;
-    }
-    renderAdminAffiliate(data);
-  }
-
-  function renderAdminAffiliate(d) {
-    const cfg = d.settings || {};
-    const sum = d.summary || {};
-
-    if ($("navPendingWithdrawCount")) {
-      $("navPendingWithdrawCount").textContent = String(sum.pendingWithdrawCount || 0);
-    }
-    if ($("admAffCount")) $("admAffCount").textContent = String(sum.totalAffiliates || 0);
-    if ($("admAffSales")) $("admAffSales").textContent = `${sum.totalSales || 0} (${sum.totalClicks || 0} klik)`;
-    if ($("admAffCommission")) $("admAffCommission").textContent = formatRpSpaced(sum.totalCommission || 0);
-    if ($("admAffPendingWd")) {
-      $("admAffPendingWd").textContent = `${formatRpSpaced(sum.pendingWithdrawAmount || 0)} (${sum.pendingWithdrawCount || 0})`;
-    }
-
-    if ($("admAffEnabled")) $("admAffEnabled").checked = Boolean(cfg.enabled);
-    if ($("admAffRequireLicense")) $("admAffRequireLicense").checked = Boolean(cfg.requireActiveLicense);
-    if ($("admAffIncludeUpgrades")) $("admAffIncludeUpgrades").checked = Boolean(cfg.includeUpgrades);
-    if ($("admAffCommType")) $("admAffCommType").value = cfg.commissionType || "percent";
-    if ($("admAffCommValue")) $("admAffCommValue").value = String(cfg.commissionValue ?? 30);
-    if ($("admAffMinWithdraw")) $("admAffMinWithdraw").value = String(cfg.minWithdrawAmount ?? 50000);
-    if ($("admAffCookieDays")) $("admAffCookieDays").value = String(cfg.cookieDays ?? 30);
-
-    const wdBox = $("admAffWithdrawalsList");
-    if (wdBox) {
-      const list = d.withdrawals || [];
-      wdBox.innerHTML = list.length
-        ? list
-            .map((w) => {
-              const badge =
-                w.status === "paid"
-                  ? `<span class="badge badge-success">Dibayar</span>`
-                  : w.status === "rejected"
-                    ? `<span class="badge badge-danger">Ditolak</span>`
-                    : `<span class="badge badge-warning">Menunggu Transfer</span>`;
-              const actions =
-                w.status === "pending"
-                  ? `
-                  <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-                    <button type="button" class="btn btn-primary btn-sm adm-wd-pay" data-id="${esc(w.id)}" data-code="${esc(w.code)}">Tandai Sudah Dibayar</button>
-                    <button type="button" class="btn btn-secondary btn-sm adm-wd-reject" data-id="${esc(w.id)}" data-code="${esc(w.code)}">Tolak</button>
-                  </div>`
-                  : "";
-              return `
-          <div class="portal-row-item" style="flex-direction:column; align-items:stretch;">
-            <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-              <div>
-                <strong>${esc(w.code)} · ${formatRpSpaced(w.amount)} ${badge}</strong>
-                <div class="muted" style="font-size:12.5px; margin-top:2px;">
-                  ${esc(w.userName)} (${esc(w.userEmail)}) · Kode: <code>${esc(w.referralCode)}</code>
-                </div>
-                <div class="muted" style="font-size:12.5px; margin-top:2px;">
-                  Tujuan: <strong>${esc(w.bankName)}</strong> · <code>${esc(w.accountNumber)}</code> a.n. ${esc(w.accountHolder)}
-                </div>
-                <div class="muted" style="font-size:12px; margin-top:2px;">
-                  Diajukan: ${formatDate(w.createdAt)}${w.transferRef ? ` · Ref: ${esc(w.transferRef)}` : ""}${w.adminNote ? ` · Catatan: ${esc(w.adminNote)}` : ""}
-                </div>
-              </div>
-            </div>
-            ${actions}
-          </div>`;
-            })
-            .join("")
-        : `<p class="muted" style="margin:0;">Belum ada pengajuan pencairan affiliate.</p>`;
-    }
-
-    const commBox = $("admAffCommissionsList");
-    if (commBox) {
-      const list = d.commissions || [];
-      commBox.innerHTML = list.length
-        ? list
-            .map(
-              (c) => `
-          <div class="portal-row-item">
-            <div class="portal-row-text">
-              <strong>${esc(c.referrerName)} (<code>${esc(c.referrerCode)}</code>) → <span style="color:var(--success-text, #047857);">+${formatRpSpaced(c.commissionAmount)}</span></strong>
-              <small>${esc(c.orderCode)} · ${esc(c.planName)} · Harga bayar ${formatRpSpaced(c.orderAmount)} (${c.commissionType === "fixed" ? "Tetap" : `${c.commissionRate}%`}) · Pembeli ${esc(c.buyerEmailMasked)} · ${formatDate(c.createdAt)}</small>
-            </div>
-          </div>`
-            )
-            .join("")
-        : `<p class="muted" style="margin:0;">Belum ada transaksi referral tercatat.</p>`;
-    }
-  }
-
   // ==================== EVENT WIRING ====================
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -1434,50 +1339,8 @@
       if (key) void openBonusDialog(key);
     });
 
-    // Admin events (preserved)
-    $("formAdminAffSettings")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const payload = {
-        enabled: Boolean($("admAffEnabled")?.checked),
-        requireActiveLicense: Boolean($("admAffRequireLicense")?.checked),
-        includeUpgrades: Boolean($("admAffIncludeUpgrades")?.checked),
-        commissionType: $("admAffCommType")?.value || "percent",
-        commissionValue: Number($("admAffCommValue")?.value || 30),
-        minWithdrawAmount: Number($("admAffMinWithdraw")?.value || 50000),
-        cookieDays: Number($("admAffCookieDays")?.value || 30),
-      };
-      const { data } = await apiJson("/api/admin/affiliate/settings", {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      notify(data?.message || "Pengaturan affiliate disimpan.", data?.ok ? "success" : "error");
-      if (data?.ok) void loadAdminAffiliate();
-    });
-
-    $("admAffWithdrawalsList")?.addEventListener("click", async (e) => {
-      const payBtn = e.target.closest(".adm-wd-pay");
-      const rejBtn = e.target.closest(".adm-wd-reject");
-      if (!payBtn && !rejBtn) return;
-      const btn = payBtn || rejBtn;
-      const id = btn.dataset.id;
-      const code = btn.dataset.code || "";
-      const action = payBtn ? "paid" : "rejected";
-      const transferRef = payBtn ? prompt(`Nomor referensi transfer untuk ${code} (opsional):`, "") : "";
-      if (payBtn && transferRef === null) return;
-      const adminNote = rejBtn
-        ? prompt(`Alasan penolakan untuk ${code}:`, "Data rekening belum sesuai")
-        : "";
-      if (rejBtn && adminNote === null) return;
-
-      const { data } = await apiJson(`/api/admin/affiliate/withdrawals/${encodeURIComponent(id)}/process`, {
-        method: "POST",
-        body: JSON.stringify({ action, transferRef: transferRef || "", adminNote: adminNote || "" }),
-      });
-      notify(data?.message || "Status pencairan diperbarui.", data?.ok ? "success" : "error");
-      if (data?.ok) void loadAdminAffiliate();
-    });
+    // Admin affiliate UI & events are now owned by /admin-affiliate.js
   });
 
   window.__arvaOnShowAffiliate = loadMemberAffiliate;
-  window.__arvaAdminOnShowAffiliate = loadAdminAffiliate;
 })();

@@ -212,25 +212,22 @@ async function runJobOnAccount(job, account) {
     }
 
     store.updateJob(job.id, {
-      note: `Mengirim prompt ke ${account.label}…`,
+      note: `Mengirim prompt otomatis ke ${account.label}…`,
     });
     emitEvent("job:updated", { jobId: job.id, status: "running", accountId: account.id });
 
-    const dispatchRes = await targetWin.webContents.executeJavaScript(
-      buildPromptDispatchScript(job.finalPrompt),
-      true
-    );
+    const dispatchRes = await dispatchPromptViaTrustedInput(targetWin, job.finalPrompt, { readReply: false });
 
     if (dispatchRes?.ok) {
       store.updateJob(job.id, {
         status: "completed",
-        note: `Instruksi terkirim ke ${account.label} (${dispatchRes.method}). Video yang diunduh dari sesi ini akan otomatis masuk ke Media Vault.`,
+        note: `Instruksi otomatis terisi & terkirim ke ${account.label} (${dispatchRes.method}). Video yang diunduh dari sesi ini akan otomatis masuk ke Media Vault.`,
         completedAt: new Date().toISOString(),
       });
     } else {
       store.updateJob(job.id, {
         status: "completed",
-        note: `Sesi ${account.label} sudah terbuka (input prompt belum terdeteksi otomatis — pastikan akun sudah login, lalu tekan Generate; hasil unduhan otomatis masuk Media Vault).`,
+        note: `Sesi ${account.label} sudah terbuka (kolom prompt belum terdeteksi otomatis — pastikan akun sudah login di jendela Muse).`,
         completedAt: new Date().toISOString(),
       });
     }
@@ -581,15 +578,70 @@ function stripMentionsFromPrompt(text) {
     .trim();
 }
 
-function buildChatAndReadResponseScript(promptText) {
-  const encoded = JSON.stringify(String(promptText || ""));
+function sleepMs(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function buildLocateComposerScript() {
   return `(async () => {
-    const prompt = ${encoded};
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const collectAll = (root, out = []) => {
+      if (!root) return out;
+      const nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
+      for (const el of nodes) {
+        out.push(el);
+        if (el.shadowRoot) collectAll(el.shadowRoot, out);
+      }
+      return out;
+    };
+
+    const isVisible = (el) => {
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width >= 40 && r.height >= 16;
+    };
+
+    const scoreCandidate = (el) => {
+      const tag = el.tagName;
+      const role = (el.getAttribute('role') || '').toLowerCase();
+      const ce = el.isContentEditable || el.getAttribute('contenteditable') === 'true';
+      const isTextLike =
+        tag === 'TEXTAREA' ||
+        ce ||
+        role === 'textbox' ||
+        (tag === 'INPUT' && /^(text|search|)$/i.test(el.type || ''));
+      if (!isTextLike || !isVisible(el)) return -1;
+
+      const r = el.getBoundingClientRect();
+      let score = 10;
+      if (tag === 'TEXTAREA') score += 25;
+      if (ce) score += 28;
+      if (role === 'textbox') score += 20;
+      const hint = [
+        el.getAttribute('placeholder') || '',
+        el.getAttribute('aria-label') || '',
+        el.getAttribute('data-placeholder') || '',
+        el.getAttribute('data-testid') || '',
+      ].join(' ');
+      if (/ask|message|prompt|tanya|kirim|chat|type|muse|create|imagine|anything|reply|balas/i.test(hint)) {
+        score += 40;
+      }
+      // Prefer inputs located in the lower half of the viewport (typical chat composer)
+      if (r.top > window.innerHeight * 0.45) score += 18;
+      if (r.width >= 180) score += 12;
+      // Avoid tiny search boxes in top header
+      if (r.top < 80 && /search|cari/i.test(hint)) score -= 50;
+      return score;
+    };
+
     const getVideoUrls = () =>
       [...document.querySelectorAll('video, video source')]
         .map((el) => el.currentSrc || el.src || el.getAttribute('src') || '')
         .filter((u) => /^https?:\\/\\//i.test(u));
+
     const getVisibleBlocks = () => {
       const sels = [
         '[data-testid*="message"]',
@@ -604,8 +656,9 @@ function buildChatAndReadResponseScript(promptText) {
         const nodes = [...document.querySelectorAll(s)];
         if (nodes.length >= 2) {
           for (const n of nodes) {
+            if (n.querySelector && n.querySelector(s)) continue;
             const t = (n.innerText || '').trim();
-            if (t.length >= 4 && t.length <= 4000) texts.push(t);
+            if (t.length >= 2 && t.length <= 4000) texts.push(t);
           }
           if (texts.length) return texts;
         }
@@ -613,55 +666,271 @@ function buildChatAndReadResponseScript(promptText) {
       return [(document.body?.innerText || '').trim().slice(-3000)];
     };
 
-    const beforeVideos = new Set(getVideoUrls());
-    const beforeBlocks = getVisibleBlocks();
-    const beforeSig = beforeBlocks.slice(-4).join('\\n||\\n');
-
-    let sentMethod = '';
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const input =
-        document.querySelector('textarea:not([disabled])') ||
-        document.querySelector('[contenteditable="true"][role="textbox"]') ||
-        document.querySelector('[contenteditable="true"]') ||
-        document.querySelector('input[type="text"]:not([disabled])');
-      if (input) {
-        input.focus();
-        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
-          const proto = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-          if (setter) setter.call(input, prompt);
-          else input.value = prompt;
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-        } else {
-          input.textContent = prompt;
-          input.dispatchEvent(new InputEvent('input', { bubbles: true, data: prompt, inputType: 'insertText' }));
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const all = collectAll(document);
+      let best = null;
+      let bestScore = -1;
+      for (const el of all) {
+        const sc = scoreCandidate(el);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = el;
         }
-        await sleep(300);
-        const submitBtn =
-          document.querySelector('button[type="submit"]:not([disabled])') ||
-          [...document.querySelectorAll('button:not([disabled])')].find((b) =>
-            /send|kirim|generate|create|buat|render|submit/i.test((b.innerText || b.getAttribute('aria-label') || ''))
-          );
-        if (submitBtn) {
-          submitBtn.click();
-          sentMethod = 'button';
-        } else {
-          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
-          sentMethod = 'enter';
-        }
-        break;
       }
-      await sleep(500);
+      if (best && bestScore > 0) {
+        best.scrollIntoView({ block: 'center', inline: 'nearest' });
+        await sleep(120);
+        best.focus();
+        const r = best.getBoundingClientRect();
+        window.__arvaActiveComposer = best;
+        return {
+          found: true,
+          x: Math.round(r.left + Math.min(r.width * 0.5, 120)),
+          y: Math.round(r.top + r.height * 0.5),
+          tagName: best.tagName,
+          isContentEditable: Boolean(best.isContentEditable),
+          beforeVideos: getVideoUrls(),
+          beforeBlocks: getVisibleBlocks(),
+        };
+      }
+      await sleep(450);
+    }
+    return { found: false };
+  })()`;
+}
+
+function buildVerifyAndFindSubmitScript(promptText) {
+  const encoded = JSON.stringify(String(promptText || ""));
+  return `(() => {
+    const prompt = ${encoded};
+    const el = window.__arvaActiveComposer || document.activeElement;
+    let currentVal = '';
+    if (el) {
+      currentVal = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')
+        ? String(el.value || '')
+        : String(el.innerText || el.textContent || '');
     }
 
-    if (!sentMethod) return { ok: false, reason: 'input_not_found' };
+    // Fallback injection if native insertText didn't populate the field
+    if (el && !currentVal.trim()) {
+      el.focus();
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setter) setter.call(el, prompt);
+        else el.value = prompt;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        try { document.execCommand('insertText', false, prompt); } catch {}
+        if (!(el.innerText || el.textContent || '').trim()) {
+          el.textContent = prompt;
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, data: prompt, inputType: 'insertText' }));
+        }
+      }
+      currentVal = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')
+        ? String(el.value || '')
+        : String(el.innerText || el.textContent || '');
+    }
 
-    // Poll up to 42s for new reply text or new video URL to appear and stabilize
+    const collectAll = (root, out = []) => {
+      if (!root) return out;
+      const nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
+      for (const n of nodes) {
+        out.push(n);
+        if (n.shadowRoot) collectAll(n.shadowRoot, out);
+      }
+      return out;
+    };
+
+    const isBtnEnabled = (b) => {
+      if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return false;
+      const st = window.getComputedStyle(b);
+      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+      const r = b.getBoundingClientRect();
+      return r.width >= 18 && r.height >= 18;
+    };
+
+    const composerRect = el ? el.getBoundingClientRect() : null;
+    const all = collectAll(document);
+    let bestBtn = null;
+    let bestScore = -1;
+
+    for (const n of all) {
+      const isBtn = n.tagName === 'BUTTON' || n.getAttribute('role') === 'button';
+      if (!isBtn || !isBtnEnabled(n)) continue;
+      const label = [
+        n.getAttribute('aria-label') || '',
+        n.getAttribute('title') || '',
+        n.getAttribute('data-testid') || '',
+        n.innerText || '',
+      ].join(' ');
+      let sc = 0;
+      if (n.type === 'submit') sc += 30;
+      if (/send|kirim|submit|generate|create|buat|render/i.test(label)) sc += 45;
+      if (composerRect) {
+        const br = n.getBoundingClientRect();
+        const dy = Math.abs((br.top + br.height / 2) - (composerRect.top + composerRect.height / 2));
+        if (dy < 80 && br.left >= composerRect.left) {
+          sc += 25;
+          if (n.querySelector('svg')) sc += 15;
+        }
+      }
+      if (/cancel|batal|close|tutup|attach|upload|mic|voice|record|audio|emoji|plus|menu/i.test(label)) {
+        sc -= 80;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestBtn = n;
+      }
+    }
+
+    if (bestBtn && bestScore >= 30) {
+      const br = bestBtn.getBoundingClientRect();
+      return {
+        hasText: Boolean(currentVal.trim()),
+        submitBtn: {
+          x: Math.round(br.left + br.width / 2),
+          y: Math.round(br.top + br.height / 2),
+        },
+      };
+    }
+    return { hasText: Boolean(currentVal.trim()), submitBtn: null };
+  })()`;
+}
+
+function buildCheckClearedScript() {
+  return `(() => {
+    const el = window.__arvaActiveComposer || document.activeElement;
+    if (!el) return true;
+    const val = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')
+      ? String(el.value || '')
+      : String(el.innerText || el.textContent || '');
+    return !val.trim();
+  })()`;
+}
+
+function buildPollReplyScript(promptText, beforeVideos) {
+  const encodedPrompt = JSON.stringify(String(promptText || ""));
+  const encodedVideos = JSON.stringify(beforeVideos || []);
+  return `(async () => {
+    const prompt = ${encodedPrompt};
+    const beforeVideos = new Set(${encodedVideos});
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+    const promptNorm = norm(prompt);
+
+    const getVideoUrls = () =>
+      [...document.querySelectorAll('video, video source')]
+        .map((el) => el.currentSrc || el.src || el.getAttribute('src') || '')
+        .filter((u) => /^https?:\\/\\//i.test(u));
+
+    const getComposerTop = () => {
+      const comp = window.__arvaActiveComposer || document.querySelector('textarea, [contenteditable="true"]');
+      if (comp && typeof comp.getBoundingClientRect === 'function') {
+        const r = comp.getBoundingClientRect();
+        if (r.top > 120) return r.top;
+      }
+      return window.innerHeight - 64;
+    };
+
+    const isVisibleEl = (el) => {
+      if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width >= 12 && r.height >= 10;
+    };
+
+    // Find the LAST visible DOM node that contains our just-sent prompt text
+    const findSentPromptNode = () => {
+      if (!promptNorm) return null;
+      const composerTop = getComposerTop();
+      const all = document.querySelectorAll('div, p, span, article, li');
+      let best = null;
+      for (const el of all) {
+        if (!isVisibleEl(el)) continue;
+        if (el.closest('textarea, input, [contenteditable="true"], button, nav, header')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.bottom > composerTop - 2) continue;
+        const txt = norm(el.innerText || '');
+        if (!txt) continue;
+        const cleaned = norm(txt.replace(/^(you|anda|me)\\s*:/i, ''));
+        if (cleaned === promptNorm || (promptNorm.length >= 10 && cleaned.includes(promptNorm) && cleaned.length <= promptNorm.length + 24)) {
+          // Prefer the deepest/latest matching node in DOM order
+          best = el;
+        }
+      }
+      return best;
+    };
+
+    const readReplyAfterPrompt = (promptNode) => {
+      if (!promptNode) return '';
+      const pr = promptNode.getBoundingClientRect();
+      const composerTop = getComposerTop();
+      const all = document.querySelectorAll('div, p, span, article, li');
+      const found = [];
+
+      for (const el of all) {
+        if (el === promptNode) continue;
+        if (promptNode.contains(el) || el.contains(promptNode)) continue;
+        // Must strictly follow promptNode in DOM order
+        const pos = promptNode.compareDocumentPosition(el);
+        if (!(pos & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        if (!isVisibleEl(el)) continue;
+        if (el.closest('textarea, input, [contenteditable="true"], button, nav, header, footer')) continue;
+
+        const r = el.getBoundingClientRect();
+        // Must be visually below the sent prompt and above the chat input
+        if (r.top < pr.bottom - 6) continue;
+        if (r.bottom > composerTop - 4) continue;
+        // Must be left-aligned (AI bubble), not right-aligned user bubble
+        if (r.left > window.innerWidth * 0.32) continue;
+
+        const raw = (el.innerText || '').trim();
+        if (raw.length < 2 || raw.length > 4000) continue;
+        if (/^(you|anda|me)\\s*:/i.test(raw)) continue;
+        if (/^(\\.{1,3}|typing\\.*|mengetik\\.*|message)$/i.test(raw)) continue;
+        const cleaned = norm(raw);
+        if (cleaned === promptNorm) continue;
+
+        // Skip wrapper containers that have a direct/descendant child with the exact same text
+        let hasSameTextChild = false;
+        for (const ch of el.children || []) {
+          if (norm(ch.innerText || '') === cleaned) {
+            hasSameTextChild = true;
+            break;
+          }
+        }
+        if (hasSameTextChild) continue;
+
+        found.push({ el, text: raw, top: r.top });
+      }
+
+      if (!found.length) return '';
+
+      // Keep only top-level reply blocks (drop nodes that are descendants of another kept node)
+      const topBlocks = found.filter(
+        (item) => !found.some((other) => other !== item && other.el.contains(item.el))
+      );
+
+      // Deduplicate identical consecutive texts & join
+      const uniqueTexts = [];
+      for (const b of topBlocks) {
+        const clean = b.text
+          .replace(/^(assistant|muse|ai)\\s*:\\s*/i, '')
+          .replace(/\\n{3,}/g, '\\n\\n')
+          .trim();
+        if (clean && !uniqueTexts.includes(clean)) {
+          uniqueTexts.push(clean);
+        }
+      }
+      return uniqueTexts.join('\\n\\n').trim();
+    };
+
     let bestReply = '';
     let newVideoUrl = '';
     let stableTicks = 0;
-    const promptNorm = prompt.trim().toLowerCase();
 
     for (let tick = 0; tick < 56; tick++) {
       await sleep(750);
@@ -673,30 +942,91 @@ function buildChatAndReadResponseScript(promptText) {
         }
       }
 
-      const curBlocks = getVisibleBlocks();
-      const curSig = curBlocks.slice(-4).join('\\n||\\n');
-      if (curSig !== beforeSig) {
-        const candidates = curBlocks.filter((t) => {
-          const low = t.toLowerCase();
-          if (low === promptNorm) return false;
-          if (beforeBlocks.includes(t)) return false;
-          return t.length >= 2;
-        });
-        const latest = candidates.length ? candidates[candidates.length - 1] : '';
-        if (latest && latest !== bestReply) {
-          bestReply = latest;
-          stableTicks = 0;
-        } else if (bestReply) {
-          stableTicks += 1;
-        }
+      const promptNode = findSentPromptNode();
+      const latest = readReplyAfterPrompt(promptNode);
+      if (latest && latest !== bestReply) {
+        bestReply = latest;
+        stableTicks = 0;
+      } else if (bestReply) {
+        stableTicks += 1;
       }
+
       if ((bestReply && stableTicks >= 3) || (newVideoUrl && tick >= 4)) {
         break;
       }
     }
 
-    return { ok: true, method: sentMethod, replyText: bestReply, videoUrl: newVideoUrl };
+    return { ok: true, replyText: bestReply, videoUrl: newVideoUrl };
   })()`;
+}
+
+async function dispatchPromptViaTrustedInput(targetWin, promptText, { readReply = true } = {}) {
+  const wc = targetWin?.webContents;
+  if (!wc || targetWin.isDestroyed()) return { ok: false, reason: "window_destroyed" };
+
+  // 1. Wait for SPA & locate the real visible composer (including Shadow DOM)
+  const loc = await wc.executeJavaScript(buildLocateComposerScript(), true);
+  if (!loc?.found) {
+    return { ok: false, reason: "input_not_found" };
+  }
+
+  // 2. Trusted Chromium click at composer center so React/Lexical focus is 100% real
+  try {
+    wc.focus();
+    wc.sendInputEvent({ type: "mouseDown", x: loc.x, y: loc.y, button: "left", clickCount: 1 });
+    wc.sendInputEvent({ type: "mouseUp", x: loc.x, y: loc.y, button: "left", clickCount: 1 });
+    await sleepMs(140);
+
+    // Clear any existing draft cleanly
+    wc.sendInputEvent({ type: "keyDown", keyCode: "A", modifiers: ["control"] });
+    wc.sendInputEvent({ type: "keyUp", keyCode: "A", modifiers: ["control"] });
+    wc.sendInputEvent({ type: "keyDown", keyCode: "Backspace" });
+    wc.sendInputEvent({ type: "keyUp", keyCode: "Backspace" });
+    await sleepMs(80);
+
+    // 3. Trusted Chromium text insertion (works natively with Meta/Muse Lexical, React, Slate, textarea)
+    await wc.insertText(String(promptText || ""));
+    await sleepMs(350);
+  } catch {
+    /* fallback handled in verify script below */
+  }
+
+  // 4. Verify text landed (with fallback) & locate Send button
+  const verify = await wc.executeJavaScript(buildVerifyAndFindSubmitScript(promptText), true);
+  await sleepMs(200);
+
+  let method = "enter";
+  if (verify?.submitBtn) {
+    wc.sendInputEvent({ type: "mouseDown", x: verify.submitBtn.x, y: verify.submitBtn.y, button: "left", clickCount: 1 });
+    wc.sendInputEvent({ type: "mouseUp", x: verify.submitBtn.x, y: verify.submitBtn.y, button: "left", clickCount: 1 });
+    method = "trusted_button";
+    await sleepMs(350);
+  }
+
+  // 5. If composer still has text (or no button found), send trusted Enter key!
+  const cleared = await wc.executeJavaScript(buildCheckClearedScript(), true).catch(() => true);
+  if (!cleared || !verify?.submitBtn) {
+    wc.sendInputEvent({ type: "keyDown", keyCode: "Return" });
+    wc.sendInputEvent({ type: "char", keyCode: "Return" });
+    wc.sendInputEvent({ type: "keyUp", keyCode: "Return" });
+    method = verify?.submitBtn ? "trusted_button_and_enter" : "trusted_enter";
+  }
+
+  if (!readReply) {
+    return { ok: true, method };
+  }
+
+  // 6. Poll for new reply text or video URL in the Muse session
+  const poll = await wc.executeJavaScript(
+    buildPollReplyScript(promptText, loc.beforeVideos, loc.beforeBlocks),
+    true
+  );
+  return {
+    ok: true,
+    method,
+    replyText: poll?.replyText || "",
+    videoUrl: poll?.videoUrl || "",
+  };
 }
 
 function downloadVideoViaSession(ses, videoUrl, account, groupId, promptText) {
@@ -788,10 +1118,7 @@ async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, accou
       throw new Error("Jendela sesi Muse tidak ditemukan.");
     }
 
-    const res = await targetWin.webContents.executeJavaScript(
-      buildChatAndReadResponseScript(finalPrompt),
-      true
-    );
+    const res = await dispatchPromptViaTrustedInput(targetWin, finalPrompt, { readReply: true });
 
     if (!res?.ok) {
       store.updateGroupMessage(groupId, msgId, {

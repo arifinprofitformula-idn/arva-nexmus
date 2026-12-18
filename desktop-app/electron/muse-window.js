@@ -323,6 +323,173 @@ function clearIdleTimer(accountId) {
   idleTimers.delete(accountId);
 }
 
+const statusListeners = new Set();
+const windowChangeListeners = new Set();
+const statusPollTimers = new Map();
+const lastDetectedStatus = new Map();
+
+function onAccountStatusDetected(listener) {
+  if (typeof listener === "function") statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
+function onOpenWindowsChange(listener) {
+  if (typeof listener === "function") windowChangeListeners.add(listener);
+  return () => windowChangeListeners.delete(listener);
+}
+
+function emitOpenWindowsChange() {
+  for (const fn of windowChangeListeners) {
+    try { fn(); } catch {}
+  }
+}
+
+function emitAccountStatus(accountId, payload) {
+  if (!accountId || !payload?.status) return;
+  const prev = lastDetectedStatus.get(accountId);
+  if (prev && prev.status === payload.status && prev.reason === payload.reason) return;
+  lastDetectedStatus.set(accountId, payload);
+  for (const fn of statusListeners) {
+    try { fn({ accountId, ...payload }); } catch {}
+  }
+}
+
+function clearStatusMonitor(accountId) {
+  const t = statusPollTimers.get(accountId);
+  if (t) clearInterval(t);
+  statusPollTimers.delete(accountId);
+}
+
+async function probeMuseWindowStatus(win, accountId) {
+  if (!win || win.isDestroyed()) return;
+  const wc = win.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const url = String(wc.getURL() || "").trim();
+  if (!url || url.startsWith("data:") || url.startsWith("about:")) return;
+
+  let host = "";
+  let pathname = "";
+  try {
+    const u = new URL(url);
+    host = u.hostname.toLowerCase();
+    pathname = u.pathname.toLowerCase();
+  } catch {
+    return;
+  }
+
+  // OAuth / login provider pages -> clearly still registering/logging in
+  if (/(^|\.)(facebook\.com|meta\.com|accounts\.google\.com|appleid\.apple\.com)$/.test(host)) {
+    emitAccountStatus(accountId, {
+      status: "registering",
+      reason: "Menunggu proses login / otorisasi akun",
+    });
+    return;
+  }
+
+  if (!/(^|\.)muse\.ai$/.test(host)) return;
+
+  // URL-level block detection
+  if (/\/(suspended|disabled|banned|blocked|checkpoint|restricted)\b/i.test(pathname)) {
+    emitAccountStatus(accountId, {
+      status: "blocked",
+      reason: "Akun terdeteksi dibatasi atau diblokir di Muse",
+    });
+    return;
+  }
+
+  // Lightweight DOM probe inside muse.ai (zero network requests)
+  try {
+    const res = await wc.executeJavaScript(`(() => {
+      const bodyText = String(document.body?.innerText || "").slice(0, 3500);
+      const lower = bodyText.toLowerCase();
+      const blockedRe = /(account\\s+(has\\s+been\\s+)?(suspended|disabled|banned|locked)|akun\\s+(anda\\s+)?(ditangguhkan|diblokir|dinonaktifkan)|temporarily\\s+locked|access\\s+denied)/i;
+      if (blockedRe.test(lower)) return { kind: "blocked" };
+
+      const isVisible = (el) => {
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 24 && r.height > 14;
+      };
+
+      // Live chat composer detection (text box / contenteditable / Message input, NOT login email/password)
+      const composerCandidates = Array.from(document.querySelectorAll(
+        'textarea, [contenteditable="true"], [role="textbox"], input[type="text"], input:not([type])'
+      ));
+      const hasComposer = composerCandidates.some((el) => {
+        if (!isVisible(el)) return false;
+        const tag = el.tagName.toLowerCase();
+        const type = String(el.getAttribute("type") || "").toLowerCase();
+        if (type === "password" || type === "email" || type === "search" || type === "tel") return false;
+        const ph = String(el.getAttribute("placeholder") || el.getAttribute("aria-label") || "").toLowerCase();
+        if (/email|password|kata sandi|phone|nomor|otp|code|kode|search|cari/i.test(ph)) return false;
+        if (tag === "textarea" || el.getAttribute("contenteditable") === "true" || el.getAttribute("role") === "textbox") return true;
+        return /message|pesan|ketik|type|chat|ask|tanya|prompt/i.test(ph);
+      });
+
+      const hasPasswordInput = Array.from(document.querySelectorAll('input[type="password"]')).some(isVisible);
+      const authBtns = Array.from(document.querySelectorAll("button, a")).some((el) => {
+        if (!isVisible(el)) return false;
+        const t = String(el.innerText || "").trim().toLowerCase();
+        return /^(log\\s*in|sign\\s*in|sign\\s*up|create\\s+account|continue\\s+with|masuk|daftar|get\\s+started)$/.test(t);
+      });
+
+      return { kind: "ok", hasComposer, hasPasswordInput, authBtns };
+    })()`, true);
+
+    if (!res) return;
+    if (res.kind === "blocked") {
+      emitAccountStatus(accountId, {
+        status: "blocked",
+        reason: "Akun terdeteksi dibatasi atau diblokir di Muse",
+      });
+      return;
+    }
+
+    const isAuthPath = /\/(join|signup|sign-up|register|login|signin|sign-in|auth|oauth|verify|onboarding)\b/i.test(pathname);
+    if (res.hasComposer && !res.hasPasswordInput && !isAuthPath) {
+      emitAccountStatus(accountId, {
+        status: "ready",
+        reason: "Terdeteksi live & siap dipakai di Muse",
+      });
+      return;
+    }
+
+    if (isAuthPath || res.hasPasswordInput || res.authBtns) {
+      emitAccountStatus(accountId, {
+        status: "registering",
+        reason: "Belum login / sedang dalam proses pendaftaran Muse",
+      });
+    }
+  } catch {
+    /* ignore transient navigation race */
+  }
+}
+
+function wireAccountStatusMonitor(win, accountId) {
+  clearStatusMonitor(accountId);
+  let debounceTimer = null;
+  const scheduleProbe = (delayMs = 900) => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      void probeMuseWindowStatus(win, accountId);
+    }, delayMs);
+  };
+  win.webContents.on("did-finish-load", () => scheduleProbe(900));
+  win.webContents.on("did-navigate", () => scheduleProbe(1000));
+  win.webContents.on("did-navigate-in-page", () => scheduleProbe(900));
+
+  const poll = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearStatusMonitor(accountId);
+      return;
+    }
+    void probeMuseWindowStatus(win, accountId);
+  }, 4000);
+  statusPollTimers.set(accountId, poll);
+}
+
 function scheduleIdleAutoClose(win, accountId) {
   clearIdleTimer(accountId);
   const minutes = proxy.getMuseIdleMinutes();
@@ -454,11 +621,15 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
   win.on("closed", () => {
     openWindows.delete(account.id);
     clearIdleTimer(account.id);
+    clearStatusMonitor(account.id);
     lastActivity.delete(account.id);
+    emitOpenWindowsChange();
   });
 
   openWindows.set(account.id, win);
   wireIdleAutoClose(win, account.id);
+  wireAccountStatusMonitor(win, account.id);
+  emitOpenWindowsChange();
 
   try {
     await loadMainUrl(win, portalUrl);
@@ -482,16 +653,24 @@ function closeMuseForAccount(accountId, delayMs = 2000) {
   const win = openWindows.get(accountId);
   openWindows.delete(accountId);
   clearIdleTimer(accountId);
+  clearStatusMonitor(accountId);
+  lastDetectedStatus.delete(accountId);
   lastActivity.delete(accountId);
   tearDownWindow(win, delayMs);
+  emitOpenWindowsChange();
 }
 
 function closeAllMuseWindows() {
   const wins = [...openWindows.values()];
   const ids = [...openWindows.keys()];
   openWindows.clear();
-  for (const id of ids) { clearIdleTimer(id); lastActivity.delete(id); }
+  for (const id of ids) {
+    clearIdleTimer(id);
+    clearStatusMonitor(id);
+    lastActivity.delete(id);
+  }
   for (const win of wins) tearDownWindow(win, 800);
+  emitOpenWindowsChange();
 }
 
 function listOpenAccountIds() {
@@ -515,4 +694,6 @@ module.exports = {
   getRuntimeStats,
   probeAnyOpenMuseEgress,
   partitionForAccount,
+  onAccountStatusDetected,
+  onOpenWindowsChange,
 };

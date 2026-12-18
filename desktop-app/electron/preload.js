@@ -44,6 +44,12 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   openMuseAccount: (accountId) => ipcRenderer.invoke("muse:openAccount", accountId),
   closeAllMuseWindows: () => ipcRenderer.invoke("muse:closeAll"),
   resetMuseSession: (accountId) => ipcRenderer.invoke("muse:resetSession", accountId),
+  onAccountsChanged: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const handler = (_event, data) => cb(data);
+    ipcRenderer.on("accounts:changed", handler);
+    return () => ipcRenderer.removeListener("accounts:changed", handler);
+  },
 
   // MusePool Orchestrator & Media Vault APIs
   musepool: {

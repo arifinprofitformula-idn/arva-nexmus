@@ -710,6 +710,7 @@ ipcMain.handle("accounts:create", (_e, label) => {
 ipcMain.handle("accounts:update", (_e, id, patch) => {
   const updated = accounts.updateAccount(id, patch);
   if (!updated) return { ok: false, message: "Akun tidak ditemukan." };
+  broadcastAccountsChanged({ accountId: id, updated: true });
   return { ok: true, account: updated, accounts: accounts.listAccounts() };
 });
 
@@ -719,6 +720,43 @@ ipcMain.handle("accounts:delete", (_e, id) => {
   setTimeout(() => museWindow.closeMuseForAccount(id, 3000), 0);
   if (removed.partition) cleanup.scheduleRemovePartitionData(removed.partition, 10000);
   return { ok: true, accounts: accounts.listAccounts(), museWindowsOpen: museWindow.listOpenAccountIds() };
+});
+
+function broadcastAccountsChanged(extra = {}) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("accounts:changed", {
+        ...extra,
+        accounts: accounts.listAccounts(),
+        museWindowsOpen: museWindow.listOpenAccountIds(),
+        museRuntime: museWindow.getRuntimeStats(),
+      });
+      mainWindow.webContents.send("musepool:event", {
+        type: "accounts_updated",
+        ...extra,
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+museWindow.onAccountStatusDetected(({ accountId, status, reason }) => {
+  const acc = accounts.listAccounts().find((a) => a.id === accountId);
+  if (!acc) return;
+  const changed = acc.status !== status || acc.statusSource !== "auto" || acc.statusReason !== reason;
+  if (!changed) return;
+  accounts.updateAccount(accountId, {
+    status,
+    statusSource: "auto",
+    statusReason: reason || "",
+    statusVerifiedAt: new Date().toISOString(),
+  });
+  broadcastAccountsChanged({ accountId, status, reason, statusChanged: acc.status !== status });
+});
+
+museWindow.onOpenWindowsChange(() => {
+  broadcastAccountsChanged({ windowsChanged: true });
 });
 
 async function openMuseForAccount(accountId, mode) {
@@ -740,13 +778,27 @@ async function openMuseForAccount(accountId, mode) {
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
 
+  if (mode === "signup" && account.status === "draft") {
+    accounts.updateAccount(accountId, {
+      status: "registering",
+      statusSource: "auto",
+      statusReason: "Proses pendaftaran Muse dibuka",
+      statusVerifiedAt: new Date().toISOString(),
+    });
+    broadcastAccountsChanged({ accountId, status: "registering" });
+  }
+
   const profile = proxy.loadProfile();
   const portalUrl =
     mode === "home"
       ? proxy.normalizeMuseHomeUrl(profile.museHomeUrl)
       : proxy.normalizeMusePortalUrl(profile.museSignupUrl);
 
-  const opened = await museWindow.openMuseWindow({ account, portalUrl });
+  const opened = await museWindow.openMuseWindow({
+    account,
+    portalUrl,
+    reuseWithoutReload: mode === "home",
+  });
   if (!opened.ok) return opened;
   return { ...opened, museWindowsOpen: museWindow.listOpenAccountIds(), museRuntime: museWindow.getRuntimeStats() };
 }
@@ -762,13 +814,30 @@ ipcMain.handle("muse:closeAll", async () => {
 ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
+
+  if (mode === "signup" && account.status === "draft") {
+    accounts.updateAccount(accountId, {
+      status: "registering",
+      statusSource: "auto",
+      statusReason: "Proses pendaftaran Muse dibuka",
+      statusVerifiedAt: new Date().toISOString(),
+    });
+    broadcastAccountsChanged({ accountId, status: "registering" });
+  }
   museWindow.closeMuseForAccount(accountId, 0);
   const part = museWindow.partitionForAccount(account);
   const ses = session.fromPartition(part);
   await ses.clearStorageData();
   await ses.clearCache();
   if (typeof ses.closeAllConnections === "function") ses.closeAllConnections();
-  return { ok: true, message: `Session & cookie "${account.label}" dibersihkan.` };
+  accounts.updateAccount(accountId, {
+    status: "draft",
+    statusSource: "auto",
+    statusReason: "Session direset — perlu login ulang",
+    statusVerifiedAt: new Date().toISOString(),
+  });
+  broadcastAccountsChanged({ accountId, status: "draft" });
+  return { ok: true, message: `Session & cookie "${account.label}" dibersihkan. Status akun direset ke Draft.` };
 });
 
 // ==================== MUSEPOOL ORCHESTRATOR & MEDIA VAULT IPCs ====================

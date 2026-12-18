@@ -20,6 +20,7 @@
     />
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/affiliate.css?v=30" />
+    <link rel="stylesheet" href="/admin-affiliate.css?v=31" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
@@ -208,7 +209,7 @@
                 <circle cx="18" cy="19" r="3" />
                 <path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98" />
               </svg>
-              <span class="nav-label">Affiliate &amp; Pencairan</span>
+              <span class="nav-label">Admin Affiliate</span>
               <span class="nav-badge nav-badge-emerald" id="navPendingWithdrawCount">0</span>
             </button>
           </div>
@@ -1644,68 +1645,8 @@
 
           <!-- ==================== PAGE: ADMIN AFFILIATE & PENCAIRAN ==================== -->
           <section class="page" data-page="admin-affiliate" id="page-admin-affiliate">
-            <div style="display:flex; flex-direction:column; gap:18px;">
-              <div class="kpi-grid">
-                <div class="card kpi"><span>Total Affiliate Aktif</span><strong id="admAffCount">0</strong></div>
-                <div class="card kpi"><span>Penjualan Referral</span><strong id="admAffSales">0</strong></div>
-                <div class="card kpi"><span>Total Komisi Terbentuk</span><strong id="admAffCommission">Rp 0</strong></div>
-                <div class="card kpi"><span>Antrean Pencairan</span><strong id="admAffPendingWd">Rp 0</strong></div>
-              </div>
-
-              <div class="card">
-                <div class="card-head">
-                  <div>
-                    <h2 style="margin:0;">Pengaturan Komisi Affiliate</h2>
-                    <p class="muted" style="margin:4px 0 0; font-size:12.5px;">Atur persentase / nominal komisi, syarat peserta, dan minimal pencairan secara langsung.</p>
-                  </div>
-                </div>
-                <form id="formAdminAffSettings" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
-                  <div class="field">
-                    <label for="admAffCommType">Tipe Komisi</label>
-                    <select id="admAffCommType" class="input">
-                      <option value="percent">Persentase (%) dari harga jual</option>
-                      <option value="fixed">Nominal Tetap (Rp) per transaksi</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="admAffCommValue">Nilai Komisi (% atau Rp)</label>
-                    <input id="admAffCommValue" class="input mono" type="number" min="0" value="30" required />
-                  </div>
-                  <div class="field">
-                    <label for="admAffMinWithdraw">Minimal Withdraw (Rp)</label>
-                    <input id="admAffMinWithdraw" class="input mono" type="number" min="1000" step="1000" value="50000" required />
-                  </div>
-                  <div class="field">
-                    <label for="admAffCookieDays">Masa Berlaku Cookie (Hari)</label>
-                    <input id="admAffCookieDays" class="input mono" type="number" min="1" max="365" value="30" required />
-                  </div>
-                  <div style="grid-column:1/-1; display:flex; gap:18px; flex-wrap:wrap; align-items:center; padding:4px 0;">
-                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
-                      <input type="checkbox" id="admAffEnabled" checked /> Program Affiliate Aktif
-                    </label>
-                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
-                      <input type="checkbox" id="admAffRequireLicense" checked /> Khusus Pemilik Lisensi Aktif
-                    </label>
-                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
-                      <input type="checkbox" id="admAffIncludeUpgrades" checked /> Berlaku untuk Upgrade Android (+Rp 50rb)
-                    </label>
-                  </div>
-                  <div style="grid-column:1/-1;">
-                    <button type="submit" class="btn btn-primary">Simpan Pengaturan Affiliate</button>
-                  </div>
-                </form>
-              </div>
-
-              <div class="card">
-                <div class="card-head"><h2 style="margin:0;">Antrean &amp; Riwayat Pencairan (Withdraw)</h2></div>
-                <div id="admAffWithdrawalsList" style="display:flex; flex-direction:column; gap:10px;"></div>
-              </div>
-
-              <div class="card">
-                <div class="card-head"><h2 style="margin:0;">Riwayat Komisi Transaksi Referral</h2></div>
-                <div id="admAffCommissionsList" style="display:flex; flex-direction:column; gap:10px;"></div>
-              </div>
-            </div>
+            <div class="adm-aff" id="admAffRoot"></div>
+            <dialog id="admAffDrawer" class="aa-drawer" aria-labelledby="admAffDrawerTitle"></dialog>
           </section>
         </main>
       </div>
@@ -1970,6 +1911,7 @@
     <script src="/app.js?v=28"></script>
     <script src="/portal.js?v=28"></script>
     <script src="/admin-portal.js?v=28"></script>
-    <script src="/affiliate.js?v=30"></script>
+    <script src="/affiliate.js?v=31"></script>
+    <script src="/admin-affiliate.js?v=31"></script>
   </body>
 </html>

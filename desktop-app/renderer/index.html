@@ -16,6 +16,7 @@
     />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="musepool.css" />
+    <link rel="stylesheet" href="vps-connection.css" />
   </head>
   <body>
     <!-- ==================== CUSTOM BRANDED TITLE BAR ==================== -->
@@ -325,123 +326,9 @@
             </div>
           </section>
 
-          <!-- PAGE 3: KONEKSI VPS -->
+          <!-- PAGE 3: KONEKSI VPS (SMART CONNECTION DASHBOARD) -->
           <section class="page" id="page-connection" data-page="connection">
-            <div class="two-col">
-              <div class="card">
-                <div class="card-head">
-                  <div>
-                    <h2>Status Koneksi &amp; Bukti Egress</h2>
-                    <p class="muted">Verifikasi 3-lapis: IP PC vs IP Tunnel vs IP Jendela Muse</p>
-                  </div>
-                </div>
-                <div class="btn-row" style="margin-bottom:14px;">
-                  <button type="button" class="btn btn-primary" id="btnToggleProxy">Hubungkan</button>
-                  <button type="button" class="btn btn-secondary" id="btnCheckIp">Periksa Koneksi (3-Lapis)</button>
-                </div>
-                <div class="metrics-stack">
-                  <div class="metric"><span>IP PC (Lokal)</span><strong id="ipLocal" class="mono">—</strong></div>
-                  <div class="metric"><span>IP Tunnel SOCKS5</span><strong id="ipProxy" class="mono">—</strong></div>
-                  <div class="metric"><span>Negara Keluar</span><strong id="ipCountry">—</strong></div>
-                  <div class="metric"><span>IP Jendela Muse</span><strong id="ipMuse" class="mono">—</strong></div>
-                </div>
-                <div id="egressBox" class="egress-box hidden"></div>
-              </div>
-
-              <form id="proxyForm" class="card" autocomplete="off">
-                <div class="card-head">
-                  <h2>Profil &amp; Pengaturan Server VPS</h2>
-                  <div style="display:flex; gap:6px;">
-                    <button type="button" class="btn btn-secondary btn-sm" id="btnNewVps">+ Profil</button>
-                    <button type="button" class="btn btn-danger-ghost btn-sm" id="btnDelVps">Hapus</button>
-                  </div>
-                </div>
-
-                <div class="form-grid">
-                  <label class="field">
-                    <span>Profil Aktif</span>
-                    <select id="vpsProfileSelect" class="input"></select>
-                  </label>
-                  <label class="field">
-                    <span>Nama Profil</span>
-                    <input id="vpsProfileName" class="input" type="text" placeholder="VPS Singapura" />
-                  </label>
-                  <label class="field span-2">
-                    <span>Mode Koneksi VPS</span>
-                    <select id="connectionMode" class="input">
-                      <option value="ssh">SSH Tunnel (TCP — Browsing &amp; Chat)</option>
-                      <option value="socks5udp">VPS Suara 2-Arah (SOCKS5 TCP + UDP — WebRTC Mic/Speaker tanpa bocor IP)</option>
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>Alamat Server (IP VPS)</span>
-                    <input id="vpsIp" class="input mono" type="text" placeholder="43.128.109.56" />
-                  </label>
-                  <label class="field ssh-only" id="wrapSshPort">
-                    <span>Port SSH</span>
-                    <input id="sshPort" class="input mono" type="number" value="22" />
-                  </label>
-                  <label class="field ssh-only" id="wrapSshUser">
-                    <span>Nama Pengguna Server</span>
-                    <input id="sshUser" class="input mono" type="text" value="root" />
-                  </label>
-                  <label class="field ssh-only" id="wrapSshAuth">
-                    <span>Metode Autentikasi</span>
-                    <select id="sshAuth" class="input">
-                      <option value="password">Password SSH</option>
-                      <option value="privateKey">Private Key (.pem/.key)</option>
-                    </select>
-                  </label>
-                  <label class="field span-2 ssh-only" id="wrapPass">
-                    <span>Password SSH</span>
-                    <input id="sshPassword" class="input" type="password" />
-                  </label>
-                  <label class="field span-2 hidden ssh-only" id="wrapKey">
-                    <span>File Private Key</span>
-                    <div style="display:flex; gap:6px;">
-                      <input id="privateKeyPath" class="input mono" type="text" readonly />
-                      <button type="button" class="btn btn-secondary btn-sm" id="btnPickKey">Browse</button>
-                    </div>
-                  </label>
-                  <label class="field span-2 hidden ssh-only" id="wrapKeyPass">
-                    <span>Passphrase Key (Opsional)</span>
-                    <input id="keyPassphrase" class="input" type="password" />
-                  </label>
-                  <label class="field hidden udp-only" id="wrapUdpPort">
-                    <span>Port Relay UDP/TCP</span>
-                    <input id="udpPort" class="input mono" type="number" value="10808" />
-                  </label>
-                  <label class="field hidden udp-only" id="wrapUdpUser">
-                    <span>Username Relay</span>
-                    <input id="udpUser" class="input mono" type="text" value="arva" />
-                  </label>
-                  <label class="field hidden udp-only" id="wrapUdpPass">
-                    <span>Password Relay</span>
-                    <input id="udpPassword" class="input" type="password" placeholder="Password dari setup-udp-proxy.sh" />
-                  </label>
-                  <label class="field">
-                    <span>Port Lokal SOCKS5</span>
-                    <input id="localPort" class="input mono" type="number" value="1080" />
-                  </label>
-                  <label class="field">
-                    <span>Maks Jendela Muse (0 = tanpa batas)</span>
-                    <input id="museMaxWindows" class="input" type="number" min="0" value="0" />
-                  </label>
-                  <label class="field">
-                    <span>Auto-Tutup Idle (menit)</span>
-                    <input id="museIdleMinutes" class="input" type="number" min="0" max="120" value="10" />
-                  </label>
-                  <label class="field">
-                    <span>URL Daftar Muse</span>
-                    <input id="museSignupUrl" class="input" type="url" value="https://muse.ai/join" />
-                  </label>
-                </div>
-
-                <div style="margin-top:16px; display:flex; justify-content:flex-end;">
-                  <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
-                </div>
-              </form>
-            </div>
+            <div class="vps-dash" id="vpsDashRoot"></div>
           </section>
 
           <!-- PAGE 4: LISENSI & PENGATURAN -->
@@ -557,8 +444,11 @@
     </div>
 
     <dialog id="mpDialog" class="mp-dialog" aria-modal="true"></dialog>
+    <dialog id="vpsDrawer" class="vps-drawer" aria-labelledby="vpsDrawerTitle"></dialog>
+    <dialog id="vpsModal" class="vps-modal"></dialog>
     <div id="toastBox" class="toast-box"></div>
     <script src="app.js"></script>
     <script src="musepool.js"></script>
+    <script src="vps-connection.js"></script>
   </body>
 </html>

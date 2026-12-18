@@ -83,13 +83,14 @@
     return Math.abs(h);
   }
 
-  function resolveTechAvatarSrc(avatar, accountIdOrName) {
-    const raw = String(avatar || "").trim();
+  function resolveTechAvatarSrc(avatar) {
+    if (typeof window.__arvaResolveAvatar === "function") {
+      return window.__arvaResolveAvatar(avatar).src;
+    }
+    const raw = String(avatar || "muse").trim();
     if (raw.startsWith("data:image/")) return raw;
     if (TECH_AVATARS.includes(raw)) return `assets/avatar_${raw}.webp`;
-    // Deterministic Tech Avatar portrait per account when avatar is unset or default mascot
-    const pick = TECH_AVATARS[hashString(accountIdOrName || "muse") % TECH_AVATARS.length];
-    return `assets/avatar_${pick}.webp`;
+    return "assets/muse-mascot.png";
   }
 
   function normalizeToken(raw) {
@@ -834,21 +835,25 @@
             ? `<button type="button" class="mp-btn mp-btn-sm mp-retry-one" data-msg-id="${esc(m.id)}" data-account-id="${esc(m.senderId)}" data-skill-id="${esc(m.skillId || "")}" data-prompt="${esc(m.originalPrompt || "")}">Coba ulang ${esc(m.senderName)}</button>`
             : "";
 
+          const liveSenderAcc = !isUser && m.senderId ? allAccounts.find((a) => a.id === m.senderId) : null;
+          const liveAvatarVal = liveSenderAcc && liveSenderAcc.avatar !== undefined ? liveSenderAcc.avatar : m.senderAvatar;
+          const liveSenderName = liveSenderAcc?.label || m.senderName;
+
           return `
             <div class="mp-msg ${isUser ? "is-user" : "is-muse"} ${isErr ? "is-error" : ""}">
               ${
                 !isUser
-                  ? `<span class="mp-avatar is-sm">
-                       <img src="${esc(resolveTechAvatarSrc(m.senderAvatar, m.senderId || m.senderName))}" alt="" />
+                  ? `<button type="button" class="mp-avatar is-sm mp-open-private-muse" data-account-id="${esc(m.senderId)}" title="Buka browser private ${esc(liveSenderName)}">
+                       <img src="${esc(resolveTechAvatarSrc(liveAvatarVal))}" alt="${esc(liveSenderName)}" />
                        <span class="mp-avatar-dot ${isThinking ? "is-busy" : isErr ? "is-err" : "is-ready"}"></span>
-                     </span>`
+                     </button>`
                   : ""
               }
               <div class="mp-bubble">
                 ${
                   !isUser
                     ? `<div class="mp-bubble-head">
-                         <span class="mp-bubble-sender">${esc(m.senderName)}</span>
+                         <button type="button" class="mp-bubble-sender mp-open-private-muse" data-account-id="${esc(m.senderId)}" title="Buka browser private ${esc(liveSenderName)}">${esc(liveSenderName)}</button>
                          ${skillObj ? `<span class="mp-bubble-skill">${esc(skillObj.name)}</span>` : ""}
                        </div>`
                     : ""
@@ -1344,6 +1349,14 @@
     );
     feed.querySelectorAll(".mp-reveal-video").forEach((b) =>
       b.addEventListener("click", () => void mp.revealMedia(b.dataset.path))
+    );
+    feed.querySelectorAll(".mp-open-private-muse").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const accountId = b.dataset.accountId;
+        if (!accountId || typeof api?.openMuseAccount !== "function") return;
+        const r = await api.openMuseAccount(accountId);
+        if (!r?.ok) notify(r?.message || "Gagal membuka jendela browser private akun Muse.");
+      })
     );
     feed.querySelectorAll(".mp-retry-one").forEach((b) =>
       b.addEventListener("click", async () => {
