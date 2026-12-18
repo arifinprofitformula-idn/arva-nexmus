@@ -758,15 +758,23 @@
       activeHash === "admin-orders" || activeHash === "admin-portal" || activeHash === "admin-affiliate";
     $("sidebarFooterConn")?.classList.toggle("hidden", !isAdmin || onAdminPage);
 
-    // Auto-open Member Area for regular customers (and enforce restriction if on blocked hash)
+    // Auto-open Member Area for regular customers (honor valid deep-link hash like #bonuses or #bonuses/mod/lsn)
     const currentHash = window.location.hash.replace(/^#/, "");
+    const baseHash = currentHash.split("/")[0];
+    const validMemberPages = ["my-licenses", "buy-license", "bonuses", "affiliate", "install", "backup", "settings"];
     if (!portalState.initializedDefaultTab) {
       portalState.initializedDefaultTab = true;
       if (!isAdmin) {
-        const target = isRestricted && currentHash === "settings" ? "settings" : "my-licenses";
+        const target = isRestricted
+          ? baseHash === "settings"
+            ? "settings"
+            : "my-licenses"
+          : validMemberPages.includes(baseHash)
+            ? baseHash
+            : "my-licenses";
         goToPage(target, { silent: true });
       }
-    } else if (isRestricted && currentHash && !allowedPages.includes(currentHash)) {
+    } else if (isRestricted && baseHash && !allowedPages.includes(baseHash)) {
       goToPage("my-licenses", { silent: true });
     }
 
@@ -812,8 +820,12 @@
       $("memberOrdersList").innerHTML = ordersHtml;
     }
 
-    // Render Nexmus Academy
-    renderLms(d);
+    // Render Nexmus Academy (v3 dedicated module)
+    if (typeof window.__arvaAcademyOnDashboard === "function") {
+      window.__arvaAcademyOnDashboard(d);
+    } else {
+      renderLms(d);
+    }
     updateOrderCalculator();
 
     // Update Academy teaser count on Produk & Lisensi

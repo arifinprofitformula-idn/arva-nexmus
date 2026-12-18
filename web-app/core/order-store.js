@@ -11,6 +11,7 @@ const BONUSES_FILE = path.join(APP_DIR, "bonuses.json");
 const LMS_PROGRESS_FILE = path.join(APP_DIR, "lms-progress.json");
 const ACADEMY_SETTINGS_FILE = path.join(APP_DIR, "academy-settings.json");
 const ACADEMY_ENTITLEMENTS_FILE = path.join(APP_DIR, "academy-entitlements.json");
+const ACADEMY_MEMBER_STATE_FILE = path.join(APP_DIR, "academy-member-state.json");
 const PROOFS_DIR = path.join(APP_DIR, "proofs");
 
 const DEFAULT_ACADEMY_SETTINGS = {
@@ -222,9 +223,10 @@ function normalizeLessonItem(raw, idx = 0) {
     }))
     .filter((d) => d.url);
   let type = String(raw?.type || "").trim().toLowerCase();
-  if (!["video", "text", "hybrid"].includes(type)) {
+  if (!["video", "text", "download", "hybrid"].includes(type)) {
     if (videoUrl && contentText) type = "hybrid";
     else if (videoUrl) type = "video";
+    else if (downloads.length && !contentText) type = "download";
     else type = "text";
   }
   return {
@@ -238,16 +240,18 @@ function normalizeLessonItem(raw, idx = 0) {
   };
 }
 
+const DEFAULT_TOPIC_ICONS = ["book", "users", "mail", "check", "film", "audio", "chart"];
+
 function normalizeBonusModule(b, idx = 0) {
   const defaultTier = idx < 2 ? "basic" : "vip";
   const accessTier = b?.accessTier === "vip" || b?.accessTier === "basic" ? b.accessTier : defaultTier;
   const status = ["ready", "preparing", "auto"].includes(b?.status) ? b.status : "auto";
+  const icon = DEFAULT_TOPIC_ICONS.includes(b?.icon) ? b.icon : DEFAULT_TOPIC_ICONS[idx % DEFAULT_TOPIC_ICONS.length];
 
   let lessons = [];
   if (Array.isArray(b?.lessons)) {
     lessons = b.lessons.map((l, i) => normalizeLessonItem(l, i));
   } else if (String(b?.videoUrl || "").trim() || String(b?.resourceUrl || "").trim()) {
-    // Seamless migration from legacy 1-video module format
     lessons = [
       normalizeLessonItem(
         {
@@ -273,6 +277,7 @@ function normalizeBonusModule(b, idx = 0) {
   return {
     id: String(b?.id || `b${idx + 1}`),
     number: Number(b?.number) || idx + 1,
+    icon,
     category: String(b?.category || "Materi").trim().slice(0, 40),
     duration: String(b?.duration || "").trim().slice(0, 30),
     title: String(b?.title || `Modul ${idx + 1}`).trim().slice(0, 140),
@@ -399,6 +404,95 @@ function toggleUserLmsProgress(userId, moduleId) {
   ensureAppDir();
   fs.writeFileSync(LMS_PROGRESS_FILE, JSON.stringify(map, null, 2), "utf8");
   return { ok: true, completed, completedIds: map[userId] };
+}
+
+function loadAcademyMemberStateMap() {
+  ensureAppDir();
+  if (!fs.existsSync(ACADEMY_MEMBER_STATE_FILE)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(ACADEMY_MEMBER_STATE_FILE, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAcademyMemberStateMap(map) {
+  ensureAppDir();
+  fs.writeFileSync(ACADEMY_MEMBER_STATE_FILE, JSON.stringify(map, null, 2), "utf8");
+}
+
+function getUserAcademyState(userId) {
+  const empty = { lastOpened: null, positions: {}, notes: {} };
+  if (!userId) return empty;
+  const map = loadAcademyMemberStateMap();
+  const entry = map[userId];
+  if (!entry || typeof entry !== "object") return empty;
+  return {
+    lastOpened: entry.lastOpened && typeof entry.lastOpened === "object" ? entry.lastOpened : null,
+    positions: entry.positions && typeof entry.positions === "object" ? entry.positions : {},
+    notes: entry.notes && typeof entry.notes === "object" ? entry.notes : {},
+  };
+}
+
+function saveUserPlaybackPosition(userId, { moduleId, lessonId, seconds = 0, duration = 0, videoHash = "" } = {}) {
+  if (!userId || !moduleId || !lessonId) return { ok: false, message: "Parameter tidak lengkap." };
+  const map = loadAcademyMemberStateMap();
+  const cur = getUserAcademyState(userId);
+  const key = `${moduleId}::${lessonId}`;
+  const sec = Number.isFinite(Number(seconds)) && Number(seconds) > 0 ? Math.round(Number(seconds) * 10) / 10 : 0;
+  const dur = Number.isFinite(Number(duration)) && Number(duration) > 0 ? Math.round(Number(duration) * 10) / 10 : 0;
+  const effectiveSec = dur > 0 && sec >= dur - 0.5 ? 0 : sec;
+  const now = new Date().toISOString();
+
+  cur.lastOpened = { moduleId, lessonId, updatedAt: now };
+  cur.positions[key] = {
+    seconds: effectiveSec,
+    duration: dur,
+    videoHash: String(videoHash || "").slice(0, 64),
+    updatedAt: now,
+  };
+  map[userId] = cur;
+  saveAcademyMemberStateMap(map);
+  return { ok: true, lastOpened: cur.lastOpened, position: cur.positions[key] };
+}
+
+function addUserAcademyNote(userId, { moduleId, lessonId, text, timestampSec = null } = {}) {
+  if (!userId || !moduleId || !lessonId) return { ok: false, message: "Parameter tidak lengkap." };
+  const clean = String(text || "").trim().slice(0, 2000);
+  if (!clean) return { ok: false, message: "Isi catatan tidak boleh kosong." };
+  const map = loadAcademyMemberStateMap();
+  const cur = getUserAcademyState(userId);
+  const key = `${moduleId}::${lessonId}`;
+  const list = Array.isArray(cur.notes[key]) ? cur.notes[key] : [];
+  const tsVal =
+    timestampSec !== null && timestampSec !== undefined && Number.isFinite(Number(timestampSec)) && Number(timestampSec) >= 0
+      ? Math.floor(Number(timestampSec))
+      : null;
+  const note = {
+    id: `note_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`,
+    text: clean,
+    timestampSec: tsVal,
+    createdAt: new Date().toISOString(),
+  };
+  list.unshift(note);
+  cur.notes[key] = list.slice(0, 100);
+  map[userId] = cur;
+  saveAcademyMemberStateMap(map);
+  return { ok: true, note, notes: cur.notes[key] };
+}
+
+function deleteUserAcademyNote(userId, { moduleId, lessonId, noteId } = {}) {
+  if (!userId || !moduleId || !lessonId || !noteId) return { ok: false, message: "Parameter tidak lengkap." };
+  const map = loadAcademyMemberStateMap();
+  const cur = getUserAcademyState(userId);
+  const key = `${moduleId}::${lessonId}`;
+  const list = Array.isArray(cur.notes[key]) ? cur.notes[key] : [];
+  const next = list.filter((n) => n.id !== noteId);
+  cur.notes[key] = next;
+  map[userId] = cur;
+  saveAcademyMemberStateMap(map);
+  return { ok: true, notes: next };
 }
 
 function getCatalog() {
@@ -1813,6 +1907,10 @@ module.exports = {
   updateBonusModule,
   getUserLmsProgress,
   toggleUserLmsProgress,
+  getUserAcademyState,
+  saveUserPlaybackPosition,
+  addUserAcademyNote,
+  deleteUserAcademyNote,
   findOrderByCode,
   findOrderByIdempotencyKey,
   findOrderByExternalId,

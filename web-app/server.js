@@ -1155,6 +1155,15 @@ app.get("/api/member/dashboard", (req, res) => {
     };
   });
 
+  const rawState = orderStore.getUserAcademyState(uid);
+  const allowedModMap = new Map(safeBonuses.filter((m) => !m.locked && !m.isPreparing).map((m) => [m.id, m]));
+  let safeLastOpened = null;
+  if (rawState.lastOpened && allowedModMap.has(rawState.lastOpened.moduleId)) {
+    const lm = allowedModMap.get(rawState.lastOpened.moduleId);
+    const hasL = (lm.lessons || []).some((l) => l.id === rawState.lastOpened.lessonId);
+    if (hasL) safeLastOpened = rawState.lastOpened;
+  }
+
   res.json({
     ok: true,
     user: {
@@ -1170,6 +1179,11 @@ app.get("/api/member/dashboard", (req, res) => {
     academyTier: userAcademyTier,
     hasAcademyVip,
     academySettings: rawCatalog.academySettings,
+    academyState: {
+      lastOpened: safeLastOpened,
+      positions: rawState.positions || {},
+      notes: rawState.notes || {},
+    },
     licenses,
     orders,
     lmsCompletedIds: orderStore.getUserLmsProgress(uid),
@@ -1180,6 +1194,78 @@ app.get("/api/member/dashboard", (req, res) => {
     paymentInfo: auth.getPaymentInfo(),
     releases: loadDesktopReleases(),
   });
+});
+
+function checkUserAcademyModuleAccess(req, moduleId, lessonId = "") {
+  const uid = req.user.userId;
+  const isAdmin = req.user.role === "admin";
+  const licenses = licenseStore.listLicensesByUser(uid);
+  const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
+  const hasAcademyVip = isAdmin || orderStore.getUserAcademyTier(uid) === "vip";
+  const mod = orderStore.loadBonuses().find((m) => m.id === moduleId);
+  if (!mod) return { ok: false, status: 404, message: "Modul tidak ditemukan." };
+  if (!isAdmin && mod.isPreparing) {
+    return { ok: false, status: 403, message: "Modul ini sedang disiapkan dan belum tersedia." };
+  }
+  if (!isAdmin && !hasActiveLicense) {
+    return { ok: false, status: 403, message: "Lisensi aktif diperlukan untuk membuka materi." };
+  }
+  if (!isAdmin && mod.accessTier === "vip" && !hasAcademyVip) {
+    return { ok: false, status: 403, message: "Modul ini khusus member VIP Premium." };
+  }
+  if (lessonId) {
+    const lesson = (mod.lessons || []).find((l) => l.id === lessonId);
+    if (!lesson) return { ok: false, status: 404, message: "Materi tidak ditemukan di dalam modul." };
+    return { ok: true, mod, lesson };
+  }
+  return { ok: true, mod, lesson: null };
+}
+
+app.get("/api/member/academy/modules/:moduleId", (req, res) => {
+  const chk = checkUserAcademyModuleAccess(req, req.params.moduleId);
+  if (!chk.ok) return res.status(chk.status).json({ ok: false, message: chk.message });
+  res.json({ ok: true, module: chk.mod });
+});
+
+app.post("/api/member/academy/position", (req, res) => {
+  const { moduleId, lessonId, seconds, duration, videoHash } = req.body || {};
+  const chk = checkUserAcademyModuleAccess(req, moduleId, lessonId);
+  if (!chk.ok) return res.status(chk.status).json({ ok: false, message: chk.message });
+  const r = orderStore.saveUserPlaybackPosition(req.user.userId, {
+    moduleId,
+    lessonId,
+    seconds,
+    duration,
+    videoHash,
+  });
+  res.json(r);
+});
+
+app.post("/api/member/academy/notes", (req, res) => {
+  const { moduleId, lessonId, text, timestampSec } = req.body || {};
+  const chk = checkUserAcademyModuleAccess(req, moduleId, lessonId);
+  if (!chk.ok) return res.status(chk.status).json({ ok: false, message: chk.message });
+  const r = orderStore.addUserAcademyNote(req.user.userId, {
+    moduleId,
+    lessonId,
+    text,
+    timestampSec,
+  });
+  if (!r.ok) return res.status(400).json(r);
+  res.json(r);
+});
+
+app.delete("/api/member/academy/notes/:noteId", (req, res) => {
+  const moduleId = String(req.query?.moduleId || req.body?.moduleId || "");
+  const lessonId = String(req.query?.lessonId || req.body?.lessonId || "");
+  const chk = checkUserAcademyModuleAccess(req, moduleId, lessonId);
+  if (!chk.ok) return res.status(chk.status).json({ ok: false, message: chk.message });
+  const r = orderStore.deleteUserAcademyNote(req.user.userId, {
+    moduleId,
+    lessonId,
+    noteId: req.params.noteId,
+  });
+  res.json(r);
 });
 
 app.post("/api/member/academy/upgrade-vip", (req, res) => {

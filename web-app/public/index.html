@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/affiliate.css?v=30" />
     <link rel="stylesheet" href="/admin-affiliate.css?v=31" />
+    <link rel="stylesheet" href="/academy.css?v=36" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
@@ -1273,147 +1274,9 @@
             </div>
           </section>
 
-          <!-- ==================== MEMBER PAGE 3: NEXMUS ACADEMY (BONUS MEMBER) ==================== -->
+          <!-- ==================== MEMBER PAGE 3: NEXMUS ACADEMY (v3 REDESIGN) ==================== -->
           <section class="page" id="page-bonuses" data-page="bonuses">
-            <div class="portal-stack">
-              <!-- Academy Header -->
-              <article class="card academy-header-card">
-                <div style="flex:1; min-width:240px;">
-                  <div class="portal-eyebrow" id="academyEyebrow">Nexmus Academy · Bonus Member</div>
-                  <h2 id="academyHeading" style="margin:6px 0 0; font-family:var(--font-display); font-size:22px;">Materi sedang disiapkan</h2>
-                  <p class="card-desc" id="bonusAccessNotice" style="margin-top:6px;">Memeriksa ketersediaan materi dan status lisensi Anda…</p>
-                </div>
-
-                <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                  <!-- Progress Box: ONLY shown when playable videos > 0 and user has access -->
-                  <div class="lms-progress-box hidden" id="lmsProgressBox">
-                    <div class="lms-progress-meta">
-                      <span>Progres Belajar</span>
-                      <strong id="lmsProgressText">0 / 0 Selesai</strong>
-                    </div>
-                    <div class="lms-progress-track">
-                      <div class="lms-progress-fill" id="lmsProgressFill" style="width:0%;"></div>
-                    </div>
-                  </div>
-
-                  <!-- Primary CTA (Start/Continue or Buy License) -->
-                  <div id="academyHeaderCta"></div>
-
-                  <!-- Admin Manage Mode Toggle (keeps member view clean) -->
-                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btnToggleAcademyAdmin" aria-pressed="false">
-                    Kelola materi
-                  </button>
-                </div>
-              </article>
-
-              <!-- VIP PREMIUM UPGRADE BANNER (for Basic license members) -->
-              <article class="card academy-vip-banner hidden" id="academyVipBanner">
-                <div class="academy-vip-banner-copy">
-                  <span class="academy-tier-pill tier-vip">VIP Premium</span>
-                  <h3 id="academyVipBannerTitle" style="margin:6px 0 4px; font-family:var(--font-display); font-size:18px;">Upgrade VIP Premium — NEXMUS Academy</h3>
-                  <p id="academyVipBannerDesc" class="card-desc" style="margin:0;"></p>
-                </div>
-                <div class="academy-vip-banner-action">
-                  <div class="academy-vip-price-wrap">
-                    <span class="academy-vip-price-label">Sekali bayar · Lifetime</span>
-                    <strong class="academy-vip-price" id="academyVipPriceText">Rp 199.000</strong>
-                  </div>
-                  <button type="button" class="btn btn-primary" id="btnUpgradeAcademyVip">Upgrade VIP Premium &rarr;</button>
-                </div>
-              </article>
-
-              <!-- ADMIN TOOLBAR & VIP PRICE CONFIG (only visible in Admin Manage Mode) -->
-              <article class="card academy-admin-bar hidden" id="academyAdminBar">
-                <div class="academy-admin-bar-top">
-                  <div>
-                    <strong style="font-family:var(--font-display); font-size:15px;">Mode Kelola Kurikulum &amp; Harga VIP</strong>
-                    <p class="card-desc" style="margin:2px 0 0; font-size:12.5px;">Tambah modul baru, atur akses Basic / VIP Premium, dan isi multi-materi (Video, Teks Halaman, &amp; Link Download).</p>
-                  </div>
-                  <button type="button" class="btn btn-primary btn-sm" id="btnAdminAddBonusModule">+ Tambah Modul</button>
-                </div>
-                <form id="adminAcademyVipForm" class="academy-admin-vip-form" autocomplete="off">
-                  <div class="field" style="margin:0;">
-                    <label for="adminVipTitle">Nama Paket Upgrade VIP</label>
-                    <input id="adminVipTitle" class="input" type="text" placeholder="Upgrade VIP Premium — NEXMUS Academy" />
-                  </div>
-                  <div class="field" style="margin:0;">
-                    <label for="adminVipPrice">Harga Upgrade VIP (Rp)</label>
-                    <input id="adminVipPrice" class="input" type="number" min="10000" step="1000" placeholder="199000" />
-                  </div>
-                  <div class="field" style="margin:0; grid-column:1 / -1;">
-                    <label for="adminVipDesc">Deskripsi Singkat Paket VIP</label>
-                    <input id="adminVipDesc" class="input" type="text" placeholder="Buka akses penuh seluruh modul VIP Premium..." />
-                  </div>
-                  <div style="grid-column:1 / -1; display:flex; justify-content:flex-end;">
-                    <button type="submit" class="btn btn-secondary btn-sm" id="btnSaveAdminVipSettings">Simpan Pengaturan VIP</button>
-                  </div>
-                </form>
-              </article>
-
-              <!-- VIEW A: ACADEMY MODULE CATALOG (3/2/1 RESPONSIVE GRID) -->
-              <div id="lmsCatalogView">
-                <div id="memberBonusesGrid" class="portal-trio"></div>
-              </div>
-
-              <!-- VIEW B: FULL LMS MULTI-LESSON COURSE PLAYER -->
-              <div id="lmsPlayerView" class="hidden">
-                <div class="lms-player-toolbar">
-                  <button type="button" class="btn btn-secondary btn-sm" id="btnLmsBackToGrid">
-                    &larr; Kembali ke Daftar Modul
-                  </button>
-                  <span class="lms-player-counter" id="lmsPlayerCounter">Modul 1</span>
-                  <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-secondary btn-sm hidden" id="btnLmsAdminEditCurrent">Edit Modul &amp; Materi</button>
-                    <button type="button" class="btn btn-secondary btn-sm lms-theater-toggle" id="btnLmsTheaterMode">Mode Penuh</button>
-                  </div>
-                </div>
-
-                <div class="lms-workspace" id="lmsWorkspace">
-                  <!-- Left / Main: Video Stage + Text Guide + Download Menu -->
-                  <div class="lms-stage-col">
-                    <div class="lms-video-stage" id="lmsVideoStage"></div>
-
-                    <div class="card lms-lesson-card">
-                      <div class="lms-lesson-actions">
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnLmsPrev">&larr; Sebelumnya</button>
-                        <button type="button" class="btn btn-primary btn-sm" id="btnLmsToggleComplete">Tandai Selesai</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnLmsNext">Berikutnya &rarr;</button>
-                      </div>
-
-                      <div class="lms-lesson-meta">
-                        <span class="badge badge-neutral" id="lmsLessonCategory">Materi</span>
-                        <span class="academy-tier-pill tier-basic" id="lmsLessonTierBadge">Basic</span>
-                        <span class="badge badge-neutral" id="lmsLessonTypeBadge">Video</span>
-                        <span class="lms-lesson-duration" id="lmsLessonDuration"></span>
-                      </div>
-                      <h2 id="lmsLessonTitle" class="lms-lesson-title">Judul Materi</h2>
-                      <p id="lmsLessonDesc" class="lms-lesson-desc"></p>
-
-                      <!-- Halaman Teks Panduan -->
-                      <div id="lmsLessonContent" class="lms-article-body hidden"></div>
-
-                      <!-- Menu Download Pelengkap -->
-                      <div id="lmsDownloadsBox" class="lms-downloads-box hidden">
-                        <div class="lms-downloads-head">
-                          <strong>Menu Download Pelengkap</strong>
-                          <span id="lmsDownloadsCount">0 file</span>
-                        </div>
-                        <div id="lmsDownloadsList" class="lms-downloads-list"></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Right / Bottom: Module Lessons Playlist -->
-                  <aside class="card lms-playlist-col" aria-label="Daftar materi dalam modul">
-                    <div class="lms-playlist-head">
-                      <h3 id="lmsPlaylistHeading">Materi dalam Modul</h3>
-                      <span id="lmsPlaylistDone">0/0</span>
-                    </div>
-                    <div id="lmsPlaylistItems" class="lms-playlist-items"></div>
-                  </aside>
-                </div>
-              </div>
-            </div>
+            <div id="academyAppMount" class="ac-root"></div>
           </section>
 
           <!-- ==================== ADMIN PAGE 1: PESANAN MASUK ==================== -->
@@ -1993,11 +1856,59 @@
       </div>
     </div>
 
+    <!-- ==================== NEXMUS ACADEMY RIGHT DRAWER (ADMIN / VIP) ==================== -->
+    <dialog id="acDrawerDialog" class="ac-drawer" aria-labelledby="acDrawerHeading"></dialog>
+
+    <!-- ==================== DEDICATED RUANG BELAJAR (FULL-VIEWPORT SHELL) ==================== -->
+    <div id="acLearningRoom" class="lr-shell-overlay hidden" role="region" aria-label="Ruang belajar Nexmus Academy">
+      <header class="lr-header">
+        <div class="lr-brand">
+          <img src="/icons/icon-192.png" alt="Arva Nexmus" />
+          <div class="lr-brand-txt">Nexmus <span>Academy</span></div>
+        </div>
+        <div class="lr-header-tools">
+          <button type="button" class="ac-btn" data-lr-back aria-label="Kembali ke Academy">
+            <span>&larr;</span><span class="lr-word">Kembali ke Academy</span>
+          </button>
+          <button type="button" class="ac-btn" id="lrFocusBtn" aria-label="Mode fokus" aria-pressed="false"></button>
+          <button type="button" class="ac-btn ac-btn-square" id="lrThemeBtn" aria-label="Ganti tema" title="Ganti tema"></button>
+        </div>
+      </header>
+      <main class="lr-main">
+        <div class="lr-crumbs">
+          <button type="button" class="ac-btn" data-lr-back>&larr; Nexmus Academy</button>
+          <span>/</span>
+          <b id="lrCrumbMod">Modul</b>
+        </div>
+        <div class="lr-layout">
+          <div>
+            <div id="lrStageMount" class="lr-screen"></div>
+            <div class="lr-commands">
+              <div style="min-width:0; flex:1;">
+                <div id="lrMeta" class="lr-eye"></div>
+                <h1 id="lrTitle"></h1>
+              </div>
+              <div id="lrRateMount"></div>
+            </div>
+            <div id="lrMobileSteps" class="lr-mobile-steps"></div>
+            <section id="lrTabBox" class="ac-box lr-tabbox">
+              <div id="lrTabBar" class="lr-tabbar"></div>
+              <div id="lrTabPanel" class="lr-panel"></div>
+            </section>
+          </div>
+          <aside id="lrSide" class="ac-box lr-side" aria-label="Daftar materi modul"></aside>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="lrMobileModal" class="lr-modal-dialog" aria-label="Daftar materi modul"></dialog>
+
     <script src="/qr.js"></script>
-    <script src="/app.js?v=33"></script>
-    <script src="/portal.js?v=33"></script>
-    <script src="/admin-portal.js?v=33"></script>
-    <script src="/affiliate.js?v=33"></script>
-    <script src="/admin-affiliate.js?v=33"></script>
+    <script src="/app.js?v=34"></script>
+    <script src="/portal.js?v=34"></script>
+    <script src="/academy.js?v=36"></script>
+    <script src="/admin-portal.js?v=34"></script>
+    <script src="/affiliate.js?v=34"></script>
+    <script src="/admin-affiliate.js?v=34"></script>
   </body>
 </html>
