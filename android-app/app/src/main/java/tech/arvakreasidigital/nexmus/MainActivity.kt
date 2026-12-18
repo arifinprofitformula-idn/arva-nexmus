@@ -1578,6 +1578,7 @@ class MainActivity : AppCompatActivity() {
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_AVATAR, acc.avatar)
                     putExtra(MuseBrowserActivity.EXTRA_TARGET_URL, url)
+                    putExtra(MuseBrowserActivity.EXTRA_DESKTOP_MODE, signup)
                 }
                 startActivity(intent)
             } finally {

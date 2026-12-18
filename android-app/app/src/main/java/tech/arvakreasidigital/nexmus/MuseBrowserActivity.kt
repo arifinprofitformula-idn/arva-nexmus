@@ -28,6 +28,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import tech.arvakreasidigital.nexmus.databinding.ActivityMuseBrowserBinding
@@ -39,6 +41,58 @@ class MuseBrowserActivity : AppCompatActivity() {
         const val EXTRA_ACCOUNT_LABEL = "account_label"
         const val EXTRA_ACCOUNT_AVATAR = "account_avatar"
         const val EXTRA_TARGET_URL = "target_url"
+        const val EXTRA_DESKTOP_MODE = "desktop_mode"
+
+        private const val CHROME_MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        private const val CHROME_DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        private val BLOCKED_STORE_HOSTS = setOf(
+            "play.google.com",
+            "apps.apple.com",
+            "itunes.apple.com"
+        )
+
+        private const val DESKTOP_SPOOF_JS = """
+            (function() {
+              if (window.__arvaDesktopSpoofInstalled) return;
+              window.__arvaDesktopSpoofInstalled = true;
+              try {
+                Object.defineProperty(navigator, 'platform', { get: function() { return 'Win32'; }, configurable: true });
+              } catch (_) {}
+              try {
+                Object.defineProperty(navigator, 'maxTouchPoints', { get: function() { return 0; }, configurable: true });
+              } catch (_) {}
+              try {
+                var brands = [
+                  { brand: 'Google Chrome', version: '131' },
+                  { brand: 'Chromium', version: '131' },
+                  { brand: 'Not_A Brand', version: '24' }
+                ];
+                var uaData = {
+                  brands: brands,
+                  mobile: false,
+                  platform: 'Windows',
+                  getHighEntropyValues: function(hints) {
+                    return Promise.resolve({
+                      brands: brands,
+                      mobile: false,
+                      platform: 'Windows',
+                      platformVersion: '15.0.0',
+                      architecture: 'x86',
+                      bitness: '64',
+                      model: '',
+                      uaFullVersion: '131.0.6778.200',
+                      fullVersionList: brands.map(function(b) { return { brand: b.brand, version: b.version + '.0.0.0' }; })
+                    });
+                  },
+                  toJSON: function() { return { brands: brands, mobile: false, platform: 'Windows' }; }
+                };
+                Object.defineProperty(navigator, 'userAgentData', { get: function() { return uaData; }, configurable: true });
+              } catch (_) {}
+            })();
+        """
 
         private val ALLOWED_SUFFIXES = listOf(
             "muse.ai",
@@ -217,11 +271,15 @@ class MuseBrowserActivity : AppCompatActivity() {
         val accountLabel = intent.getStringExtra(EXTRA_ACCOUNT_LABEL) ?: "Muse"
         val accountAvatar = intent.getStringExtra(EXTRA_ACCOUNT_AVATAR) ?: AvatarManager.DEFAULT_AVATAR
         val targetUrl = intent.getStringExtra(EXTRA_TARGET_URL) ?: "https://muse.ai/"
+        val desktopMode = intent.getBooleanExtra(EXTRA_DESKTOP_MODE, false)
 
         AvatarManager.bindCircularAvatar(binding.ivBrowserAvatar, this, accountAvatar)
         binding.tvBrowserTitle.text = accountLabel
-        binding.tvBrowserSubtitle.text =
+        binding.tvBrowserSubtitle.text = if (desktopMode) {
+            "Mode Daftar Desktop · Anti-Bocor · Server ${SshSocksProxy.maskAddress(SshSocksProxy.getActiveVpsIp())}"
+        } else {
             "Terisolasi · Anti-Bocor · Server ${SshSocksProxy.maskAddress(SshSocksProxy.getActiveVpsIp())}"
+        }
 
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         runCatching {
@@ -248,6 +306,15 @@ class MuseBrowserActivity : AppCompatActivity() {
                     setOf("*")
                 )
             }
+            if (desktopMode) {
+                runCatching {
+                    WebViewCompat.addDocumentStartJavaScript(
+                        webView,
+                        DESKTOP_SPOOF_JS,
+                        setOf("*")
+                    )
+                }
+            }
         }
 
         webView.settings.apply {
@@ -260,10 +327,30 @@ class MuseBrowserActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             loadWithOverviewMode = true
             useWideViewPort = true
+            if (desktopMode) {
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+            }
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString =
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            userAgentString = if (desktopMode) CHROME_DESKTOP_UA else CHROME_MOBILE_UA
+        }
+
+        // Native Chromium Client Hints (Sec-CH-UA-Mobile: ?0, Sec-CH-UA-Platform: "Windows") khusus mode daftar desktop
+        if (desktopMode && WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            runCatching {
+                val meta = UserAgentMetadata.Builder()
+                    .setMobile(false)
+                    .setPlatform("Windows")
+                    .setPlatformVersion("15.0.0")
+                    .setArchitecture("x86")
+                    .setBitness(UserAgentMetadata.BITNESS_64)
+                    .setModel("")
+                    .setFullVersion("131.0.6778.200")
+                    .build()
+                WebSettingsCompat.setUserAgentMetadata(webView.settings, meta)
+            }
         }
 
         CookieManager.getInstance().apply {
@@ -350,6 +437,9 @@ class MuseBrowserActivity : AppCompatActivity() {
                     return
                 }
                 view?.evaluateJavascript(WEBRTC_RELAY_GUARD_JS, null)
+                if (desktopMode) {
+                    view?.evaluateJavascript(DESKTOP_SPOOF_JS, null)
+                }
             }
 
             override fun shouldInterceptRequest(
@@ -369,6 +459,14 @@ class MuseBrowserActivity : AppCompatActivity() {
                     return true
                 }
                 val uri = request?.url ?: return false
+                if (isBlockedStoreUri(uri)) {
+                    Toast.makeText(
+                        this@MuseBrowserActivity,
+                        "Pengalihan ke Play Store diblokir agar pendaftaran tetap di web.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return true
+                }
                 return !isAllowedUri(uri)
             }
         }
@@ -382,13 +480,25 @@ class MuseBrowserActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(targetUrl)
+        if (desktopMode) {
+            webView.loadUrl(targetUrl, mapOf("Accept-Language" to "en-US,en;q=0.9"))
+        } else {
+            webView.loadUrl(targetUrl)
+        }
+    }
+
+    private fun isBlockedStoreUri(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme == "market" || scheme == "intent") return true
+        val host = uri.host?.lowercase() ?: return false
+        return BLOCKED_STORE_HOSTS.any { host == it || host.endsWith(".$it") }
     }
 
     private fun isAllowedUri(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme == "about") return true
         if (scheme != "https") return false
+        if (isBlockedStoreUri(uri)) return false
         val host = uri.host?.lowercase() ?: return false
         return ALLOWED_SUFFIXES.any { host == it || host.endsWith(".$it") }
     }
