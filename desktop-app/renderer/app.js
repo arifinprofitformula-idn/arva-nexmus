@@ -219,6 +219,8 @@ function renderState(d) {
   $("kpiReady").textContent = list.filter((a) => a.status === "ready").length;
   $("kpiOpen").textContent = rt.maxWindows > 0 ? `${rt.openCount}/${rt.maxWindows}` : `${rt.openCount}`;
   $("kpiConn").textContent = d.proxyOn ? "Terhubung" : "Tidak Terhubung";
+  $("kpiConnCard")?.classList.toggle("is-connected", Boolean(d.proxyOn));
+  $("kpiConnPulse")?.classList.toggle("on", Boolean(d.proxyOn));
   $("navAccCount").textContent = list.length;
   $("navConnDot").classList.toggle("on", Boolean(d.proxyOn));
   $("sideDot").classList.toggle("on", Boolean(d.proxyOn));
@@ -236,16 +238,40 @@ function renderState(d) {
   $("licDevices").textContent = lic ? `${lic.usedDevices} / ${lic.maxDevices} perangkat` : "—";
   $("licDeviceId").textContent = d.license?.deviceId || "—";
 
+  const statusLabels = {
+    draft: { text: "Draft", cls: "pill-draft" },
+    registering: { text: "Sedang Daftar", cls: "pill-registering" },
+    ready: { text: "Siap Pakai", cls: "pill-ready" },
+    blocked: { text: "Diblokir", cls: "pill-blocked" },
+  };
+  const icoLaunch = `<svg class="btn-ico ico-launch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>`;
+
   const recent = list.slice(0, 5);
   $("recentAccountsList").innerHTML = recent.length
     ? recent
-        .map(
-          (a) => `
-      <div class="list-row">
-        <div><strong>${escapeHtml(a.label)}</strong><div class="muted">${escapeHtml(a.email || "Email belum diisi")}</div></div>
-        <button type="button" class="btn btn-primary btn-sm btn-open-muse" data-id="${escapeHtml(a.id)}">Buka Muse</button>
-      </div>`
-        )
+        .map((a) => {
+          const st = statusLabels[a.status] || statusLabels.draft;
+          const isOpen = openSet.has(a.id);
+          return `
+      <div class="list-row recent-row">
+        <div class="recent-left">
+          <div class="mascot-avatar mascot-sm ${isOpen ? "is-live" : ""}">
+            <img src="assets/muse-mascot.png" alt="Muse" />
+            ${isOpen ? `<span class="mascot-live-dot" title="Jendela aktif"></span>` : ""}
+          </div>
+          <div class="recent-meta">
+            <div class="recent-title-line">
+              <strong>${escapeHtml(a.label)}</strong>
+              <span class="status-pill ${st.cls}">${st.text}</span>
+            </div>
+            <div class="muted">${escapeHtml(a.email || "Email belum diisi")}</div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm btn-vivid btn-open-muse" data-id="${escapeHtml(a.id)}">
+          <span>Buka Muse</span>${icoLaunch}
+        </button>
+      </div>`;
+        })
         .join("")
     : `<p class="muted">Belum ada akun. Klik "+ Tambah Akun" untuk mulai.</p>`;
 
@@ -287,32 +313,49 @@ function renderAccounts(list, openSet) {
     return true;
   });
 
+  const icoLaunch = `<svg class="btn-ico ico-launch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>`;
+  const icoSignup = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></svg>`;
+  const icoSave = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
+  const icoReset = `<svg class="btn-ico ico-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+  const icoTrash = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+
   $("accountsList").innerHTML = filtered.length
     ? filtered
-        .map(
-          (a) => `
-      <article class="acc-card">
+        .map((a) => {
+          const isOpen = openSet.has(a.id);
+          const stKey = ["draft", "registering", "ready", "blocked"].includes(a.status) ? a.status : "draft";
+          return `
+      <article class="acc-card ${isOpen ? "is-open" : ""}">
         <div class="acc-top">
-          <strong>${escapeHtml(a.label)} ${openSet.has(a.id) ? `<span class="badge badge-success">Terbuka</span>` : ""}</strong>
-          <select class="input acc-status-sel" data-id="${escapeHtml(a.id)}" style="width:auto; height:28px; font-size:12px;">
-            <option value="draft" ${a.status === "draft" ? "selected" : ""}>Draft</option>
-            <option value="registering" ${a.status === "registering" ? "selected" : ""}>Sedang Daftar</option>
-            <option value="ready" ${a.status === "ready" ? "selected" : ""}>Siap Pakai</option>
-            <option value="blocked" ${a.status === "blocked" ? "selected" : ""}>Diblokir</option>
+          <div class="acc-identity">
+            <div class="mascot-avatar mascot-xs ${isOpen ? "is-live" : ""}">
+              <img src="assets/muse-mascot.png" alt="Muse" />
+              ${isOpen ? `<span class="mascot-live-dot" title="Jendela aktif"></span>` : ""}
+            </div>
+            <div class="acc-title-wrap">
+              <strong>${escapeHtml(a.label)}</strong>
+              ${isOpen ? `<span class="badge badge-success">Terbuka</span>` : ""}
+            </div>
+          </div>
+          <select class="input acc-status-sel status-${stKey}" data-id="${escapeHtml(a.id)}">
+            <option value="draft" ${stKey === "draft" ? "selected" : ""}>Draft</option>
+            <option value="registering" ${stKey === "registering" ? "selected" : ""}>Sedang Daftar</option>
+            <option value="ready" ${stKey === "ready" ? "selected" : ""}>Siap Pakai</option>
+            <option value="blocked" ${stKey === "blocked" ? "selected" : ""}>Diblokir</option>
           </select>
         </div>
-        <div style="display:flex; gap:6px;">
-          <input class="input acc-email-inp" data-id="${escapeHtml(a.id)}" type="email" value="${escapeHtml(a.email || "")}" placeholder="email@domain.com" style="height:32px;" />
-          <button type="button" class="btn btn-secondary btn-sm btn-save-acc" data-id="${escapeHtml(a.id)}">Simpan</button>
+        <div class="acc-email-row">
+          <input class="input acc-email-inp" data-id="${escapeHtml(a.id)}" type="email" value="${escapeHtml(a.email || "")}" placeholder="email@domain.com" />
+          <button type="button" class="btn btn-soft-emerald btn-sm btn-save-acc" data-id="${escapeHtml(a.id)}">${icoSave}<span>Simpan</span></button>
         </div>
         <div class="acc-actions">
-          <button type="button" class="btn btn-primary btn-sm btn-open-muse" data-id="${escapeHtml(a.id)}">Buka Muse</button>
-          <button type="button" class="btn btn-secondary btn-sm btn-open-signup" data-id="${escapeHtml(a.id)}">Buka Daftar</button>
-          <button type="button" class="btn btn-secondary btn-sm btn-reset-sess" data-id="${escapeHtml(a.id)}">Reset Session</button>
-          <button type="button" class="btn btn-danger-ghost btn-sm btn-del-acc" data-id="${escapeHtml(a.id)}">Hapus</button>
+          <button type="button" class="btn btn-primary btn-sm btn-vivid btn-open-muse" data-id="${escapeHtml(a.id)}"><span>Buka Muse</span>${icoLaunch}</button>
+          <button type="button" class="btn btn-soft-blue btn-sm btn-open-signup" data-id="${escapeHtml(a.id)}">${icoSignup}<span>Buka Daftar</span></button>
+          <button type="button" class="btn btn-secondary btn-sm btn-spin-hover btn-reset-sess" data-id="${escapeHtml(a.id)}">${icoReset}<span>Reset Session</span></button>
+          <button type="button" class="btn btn-soft-danger btn-sm btn-del-acc" data-id="${escapeHtml(a.id)}">${icoTrash}<span>Hapus</span></button>
         </div>
-      </article>`
-        )
+      </article>`;
+        })
         .join("")
     : `<p class="muted">Belum ada akun yang cocok.</p>`;
 }

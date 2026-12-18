@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.5] — 2026-12-18
+
+### Arva Nexmus Desktop v1.0.5 — Tampilan 3D, Maskot Muse & Tombol Interaktif
+- Redesign 4 kartu Ringkasan (KPI) dengan ikon 3D glossy, aksen warna lembut, hover lift, dan indikator live pulse koneksi VPS
+- Penambahan maskot Muse 3D ukuran kecil pada kartu Akun Terkini dan Kelola Akun lengkap dengan badge status berwarna
+- Pembaruan tombol di kartu Kelola Akun (Buka Muse, Buka Daftar, Simpan, Reset Session, Hapus) dengan ikon, warna lembut, dan animasi interaktif di Tema Terang maupun Gelap
+
+- **File:** `Arva-Nexmus-1.0.5-portable.exe`
+- **SHA-256:** `2dcfd1cf23d34fe677ce3240bc2a8eeba9f69302a270f8d7be4392da8cdf4097`
 ## [1.0.4] — 2026-12-18
 
 ### Arva Nexmus Desktop v1.0.4 — Perbaikan Navigasi Checkout Kartu Kredit & 3DS

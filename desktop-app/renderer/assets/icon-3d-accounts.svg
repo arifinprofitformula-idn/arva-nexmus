@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="12" y1="8" x2="40" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fg" x1="20" y1="18" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <filter id="ds" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#1E40AF" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+  <rect x="6" y="6" width="52" height="52" rx="16" fill="url(#bg)" filter="url(#ds)"/>
+  <rect x="7" y="7" width="50" height="50" rx="15" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
+  <path d="M12 16C12 11.58 15.58 8 20 8H44C48.42 8 52 11.58 52 16V24C42 29 24 29 12 24V16Z" fill="url(#shine)"/>
+  <circle cx="27" cy="26" r="6.5" fill="url(#fg)"/>
+  <path d="M16 44C16 38.48 20.92 34 27 34C33.08 34 38 38.48 38 44V45C38 46.1 37.1 47 36 47H18C16.9 47 16 46.1 16 45V44Z" fill="url(#fg)"/>
+  <circle cx="41.5" cy="28" r="4.5" fill="#93C5FD"/>
+  <path d="M36 45C36 40.8 38.8 37.5 42.5 37.5C45.8 37.5 48.5 40 48.5 43.5V45C48.5 46.1 47.6 47 46.5 47H37.5C36.67 47 36 46.1 36 45Z" fill="#BFDBFE"/>
+</svg>

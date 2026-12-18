@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.4",
+  "latest": "1.0.5",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,20 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.5",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.5 — Tampilan 3D, Maskot Muse & Tombol Interaktif",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.5-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.5-portable.exe",
+      "sha256": "2dcfd1cf23d34fe677ce3240bc2a8eeba9f69302a270f8d7be4392da8cdf4097",
+      "changes": [
+        "Redesign 4 kartu Ringkasan (KPI) dengan ikon 3D glossy, aksen warna lembut, hover lift, dan indikator live pulse koneksi VPS",
+        "Penambahan maskot Muse 3D ukuran kecil pada kartu Akun Terkini dan Kelola Akun lengkap dengan badge status berwarna",
+        "Pembaruan tombol di kartu Kelola Akun (Buka Muse, Buka Daftar, Simpan, Reset Session, Hapus) dengan ikon, warna lembut, dan animasi interaktif di Tema Terang maupun Gelap"
+      ]
+    },
     {
       "version": "1.0.4",
       "releaseDate": "2026-12-18",

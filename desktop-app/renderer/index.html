@@ -229,10 +229,37 @@
           <!-- PAGE 1: RINGKASAN -->
           <section class="page active" id="page-overview" data-page="overview">
             <div class="kpi-grid">
-              <div class="card kpi"><span>Total Akun</span><strong id="kpiTotal">0</strong></div>
-              <div class="card kpi"><span>Siap Pakai</span><strong id="kpiReady">0</strong></div>
-              <div class="card kpi"><span>Jendela Muse Aktif</span><strong id="kpiOpen">0</strong></div>
-              <div class="card kpi"><span>Status Koneksi</span><strong id="kpiConn" style="font-size:18px;">Tidak Terhubung</strong></div>
+              <div class="card kpi kpi-card-3d kpi-blue">
+                <div class="kpi-copy">
+                  <span>Total Akun</span>
+                  <strong id="kpiTotal">0</strong>
+                </div>
+                <img class="kpi-icon-3d" src="assets/icon-3d-accounts.svg" alt="" width="48" height="48" />
+              </div>
+              <div class="card kpi kpi-card-3d kpi-emerald">
+                <div class="kpi-copy">
+                  <span>Siap Pakai</span>
+                  <strong id="kpiReady">0</strong>
+                </div>
+                <img class="kpi-icon-3d" src="assets/icon-3d-ready.svg" alt="" width="48" height="48" />
+              </div>
+              <div class="card kpi kpi-card-3d kpi-indigo">
+                <div class="kpi-copy">
+                  <span>Jendela Muse Aktif</span>
+                  <strong id="kpiOpen">0</strong>
+                </div>
+                <img class="kpi-icon-3d" src="assets/icon-3d-windows.svg" alt="" width="48" height="48" />
+              </div>
+              <div class="card kpi kpi-card-3d kpi-teal" id="kpiConnCard">
+                <div class="kpi-copy">
+                  <span>Status Koneksi</span>
+                  <div class="kpi-conn-row">
+                    <span class="pulse-dot" id="kpiConnPulse"></span>
+                    <strong id="kpiConn" style="font-size:17px;">Tidak Terhubung</strong>
+                  </div>
+                </div>
+                <img class="kpi-icon-3d" src="assets/icon-3d-globe.svg" alt="" width="48" height="48" />
+              </div>
             </div>
 
             <div class="card">
@@ -240,9 +267,18 @@
                 <h2>Aksi Cepat</h2>
               </div>
               <div class="btn-row">
-                <button type="button" class="btn btn-primary" id="btnQuickAdd">+ Tambah Akun</button>
-                <button type="button" class="btn btn-secondary" data-nav="connection">Atur Koneksi VPS</button>
-                <button type="button" class="btn btn-secondary" id="btnQuickPrune">Bersihkan Cache</button>
+                <button type="button" class="btn btn-primary btn-vivid" id="btnQuickAdd">
+                  <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  <span>Tambah Akun</span>
+                </button>
+                <button type="button" class="btn btn-soft-blue" data-nav="connection">
+                  <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                  <span>Atur Koneksi VPS</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-spin-hover" id="btnQuickPrune">
+                  <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                  <span>Bersihkan Cache</span>
+                </button>
               </div>
             </div>
 
