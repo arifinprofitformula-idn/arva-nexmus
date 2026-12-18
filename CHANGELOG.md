@@ -5,6 +5,16 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.9] — 2026-12-18
+
+### Smart Koneksi VPS, Live Status Akun & NexPool Auto-Reply
+- Redesign Koneksi VPS dengan Smart Connection Dashboard, visualisasi 3-node, masking IP default dan slide-over pengaturan
+- Deteksi otomatis status live akun di Kelola Akun (Siap Pakai Live, Sedang Daftar, Draft, Diblokir) tersinkron real-time ke NexPool
+- Penyeragaman foto profil akun secara konsisten di Ringkasan, Kelola Akun, dan NexPool
+- Peningkatan NexPool auto-send prompt & capture balasan akurat serta klik foto/nama untuk fokus ke browser private
+
+- **File:** `Arva-Nexmus-1.0.9-portable.exe`
+- **SHA-256:** `808e6430d87cdd27eee1a858fefe1b91b0d7e63f6bfe635e87861db4e70f15d6`
 ## [1.0.8] — 2026-12-18
 
 ### Arva Nexmus Desktop v1.0.8 — Perbaikan Koneksi Sesi Worker NexPool
