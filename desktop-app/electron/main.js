@@ -511,12 +511,17 @@ async function openMuseForAccount(accountId, mode) {
   const blocked = requireLicense();
   if (blocked) return blocked;
 
-  if (proxy.isConnected()) {
-    const relayMsg = await proxy.verifyRelayReady();
-    if (relayMsg) return { ok: false, message: relayMsg };
-    const leakMsg = await proxy.assertMuseLeakGuard();
-    if (leakMsg) return { ok: false, message: leakMsg };
+  if (!proxy.isConnected()) {
+    return {
+      ok: false,
+      message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu sebelum membuka Muse agar IP tidak bocor.",
+    };
   }
+
+  const relayMsg = await proxy.verifyRelayReady();
+  if (relayMsg) return { ok: false, message: relayMsg };
+  const leakMsg = await proxy.assertMuseLeakGuard();
+  if (leakMsg) return { ok: false, message: leakMsg };
 
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
@@ -565,6 +570,10 @@ app.on("browser-window-created", (_event, win) => {
 
 app.whenReady().then(async () => {
   installEditSupport();
+  // Kill-switch: tutup semua jendela Muse seketika jika tunnel VPS putus mendadak
+  proxy.onTunnelDrop(() => {
+    museWindow.closeAllMuseWindows();
+  });
   try {
     await licenseClient.verifyOnStartup();
   } catch {

@@ -21,6 +21,26 @@ let tunnelError = "";
 let lastDialError = "";
 let stopRequested = false;
 let activeProfile = null;
+let lastLeakCheckOkAt = 0;
+let lastLeakCheckKey = "";
+const tunnelDropListeners = new Set();
+
+function onTunnelDrop(listener) {
+  if (typeof listener === "function") tunnelDropListeners.add(listener);
+  return () => tunnelDropListeners.delete(listener);
+}
+
+function clearLeakCheckCache() {
+  lastLeakCheckOkAt = 0;
+  lastLeakCheckKey = "";
+}
+
+function emitTunnelDrop(reason) {
+  clearLeakCheckCache();
+  for (const fn of tunnelDropListeners) {
+    try { fn(reason); } catch { /* ignore */ }
+  }
+}
 
 function ensureAppDir() {
   fs.mkdirSync(APP_DIR, { recursive: true });
@@ -88,16 +108,26 @@ function getMuseIdleMinutes() {
   return Math.min(120, Math.max(1, Math.floor(n)));
 }
 
-async function assertMuseLeakGuard() {
-  if (!isConnected()) return null;
+async function assertMuseLeakGuard(force = false) {
+  if (!isConnected()) {
+    return "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu sebelum membuka Muse.";
+  }
+  const key = profileTunnelKey(activeProfile);
+  if (!force && key && key === lastLeakCheckKey && Date.now() - lastLeakCheckOkAt < 90000) {
+    return null;
+  }
   const local = await getPublicIpDirect();
   const via = await getPublicIpViaProxy();
   if (via === "—") {
+    clearLeakCheckCache();
     return "Tunnel ON tapi pemeriksaan IP gagal. Putuskan lalu Hubungkan kembali.";
   }
   if (local !== "—" && via === local) {
+    clearLeakCheckCache();
     return `Bocor IP: keluar ${via} sama dengan IP PC. Tutup Muse, Putuskan koneksi, lalu Hubungkan lagi.`;
   }
+  lastLeakCheckKey = key;
+  lastLeakCheckOkAt = Date.now();
   return null;
 }
 
@@ -542,12 +572,26 @@ async function connect(profile) {
         }
       })
       .on("error", (err) => {
+        const wasRunning = tunnelRunning;
         tunnelError = String(err.message || err);
         tunnelRunning = false;
+        if (wasRunning && !stopRequested) {
+          const srv = tunnelServer;
+          tunnelServer = null;
+          if (srv) { try { srv.close(); } catch {} }
+          emitTunnelDrop(tunnelError);
+        }
         resolve({ ok: false, message: tunnelError });
       })
       .on("close", () => {
+        const wasRunning = tunnelRunning;
         tunnelRunning = false;
+        if (wasRunning && !stopRequested) {
+          const srv = tunnelServer;
+          tunnelServer = null;
+          if (srv) { try { srv.close(); } catch {} }
+          emitTunnelDrop("Koneksi SSH VPS terputus mendadak.");
+        }
       });
     conn.connect(connectConfig);
   });
@@ -580,6 +624,7 @@ async function disconnect(options = {}) {
   tunnelClient = null;
   tunnelRunning = false;
   activeProfile = null;
+  clearLeakCheckCache();
   if (server) { try { server.close(); } catch {} }
   if (client) await closeSshClient(client, waitMs);
   return { ok: true, message: was ? "Koneksi diputuskan." : "Koneksi sudah nonaktif." };
@@ -720,6 +765,7 @@ module.exports = {
   getMuseMaxWindows,
   getMuseIdleMinutes,
   assertMuseLeakGuard,
+  onTunnelDrop,
   listVpsProfiles: () => vpsProfiles.listProfiles(),
   setActiveVpsProfileId: (id) => vpsProfiles.setActiveProfileId(id),
   createVpsProfile: (name) => vpsProfiles.createProfile(name),

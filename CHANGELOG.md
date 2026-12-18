@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.2] — 2026-12-17
+
+### Arva Nexmus Desktop v1.0.2 — Mode Anti-Bocor Ketat (Kill-Switch)
+- Strict Fail-Closed: menolak membuka browser Muse jika koneksi VPS belum aktif
+- Kill-Switch otomatis menutup seluruh jendela Muse saat tunnel SSH VPS terputus mendadak
+- Verifikasi pre-launch IP & cache 90 detik agar buka multi-akun tetap cepat tanpa bocor IP
+
+- **File:** `Arva-Nexmus-1.0.2-portable.exe`
+- **SHA-256:** `5ead57e47f406da8b39d1e950f15bc90248dc1ebdfd3579d107067cff94c2637`
 ## [1.0.0] — 2026-12-16
 
 ### Rilis Perdana Arva Nexmus Desktop Edition

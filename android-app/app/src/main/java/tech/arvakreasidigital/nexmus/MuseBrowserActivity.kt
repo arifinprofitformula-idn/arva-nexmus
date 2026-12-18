@@ -15,9 +15,12 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import java.io.ByteArrayInputStream
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -61,11 +64,88 @@ class MuseBrowserActivity : AppCompatActivity() {
             "veriff.com",
             "apple.com"
         )
+
+        /**
+         * WebRTC Relay-Only Guard:
+         * Paksa RTCPeerConnection hanya memakai kandidat TURN/relay agar IP asli HP (host/srflx)
+         * tidak bocor keluar jalur SOCKS5 WebView.
+         */
+        private const val WEBRTC_RELAY_GUARD_JS = """
+            (function() {
+              if (window.__arvaWebRtcGuardInstalled) return;
+              window.__arvaWebRtcGuardInstalled = true;
+              var NativePC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+              if (!NativePC) return;
+              function isSafeCandidate(cand) {
+                if (!cand || !cand.candidate) return true;
+                var s = String(cand.candidate);
+                if (s === '') return true;
+                return /\btyp\s+relay\b/i.test(s);
+              }
+              function GuardedPC(config, constraints) {
+                var cfg = Object.assign({}, config || {});
+                cfg.iceTransportPolicy = 'relay';
+                var pc = new NativePC(cfg, constraints);
+                var origAddEventListener = pc.addEventListener.bind(pc);
+                pc.addEventListener = function(type, listener, options) {
+                  if (type === 'icecandidate' && typeof listener === 'function') {
+                    return origAddEventListener(type, function(ev) {
+                      if (ev && ev.candidate && !isSafeCandidate(ev.candidate)) return;
+                      return listener.call(this, ev);
+                    }, options);
+                  }
+                  return origAddEventListener(type, listener, options);
+                };
+                try {
+                  var desc = Object.getOwnPropertyDescriptor(NativePC.prototype, 'onicecandidate');
+                  if (desc && desc.set) {
+                    Object.defineProperty(pc, 'onicecandidate', {
+                      configurable: true,
+                      get: function() { return desc.get ? desc.get.call(pc) : null; },
+                      set: function(fn) {
+                        if (typeof fn !== 'function') return desc.set.call(pc, fn);
+                        return desc.set.call(pc, function(ev) {
+                          if (ev && ev.candidate && !isSafeCandidate(ev.candidate)) return;
+                          return fn.call(this, ev);
+                        });
+                      }
+                    });
+                  }
+                } catch (_) {}
+                return pc;
+              }
+              GuardedPC.prototype = NativePC.prototype;
+              Object.setPrototypeOf(GuardedPC, NativePC);
+              window.RTCPeerConnection = GuardedPC;
+              if (window.webkitRTCPeerConnection) {
+                window.webkitRTCPeerConnection = GuardedPC;
+              }
+            })();
+        """
     }
 
     private lateinit var binding: ActivityMuseBrowserBinding
     private var pendingAudioRequest: PermissionRequest? = null
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var closingDueToDrop: Boolean = false
+
+    private val proxyDropListener: (String) -> Unit = { _ ->
+        runOnUiThread {
+            if (!closingDueToDrop && !isFinishing && !isDestroyed) {
+                closingDueToDrop = true
+                runCatching {
+                    binding.museWebView.stopLoading()
+                    binding.museWebView.loadUrl("about:blank")
+                }
+                Toast.makeText(
+                    this,
+                    "Koneksi VPS terputus. Browser ditutup otomatis agar IP tidak bocor.",
+                    Toast.LENGTH_LONG
+                ).show()
+                finish()
+            }
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -103,8 +183,21 @@ class MuseBrowserActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Fail-closed: jangan pernah buka WebView jika proxy VPS belum aktif & ter-override
+        if (!SshSocksProxy.isConnected()) {
+            Toast.makeText(
+                this,
+                "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar IP tidak bocor.",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+            return
+        }
+
         binding = ActivityMuseBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        SshSocksProxy.addDropListener(proxyDropListener)
 
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         val topBase = binding.browserTopBar.paddingTop
@@ -127,11 +220,8 @@ class MuseBrowserActivity : AppCompatActivity() {
 
         AvatarManager.bindCircularAvatar(binding.ivBrowserAvatar, this, accountAvatar)
         binding.tvBrowserTitle.text = accountLabel
-        binding.tvBrowserSubtitle.text = if (SshSocksProxy.isConnected()) {
-            "Terisolasi · Server ${SshSocksProxy.maskAddress(SshSocksProxy.getActiveVpsIp())}"
-        } else {
-            "Terisolasi · Koneksi Lokal"
-        }
+        binding.tvBrowserSubtitle.text =
+            "Terisolasi · Anti-Bocor · Server ${SshSocksProxy.maskAddress(SshSocksProxy.getActiveVpsIp())}"
 
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         runCatching {
@@ -146,6 +236,17 @@ class MuseBrowserActivity : AppCompatActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             runCatching {
                 WebViewCompat.setProfile(webView, "muse_$accountId")
+            }
+        }
+
+        // Pasang WebRTC Relay-Only Guard sebelum script halaman berjalan
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching {
+                WebViewCompat.addDocumentStartJavaScript(
+                    webView,
+                    WEBRTC_RELAY_GUARD_JS,
+                    setOf("*")
+                )
             }
         }
 
@@ -242,7 +343,31 @@ class MuseBrowserActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (!SshSocksProxy.isConnected()) {
+                    proxyDropListener("Koneksi VPS tidak aktif.")
+                    return
+                }
+                view?.evaluateJavascript(WEBRTC_RELAY_GUARD_JS, null)
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                if (!SshSocksProxy.isConnected()) {
+                    proxyDropListener("Koneksi VPS tidak aktif.")
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                if (!SshSocksProxy.isConnected()) {
+                    proxyDropListener("Koneksi VPS tidak aktif.")
+                    return true
+                }
                 val uri = request?.url ?: return false
                 return !isAllowedUri(uri)
             }
@@ -269,6 +394,7 @@ class MuseBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        SshSocksProxy.removeDropListener(proxyDropListener)
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -278,7 +404,9 @@ class MuseBrowserActivity : AppCompatActivity() {
             audioManager?.mode = AudioManager.MODE_NORMAL
         }
         CookieManager.getInstance().flush()
-        binding.museWebView.destroy()
+        if (::binding.isInitialized) {
+            binding.museWebView.destroy()
+        }
         super.onDestroy()
     }
 }

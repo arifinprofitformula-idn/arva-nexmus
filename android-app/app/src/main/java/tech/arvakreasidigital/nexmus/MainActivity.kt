@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     private var isCheckingConnection: Boolean = false
     private var isDeactivatingLicense: Boolean = false
     private var isUploadingAvatar: Boolean = false
+    private var isOpeningBrowser: Boolean = false
 
     private var activeBottomSheet: BottomSheetDialog? = null
     private var pendingAvatarUploadCallback: ((CustomAvatarUploadResult) -> Unit)? = null
@@ -1404,16 +1405,36 @@ class MainActivity : AppCompatActivity() {
     // ==================== MUSE BROWSER & SESSION HELPERS ====================
 
     private fun openMuse(acc: MuseAccount, signup: Boolean) {
-        store.markAccountOpened(acc.id)
-        val profile = store.loadVpsProfile()
-        val url = if (signup) profile.museSignupUrl else profile.museHomeUrl
-        val intent = Intent(this, MuseBrowserActivity::class.java).apply {
-            putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_ID, acc.id)
-            putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)
-            putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_AVATAR, acc.avatar)
-            putExtra(MuseBrowserActivity.EXTRA_TARGET_URL, url)
+        if (isOpeningBrowser) return
+        if (!SshSocksProxy.isConnected()) {
+            showToast("Hubungkan VPS terlebih dahulu sebelum membuka Muse (Mode Anti-Bocor).")
+            switchToTab(R.id.nav_connection, animate = true)
+            return
         }
-        startActivity(intent)
+        isOpeningBrowser = true
+        showToast("Memverifikasi rute anti-bocor VPS...")
+        lifecycleScope.launch {
+            try {
+                val (ready, reason) = SshSocksProxy.ensureStrictReadyForBrowser()
+                if (!ready) {
+                    showToast(reason)
+                    refreshConnectionUi()
+                    return@launch
+                }
+                store.markAccountOpened(acc.id)
+                val profile = store.loadVpsProfile()
+                val url = if (signup) profile.museSignupUrl else profile.museHomeUrl
+                val intent = Intent(this@MainActivity, MuseBrowserActivity::class.java).apply {
+                    putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_ID, acc.id)
+                    putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)
+                    putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_AVATAR, acc.avatar)
+                    putExtra(MuseBrowserActivity.EXTRA_TARGET_URL, url)
+                }
+                startActivity(intent)
+            } finally {
+                isOpeningBrowser = false
+            }
+        }
     }
 
     private fun resetAccountSession(acc: MuseAccount, silent: Boolean = false) {

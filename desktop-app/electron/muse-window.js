@@ -89,11 +89,10 @@ async function applyProxyToSession(sess) {
 }
 
 async function prepareMuseNetwork(sess) {
-  if (proxy.isConnected()) {
-    await applyProxyToSession(sess);
-    return;
+  if (!proxy.isConnected()) {
+    throw new Error("Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu (Mode Anti-Bocor Ketat).");
   }
-  await sess.setProxy({ mode: "direct" });
+  await applyProxyToSession(sess);
 }
 
 function hardenMuseSession(ses) {
@@ -176,7 +175,9 @@ function getPublicIpFromSession(sess, timeoutMs = 12000) {
 }
 
 async function verifyMuseEgress(sess) {
-  if (!proxy.isConnected()) return { ok: true, museIp: "—" };
+  if (!proxy.isConnected()) {
+    return { ok: false, museIp: "—", message: "Koneksi VPS tidak aktif. Hubungkan VPS terlebih dahulu." };
+  }
   let resolved = "—";
   try { resolved = await sess.resolveProxy("https://www.muse.ai"); } catch {}
   const museIp = await getPublicIpFromSession(sess);
@@ -285,12 +286,18 @@ function wireMuseNavigation(win) {
     };
   });
   win.webContents.on("did-create-window", (childWin) => {
+    if (!proxy.isConnected()) {
+      try { childWin.destroy(); } catch {}
+      return;
+    }
     try {
       const icon = resolveMuseIconPath();
       if (icon && !childWin.isDestroyed()) childWin.setIcon(icon);
     } catch {}
     attachContextMenu(childWin.webContents);
-    void prepareMuseSession(childWin.webContents.session);
+    void prepareMuseSession(childWin.webContents.session).catch(() => {
+      try { if (!childWin.isDestroyed()) childWin.destroy(); } catch {}
+    });
     wireMuseNavigation(childWin);
     childWin.webContents.on("will-navigate", (event, url) => blockDisallowedNavigation(event, url));
   });
@@ -342,6 +349,12 @@ function tearDownWindow(win, delayMs = 2000) {
 }
 
 async function openMuseWindow({ account, portalUrl }) {
+  if (!proxy.isConnected()) {
+    return {
+      ok: false,
+      message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar IP lokal tidak bocor.",
+    };
+  }
   const partition = partitionForAccount(account);
   const existing = openWindows.get(account.id);
   if (existing && !existing.isDestroyed()) {

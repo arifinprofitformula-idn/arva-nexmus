@@ -22,7 +22,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.util.Properties
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -59,7 +62,9 @@ object SshSocksProxy {
     private var activeProfile: VpsProfile? = null
     private val running = AtomicBoolean(false)
     private val checking = AtomicBoolean(false)
+    private val proxyOverrideActive = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool()
+    private val dropListeners = CopyOnWriteArraySet<(String) -> Unit>()
 
     @Volatile
     private var status: ConnectionStatus = ConnectionStatus.UNCHECKED
@@ -70,13 +75,29 @@ object SshSocksProxy {
     @Volatile
     private var lastCheckResult: IpCheckResult? = null
 
-    fun isConnected(): Boolean = running.get() && (activeMode == "socks5udp" || sshSession?.isConnected == true)
+    fun isConnected(): Boolean =
+        running.get() && proxyOverrideActive.get() && (activeMode == "socks5udp" || sshSession?.isConnected == true)
+    fun isProxyOverrideActive(): Boolean = proxyOverrideActive.get()
     fun isChecking(): Boolean = checking.get()
     fun getActivePort(): Int = activePort
     fun getActiveVpsIp(): String = activeVpsIp
     fun getActiveMode(): String = activeMode
     fun getLastError(): String? = lastError
     fun getLastCheckResult(): IpCheckResult? = lastCheckResult
+
+    fun addDropListener(listener: (String) -> Unit) {
+        dropListeners.add(listener)
+    }
+
+    fun removeDropListener(listener: (String) -> Unit) {
+        dropListeners.remove(listener)
+    }
+
+    private fun notifyDrop(reason: String) {
+        for (listener in dropListeners) {
+            runCatching { listener(reason) }
+        }
+    }
 
     fun getStatus(): ConnectionStatus {
         if (checking.get()) return ConnectionStatus.CHECKING
@@ -150,7 +171,14 @@ object SshSocksProxy {
             checking.set(false)
 
             executor.submit { acceptLoop(ss) }
-            applyWebViewProxy(bindPort)
+            val proxyApplied = applyWebViewProxyBlocking(bindPort)
+            if (!proxyApplied) {
+                val msg = "Android System WebView belum mendukung Proxy Override. Perbarui Android System WebView di Play Store agar IP tidak bocor."
+                disconnectInternal(nextStatus = ConnectionStatus.FAILED, dropReason = msg)
+                lastError = msg
+                return@withContext ProxyConnectResult(false, msg)
+            }
+            executor.submit { sshWatchdogLoop(session) }
 
             ProxyConnectResult(true, "Terhubung ke ${profile.displayProfileName()}.")
         } catch (e: Exception) {
@@ -182,7 +210,13 @@ object SshSocksProxy {
             lastCheckResult = null
 
             executor.submit { acceptLoop(ss) }
-            applyWebViewProxy(bindPort)
+            val proxyApplied = applyWebViewProxyBlocking(bindPort)
+            if (!proxyApplied) {
+                val msg = "Android System WebView belum mendukung Proxy Override. Perbarui Android System WebView di Play Store agar IP tidak bocor."
+                disconnectInternal(nextStatus = ConnectionStatus.FAILED, dropReason = msg)
+                lastError = msg
+                return ProxyConnectResult(false, msg)
+            }
 
             return ProxyConnectResult(true, "Terhubung ke ${profile.displayProfileName()} (TCP+UDP).")
         } catch (e: Exception) {
@@ -287,13 +321,14 @@ object SshSocksProxy {
     }
 
     fun disconnect() {
-        disconnectInternal(nextStatus = ConnectionStatus.DISCONNECTED)
+        disconnectInternal(nextStatus = ConnectionStatus.DISCONNECTED, dropReason = "Koneksi VPS diputuskan.")
         lastError = null
         lastCheckResult = null
     }
 
-    private fun disconnectInternal(nextStatus: ConnectionStatus) {
-        running.set(false)
+    private fun disconnectInternal(nextStatus: ConnectionStatus, dropReason: String? = null) {
+        val wasRunning = running.getAndSet(false)
+        proxyOverrideActive.set(false)
         runCatching { serverSocket?.close() }
         serverSocket = null
         runCatching { sshSession?.disconnect() }
@@ -302,22 +337,76 @@ object SshSocksProxy {
         activeProfile = null
         status = nextStatus
         clearWebViewProxy()
+        if (wasRunning && !dropReason.isNullOrBlank()) {
+            notifyDrop(dropReason)
+        }
     }
 
-    private fun applyWebViewProxy(port: Int) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
-        val config = ProxyConfig.Builder()
-            .addProxyRule("socks5://127.0.0.1:$port")
-            .addBypassRule("<-loopback>")
-            .build()
-        ProxyController.getInstance().setProxyOverride(config, { it.run() }) {}
+    private fun sshWatchdogLoop(session: Session) {
+        while (running.get() && sshSession === session) {
+            try {
+                Thread.sleep(3000)
+            } catch (_: InterruptedException) {
+                break
+            }
+            if (!running.get() || sshSession !== session) break
+            if (!session.isConnected) {
+                val msg = "Koneksi SSH VPS terputus mendadak."
+                lastError = msg
+                disconnectInternal(nextStatus = ConnectionStatus.DISCONNECTED, dropReason = msg)
+                break
+            }
+        }
+    }
+
+    private fun applyWebViewProxyBlocking(port: Int): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            proxyOverrideActive.set(false)
+            return false
+        }
+        val latch = CountDownLatch(1)
+        val applied = AtomicBoolean(false)
+        runCatching {
+            val config = ProxyConfig.Builder()
+                .addProxyRule("socks5://127.0.0.1:$port")
+                .addBypassRule("<-loopback>")
+                .build()
+            ProxyController.getInstance().setProxyOverride(config, { it.run() }) {
+                applied.set(true)
+                latch.countDown()
+            }
+            latch.await(5, TimeUnit.SECONDS)
+        }
+        val ok = applied.get()
+        proxyOverrideActive.set(ok)
+        return ok
     }
 
     private fun clearWebViewProxy() {
+        proxyOverrideActive.set(false)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
         runCatching {
             ProxyController.getInstance().clearProxyOverride({ it.run() }) {}
         }
+    }
+
+    suspend fun ensureStrictReadyForBrowser(): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (!isConnected()) {
+            return@withContext false to "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar IP asli HP tidak bocor."
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            return@withContext false to "Perangkat belum mendukung WebView Proxy Override. Perbarui Android System WebView terlebih dahulu."
+        }
+        val cached = lastCheckResult
+        val now = System.currentTimeMillis()
+        if (cached != null && cached.verifiedRouted && (now - cached.checkedAt) < 90_000L) {
+            return@withContext true to cached.summary
+        }
+        val res = checkIps()
+        if (!res.verifiedRouted) {
+            return@withContext false to "Verifikasi anti-bocor gagal: ${res.summary} Putuskan lalu hubungkan ulang VPS."
+        }
+        true to res.summary
     }
 
     private fun acceptLoop(ss: ServerSocket) {

@@ -1,15 +1,44 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.0",
+  "latest": "1.0.2",
   "android": {
-    "version": "1.1.1",
-    "releaseDate": "2026-12-17",
-    "fileName": "Arva-Nexmus-Android-1.1.1.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.1.apk",
+    "version": "1.1.2",
+    "releaseDate": "2026-12-18",
+    "fileName": "Arva-Nexmus-Android-1.1.2.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.2.apk",
     "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.1.2",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Android v1.1.2 — Mode Anti-Bocor Ketat (Kill-Switch & WebRTC Guard)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.2.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.2.apk",
+      "sha256": "",
+      "changes": [
+        "Strict Fail-Closed: browser terisolasi wajib melalui proxy VPS aktif & terverifikasi (tidak lagi jatuh ke koneksi lokal).",
+        "Kill-Switch otomatis menutup browser terisolasi seketika jika koneksi SSH VPS putus mendadak (SSH Watchdog 3 detik).",
+        "Proxy Override kini ditunggu sampai aktif sepenuhnya sebelum koneksi dinyatakan terhubung, dan menolak jika WebView tidak mendukung.",
+        "WebRTC Relay-Only Guard mencegah kebocoran IP asli HP melalui STUN/ICE UDP di dalam WebView."
+      ]
+    },
+    {
+      "version": "1.0.2",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.2 — Mode Anti-Bocor Ketat (Kill-Switch)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.2-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.2-portable.exe",
+      "sha256": "5ead57e47f406da8b39d1e950f15bc90248dc1ebdfd3579d107067cff94c2637",
+      "changes": [
+        "Strict Fail-Closed: menolak membuka browser Muse jika koneksi VPS belum aktif",
+        "Kill-Switch otomatis menutup seluruh jendela Muse saat tunnel SSH VPS terputus mendadak",
+        "Verifikasi pre-launch IP & cache 90 detik agar buka multi-akun tetap cepat tanpa bocor IP"
+      ]
+    },
     {
       "version": "1.1.1",
       "releaseDate": "2026-12-17",
