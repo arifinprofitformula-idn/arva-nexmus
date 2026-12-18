@@ -178,6 +178,7 @@ function navigate(page) {
   $("pageSub").textContent = s;
   document.body.classList.toggle("is-nexpool-page", page === "musepool");
   document.body.classList.toggle("is-vps-page", page === "connection");
+  document.body.classList.toggle("is-license-page", page === "license");
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   if (page === "musepool" && typeof window.__arvaOnShowMusePool === "function") {
@@ -185,6 +186,9 @@ function navigate(page) {
   }
   if (page === "connection" && typeof window.__arvaOnShowConnection === "function") {
     window.__arvaOnShowConnection();
+  }
+  if (page === "license" && typeof window.__arvaOnShowLicense === "function") {
+    window.__arvaOnShowLicense();
   }
 }
 window.__arvaNavigate = navigate;
@@ -261,10 +265,13 @@ function renderState(d) {
   }
 
   const lic = d.license?.license;
-  $("licKey").textContent = lic?.key || "—";
-  $("licOwner").textContent = lic?.ownerName || "—";
-  $("licDevices").textContent = lic ? `${lic.usedDevices} / ${lic.maxDevices} perangkat` : "—";
-  $("licDeviceId").textContent = d.license?.deviceId || "—";
+  if ($("licKey")) $("licKey").textContent = lic?.key || "—";
+  if ($("licOwner")) $("licOwner").textContent = lic?.ownerName || "—";
+  if ($("licDevices")) $("licDevices").textContent = lic ? `${lic.usedDevices} / ${lic.maxDevices} perangkat` : "—";
+  if ($("licDeviceId")) $("licDeviceId").textContent = d.license?.deviceId || "—";
+  if (typeof window.__arvaLicenseOnState === "function") {
+    window.__arvaLicenseOnState(d);
+  }
 
   const AVATAR_PRESETS = {
     muse: "assets/muse-mascot.png",
@@ -466,6 +473,9 @@ function setUpdateProgressUi(show, percent = 0, text = "") {
   wraps.forEach((w) => w && w.classList.toggle("hidden", !show));
   bars.forEach((b) => { if (b) b.style.width = `${Math.max(0, Math.min(100, percent))}%`; });
   labels.forEach((l) => { if (l) l.textContent = text; });
+  if (typeof window.__arvaLicenseOnProgress === "function") {
+    window.__arvaLicenseOnProgress({ show, percent, text, installing: isInstallingUpdate });
+  }
 }
 
 async function triggerOneClickUpdate() {
@@ -498,6 +508,9 @@ async function triggerOneClickUpdate() {
     setUpdateProgressUi(false);
   } finally {
     isInstallingUpdate = false;
+    if (typeof window.__arvaLicenseOnProgress === "function") {
+      window.__arvaLicenseOnProgress({ show: false, percent: 0, text: "", installing: false });
+    }
     btns.forEach((b) => {
       if (b) {
         b.disabled = false;
@@ -506,6 +519,7 @@ async function triggerOneClickUpdate() {
     });
   }
 }
+window.__arvaInstallUpdate = triggerOneClickUpdate;
 
 async function checkAppUpdate(manual = false) {
   if (!api || typeof api.checkUpdate !== "function") return;
@@ -514,8 +528,19 @@ async function checkAppUpdate(manual = false) {
   const logEl = $("changelogList");
   const banner = $("updateBanner");
   if (manual && statusEl) statusEl.textContent = "Memeriksa pembaruan…";
+  if (typeof window.__arvaLicenseOnUpdate === "function") {
+    window.__arvaLicenseOnUpdate({ checking: true });
+  }
 
-  const res = await api.checkUpdate();
+  let res;
+  try {
+    res = await api.checkUpdate();
+  } catch (e) {
+    res = { ok: false, message: String(e?.message || "Tidak dapat terhubung") };
+  }
+  if (typeof window.__arvaLicenseOnUpdate === "function") {
+    window.__arvaLicenseOnUpdate(res);
+  }
   if (!res?.ok) {
     if (statusEl) statusEl.textContent = `Versi terpasang: v${res?.currentVersion || "1.0.0"} · ${res?.message || "Tidak dapat terhubung"}`;
     if (manual) toast(res?.message || "Gagal memeriksa pembaruan.");
@@ -577,6 +602,7 @@ async function checkAppUpdate(manual = false) {
       : `<p class="muted">Belum ada catatan rilis tersedia.</p>`;
   }
 }
+window.__arvaCheckUpdate = checkAppUpdate;
 
 async function refresh() {
   const d = await api.getState();
@@ -750,7 +776,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("btnTitleTheme").addEventListener("click", toggleTheme);
   $("btnThemeToggle").addEventListener("click", toggleTheme);
 
-  $("btnDeactivateLicense").addEventListener("click", async () => {
+  $("btnDeactivateLicense")?.addEventListener("click", async () => {
     if (!confirm("Lepas lisensi dari perangkat ini agar bisa dipakai di komputer lain?")) return;
     const res = await api.deactivateLicense();
     toast(res.message);

@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.9",
+  "latest": "1.0.10",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,21 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.10",
+      "releaseDate": "2026-12-18",
+      "title": "Redesign Lisensi & Pengaturan Minimalis",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.10-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.10-portable.exe",
+      "sha256": "d3b9161da221d6b9dcea31388d9fce70b17413e2850ee9ba7e4be999d48dd297",
+      "changes": [
+        "Redesign halaman Lisensi & Pengaturan dengan 2 kartu ringkas tanpa scrolling panjang",
+        "Panel kanan Detail lisensi dengan penyamaran default kunci & ID perangkat serta konfirmasi lepas lisensi yang aman",
+        "Panel kanan Riwayat versi lengkap dengan format tanggal lokal Indonesia dan akordeon rapi",
+        "Dukungan penuh Light & Dark mode serta responsif pada skala Windows 125% dan 150%"
+      ]
+    },
     {
       "version": "1.0.9",
       "releaseDate": "2026-12-18",

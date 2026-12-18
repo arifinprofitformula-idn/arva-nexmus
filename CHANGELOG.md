@@ -5,6 +5,16 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.10] — 2026-12-18
+
+### Redesign Lisensi & Pengaturan Minimalis
+- Redesign halaman Lisensi & Pengaturan dengan 2 kartu ringkas tanpa scrolling panjang
+- Panel kanan Detail lisensi dengan penyamaran default kunci & ID perangkat serta konfirmasi lepas lisensi yang aman
+- Panel kanan Riwayat versi lengkap dengan format tanggal lokal Indonesia dan akordeon rapi
+- Dukungan penuh Light & Dark mode serta responsif pada skala Windows 125% dan 150%
+
+- **File:** `Arva-Nexmus-1.0.10-portable.exe`
+- **SHA-256:** `d3b9161da221d6b9dcea31388d9fce70b17413e2850ee9ba7e4be999d48dd297`
 ## [1.0.9] — 2026-12-18
 
 ### Smart Koneksi VPS, Live Status Akun & NexPool Auto-Reply

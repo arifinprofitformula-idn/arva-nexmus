@@ -1043,6 +1043,14 @@ class MainActivity : AppCompatActivity() {
         cardBinding.btnPickAvatar.setOnClickListener { showAvatarPickerSheet(acc) }
 
         cardBinding.tvAccountName.text = acc.label
+        val (stLabel, stColorRes) = when (acc.status) {
+            "ready" -> "● Siap Pakai (Live)" to R.color.brand_emerald
+            "registering" -> "● Sedang Daftar" to R.color.color_dot_warn
+            "blocked" -> "● Diblokir" to R.color.color_danger_text
+            else -> "● Draft" to R.color.color_text_secondary
+        }
+        cardBinding.tvAccountStatus.text = stLabel
+        cardBinding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, stColorRes))
         if (acc.email.isNotBlank()) {
             cardBinding.tvAccountEmail.text = acc.email
             cardBinding.tvAccountEmail.setTextColor(ContextCompat.getColor(this, R.color.color_text_secondary))
@@ -1571,14 +1579,17 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
                 store.markAccountOpened(acc.id)
+                val useGuidedWizard = signup || acc.status != "ready"
                 val profile = store.loadVpsProfile()
-                val url = if (signup) profile.museSignupUrl else profile.museHomeUrl
+                val url = if (useGuidedWizard) profile.museSignupUrl else profile.museHomeUrl
                 val intent = Intent(this@MainActivity, MuseBrowserActivity::class.java).apply {
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_ID, acc.id)
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_AVATAR, acc.avatar)
+                    putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_EMAIL, acc.email)
                     putExtra(MuseBrowserActivity.EXTRA_TARGET_URL, url)
-                    putExtra(MuseBrowserActivity.EXTRA_DESKTOP_MODE, signup)
+                    putExtra(MuseBrowserActivity.EXTRA_DESKTOP_MODE, useGuidedWizard)
+                    putExtra(MuseBrowserActivity.EXTRA_GUIDED_WIZARD, useGuidedWizard)
                 }
                 startActivity(intent)
             } finally {
@@ -1593,8 +1604,10 @@ class MainActivity : AppCompatActivity() {
                 ProfileStore.getInstance().deleteProfile("muse_${acc.id}")
             }
         }
+        store.updateAccountStatusAuto(acc.id, "draft")
         if (!silent) {
-            showToast("Sesi & cookie \"${acc.label}\" dibersihkan.")
+            showToast("Sesi & cookie \"${acc.label}\" dibersihkan. Status akun direset ke Draft.")
+            refreshUi()
         }
     }
 

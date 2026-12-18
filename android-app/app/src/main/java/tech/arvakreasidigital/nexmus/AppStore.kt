@@ -165,6 +165,19 @@ class AppStore(context: Context) {
         saveAccounts(updated)
     }
 
+    fun updateAccountStatusAuto(id: String, status: String, email: String? = null) {
+        val cleanEmail = email?.trim()
+        val updated = listAccounts().map {
+            if (it.id == id) {
+                it.copy(
+                    status = status,
+                    email = if (!cleanEmail.isNullOrEmpty()) cleanEmail else it.email
+                )
+            } else it
+        }
+        saveAccounts(updated)
+    }
+
     fun markAccountOpened(id: String) {
         val now = System.currentTimeMillis()
         val updated = listAccounts().map {

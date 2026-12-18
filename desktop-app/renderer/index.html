@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="musepool.css" />
     <link rel="stylesheet" href="vps-connection.css" />
     <link rel="stylesheet" href="signup-wizard.css" />
+    <link rel="stylesheet" href="license-page.css" />
   </head>
   <body>
     <!-- ==================== CUSTOM BRANDED TITLE BAR ==================== -->
@@ -334,46 +335,7 @@
 
           <!-- PAGE 4: LISENSI & PENGATURAN -->
           <section class="page" id="page-license" data-page="license">
-            <div class="card" style="max-width:680px;">
-              <div class="card-head">
-                <div>
-                  <h2>Status Lisensi Perangkat</h2>
-                  <p class="muted">Lisensi ini terikat secara eksklusif ke Hardware ID komputer Anda</p>
-                </div>
-                <span class="badge badge-success">Aktif</span>
-              </div>
-
-              <div class="metrics-stack" style="margin-bottom:18px;">
-                <div class="metric"><span>Kunci Lisensi</span><strong id="licKey" class="mono">—</strong></div>
-                <div class="metric"><span>Pemilik</span><strong id="licOwner">—</strong></div>
-                <div class="metric"><span>Kuota Perangkat</span><strong id="licDevices">—</strong></div>
-                <div class="metric"><span>ID Perangkat Ini</span><strong id="licDeviceId" class="mono">—</strong></div>
-              </div>
-
-              <button type="button" class="btn btn-danger" id="btnDeactivateLicense">
-                Lepas Lisensi dari Perangkat Ini
-              </button>
-            </div>
-
-            <div class="card" style="max-width:680px;">
-              <div class="card-head">
-                <div>
-                  <h2>Versi &amp; Log Pembaruan</h2>
-                  <p class="muted" id="updateStatusText">Memeriksa versi aplikasi…</p>
-                </div>
-                <div style="display:flex; gap:8px;">
-                  <button type="button" class="btn btn-primary btn-sm hidden" id="btnDownloadUpdate">Update Sekarang (1-Klik)</button>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btnCheckUpdate">Periksa Pembaruan</button>
-                </div>
-              </div>
-              <div id="updateCardProgressWrap" class="hidden" style="margin-bottom:12px;">
-                <div style="height:6px; border-radius:99px; background:rgba(148,163,184,0.22); overflow:hidden;">
-                  <div id="updateCardProgressBar" style="height:100%; width:0%; background:#2563EB; transition:width 0.15s ease;"></div>
-                </div>
-                <p id="updateCardProgressText" class="muted" style="margin:6px 0 0; font-size:12px;"></p>
-              </div>
-              <div id="changelogList" class="list-stack"></div>
-            </div>
+            <div class="lic-page" id="licensePageRoot"></div>
           </section>
 
           <!-- ==================== MUSEPOOL ORCHESTRATOR ==================== -->
@@ -448,10 +410,12 @@
     <dialog id="vpsDrawer" class="vps-drawer" aria-labelledby="vpsDrawerTitle"></dialog>
     <dialog id="vpsModal" class="vps-modal"></dialog>
     <dialog id="signupWizardModal" class="sw-modal" aria-modal="true"></dialog>
+    <dialog id="licDrawer" class="lic-drawer" aria-labelledby="licDrawerTitle"></dialog>
     <div id="toastBox" class="toast-box"></div>
     <script src="app.js"></script>
     <script src="musepool.js"></script>
     <script src="vps-connection.js"></script>
     <script src="signup-wizard.js"></script>
+    <script src="license-page.js"></script>
   </body>
 </html>

@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.webkit.CookieManager
@@ -20,7 +22,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
 import android.widget.Toast
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,8 +45,19 @@ class MuseBrowserActivity : AppCompatActivity() {
         const val EXTRA_ACCOUNT_ID = "account_id"
         const val EXTRA_ACCOUNT_LABEL = "account_label"
         const val EXTRA_ACCOUNT_AVATAR = "account_avatar"
+        const val EXTRA_ACCOUNT_EMAIL = "account_email"
         const val EXTRA_TARGET_URL = "target_url"
         const val EXTRA_DESKTOP_MODE = "desktop_mode"
+        const val EXTRA_GUIDED_WIZARD = "guided_wizard"
+
+        private val WIZARD_MONTHS_EN = listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        )
+        private val WIZARD_MONTHS_ID = listOf(
+            "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+        )
 
         private const val CHROME_MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -180,6 +195,22 @@ class MuseBrowserActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMuseBrowserBinding
+    private lateinit var appStore: AppStore
+    private var currentAccountId: String = "default"
+    private var currentAccountEmail: String = ""
+    private var guidedWizardMode: Boolean = false
+    private var wizardOverlayVisible: Boolean = false
+    private var lastWizardStep: String = ""
+    private var lastDetectedAccountStatus: String = ""
+    private val probeHandler = Handler(Looper.getMainLooper())
+    private val probeRunnable = object : Runnable {
+        override fun run() {
+            if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
+                probeLivePageState()
+                probeHandler.postDelayed(this, 1300L)
+            }
+        }
+    }
     private var pendingAudioRequest: PermissionRequest? = null
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var closingDueToDrop: Boolean = false
@@ -268,11 +299,18 @@ class MuseBrowserActivity : AppCompatActivity() {
             insets
         }
 
+        appStore = AppStore(this)
         val accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID) ?: "default"
         val accountLabel = intent.getStringExtra(EXTRA_ACCOUNT_LABEL) ?: "Muse"
         val accountAvatar = intent.getStringExtra(EXTRA_ACCOUNT_AVATAR) ?: AvatarManager.DEFAULT_AVATAR
+        val accountEmail = intent.getStringExtra(EXTRA_ACCOUNT_EMAIL) ?: ""
         val targetUrl = intent.getStringExtra(EXTRA_TARGET_URL) ?: "https://muse.ai/"
         val desktopMode = intent.getBooleanExtra(EXTRA_DESKTOP_MODE, false)
+        guidedWizardMode = intent.getBooleanExtra(EXTRA_GUIDED_WIZARD, false)
+        currentAccountId = accountId
+        currentAccountEmail = accountEmail
+
+        setupGuidedWizardUi(accountEmail)
 
         AvatarManager.bindCircularAvatar(binding.ivBrowserAvatar, this, accountAvatar)
         binding.tvBrowserTitle.text = accountLabel
@@ -528,6 +566,267 @@ class MuseBrowserActivity : AppCompatActivity() {
         } else {
             webView.loadUrl(targetUrl)
         }
+        probeHandler.postDelayed(probeRunnable, 1200L)
+    }
+
+    private fun setupGuidedWizardUi(initialEmail: String) {
+        if (!guidedWizardMode) {
+            binding.wizardOverlay.visibility = View.GONE
+            binding.btnToggleWizard.visibility = View.GONE
+            return
+        }
+        wizardOverlayVisible = true
+        binding.wizardOverlay.visibility = View.VISIBLE
+        binding.btnToggleWizard.visibility = View.VISIBLE
+        binding.btnToggleWizard.text = "Lihat Browser"
+        if (initialEmail.isNotBlank()) binding.etWzEmail.setText(initialEmail)
+
+        binding.spWzMonth.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, WIZARD_MONTHS_ID)
+        binding.spWzMonth.setSelection(8) // September
+        val days = (1..31).map { it.toString() }
+        binding.spWzDay.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, days)
+        binding.spWzDay.setSelection(11) // 12
+        val years = (2007 downTo 1955).map { it.toString() }
+        binding.spWzYear.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, years)
+        val idx1995 = years.indexOf("1995")
+        if (idx1995 >= 0) binding.spWzYear.setSelection(idx1995)
+
+        binding.btnToggleWizard.setOnClickListener {
+            wizardOverlayVisible = !wizardOverlayVisible
+            binding.wizardOverlay.visibility = if (wizardOverlayVisible) View.VISIBLE else View.GONE
+            binding.btnToggleWizard.text = if (wizardOverlayVisible) "Lihat Browser" else "Kembali ke Wizard"
+        }
+
+        binding.btnWzSubmitEmail.setOnClickListener {
+            val email = binding.etWzEmail.text?.toString()?.trim().orEmpty()
+            if (email.isEmpty()) {
+                Toast.makeText(this, "Masukkan alamat email terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            currentAccountEmail = email
+            appStore.updateAccountStatusAuto(currentAccountId, "registering", email)
+            binding.tvWzOtpDesc.text = "Cek kotak masuk $email lalu masukkan kode 6 digit dari Muse."
+            showWizardStep("submitting", "Mengirim kode verifikasi ke $email…")
+            injectReactInputAndClick(
+                selector = "input[aria-label=\"Mobile number or email\"], input[placeholder*=\"email\" i], input[inputmode=\"email\"]",
+                value = email,
+                buttonRegex = "^continue$"
+            )
+        }
+
+        binding.btnWzSubmitOtp.setOnClickListener {
+            val code = binding.etWzOtp.text?.toString()?.replace("\\s+".toRegex(), "")?.trim().orEmpty()
+            if (code.length < 4) {
+                Toast.makeText(this, "Masukkan kode verifikasi 6 digit.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            showWizardStep("submitting", "Memverifikasi kode OTP…")
+            injectReactInputAndClick(
+                selector = "input[aria-label*=\"security code\" i], input[autocomplete=\"one-time-code\"], input[inputmode=\"numeric\"]",
+                value = code,
+                buttonRegex = "^confirm$"
+            )
+        }
+
+        binding.btnWzSubmitIdentity.setOnClickListener {
+            val fn = binding.etWzFirstName.text?.toString()?.trim().orEmpty()
+            val ln = binding.etWzLastName.text?.toString()?.trim().orEmpty()
+            if (fn.isEmpty() || ln.isEmpty()) {
+                Toast.makeText(this, "Nama depan dan belakang wajib diisi.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val monthEn = WIZARD_MONTHS_EN.getOrElse(binding.spWzMonth.selectedItemPosition) { "September" }
+            val dayStr = binding.spWzDay.selectedItem?.toString() ?: "12"
+            val yearStr = binding.spWzYear.selectedItem?.toString() ?: "1995"
+            showWizardStep("submitting", "Membuat akun Muse Anda…")
+            injectIdentityAndConfirm(fn, ln, monthEn, dayStr, yearStr)
+        }
+
+        binding.btnWzRetryError.setOnClickListener {
+            binding.museWebView.evaluateJavascript(
+                "(function(){var b=Array.from(document.querySelectorAll('button')).find(function(x){return /^(ok|close)$/i.test((x.innerText||'').trim());}); if(b) b.click();})();",
+                null
+            )
+        }
+
+        binding.btnWzOpenBrowserErr.setOnClickListener {
+            wizardOverlayVisible = false
+            binding.wizardOverlay.visibility = View.GONE
+            binding.btnToggleWizard.text = "Kembali ke Wizard"
+        }
+
+        showWizardStep("loading", "Membuka sesi pendaftaran terisolasi melalui VPS…")
+    }
+
+    private fun showWizardStep(step: String, detail: String = "") {
+        if (!guidedWizardMode) return
+        lastWizardStep = step
+        binding.wzBoxLoading.visibility = if (step == "loading" || step == "submitting") View.VISIBLE else View.GONE
+        binding.wzBoxEmail.visibility = if (step == "email") View.VISIBLE else View.GONE
+        binding.wzBoxOtp.visibility = if (step == "otp") View.VISIBLE else View.GONE
+        binding.wzBoxIdentity.visibility = if (step == "identity") View.VISIBLE else View.GONE
+        binding.wzBoxError.visibility = if (step == "error_modal") View.VISIBLE else View.GONE
+
+        binding.tvWizardStepTag.text = when (step) {
+            "email", "loading" -> "Langkah 1 dari 3 · Email"
+            "otp" -> "Langkah 2 dari 3 · Verifikasi OTP"
+            "identity", "error_modal" -> "Langkah 3 dari 3 · Identitas"
+            else -> "Memproses…"
+        }
+        if (step == "loading" || step == "submitting") {
+            binding.tvWzLoadingTitle.text = if (step == "submitting") "Memproses ke Muse…" else "Menyiapkan Pendaftaran…"
+            if (detail.isNotBlank()) binding.tvWzLoadingDesc.text = detail
+        }
+        if (step == "error_modal" && detail.isNotBlank()) {
+            binding.tvWzErrorDetail.text = detail
+        }
+    }
+
+    private fun injectReactInputAndClick(selector: String, value: String, buttonRegex: String) {
+        val js = """
+            (function() {
+              var el = document.querySelector(${JSONObject.quote(selector)});
+              if (!el) return;
+              el.focus();
+              var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              setter.call(el, ${JSONObject.quote(value)});
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+              setTimeout(function() {
+                var re = new RegExp(${JSONObject.quote(buttonRegex)}, 'i');
+                var btn = Array.from(document.querySelectorAll('button[type="submit"], button')).find(function(b) {
+                  return !b.disabled && re.test((b.innerText || '').trim());
+                });
+                if (btn) btn.click();
+              }, 260);
+            })();
+        """.trimIndent()
+        binding.museWebView.evaluateJavascript(js, null)
+    }
+
+    private fun injectIdentityAndConfirm(fn: String, ln: String, monthEn: String, dayStr: String, yearStr: String) {
+        val js = """
+            (function() {
+              function setVal(sel, v) {
+                var el = document.querySelector(sel);
+                if (!el) return;
+                el.focus();
+                var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(el, v);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+              function pickBtn(reStr, targetText, next) {
+                var re = new RegExp(reStr, 'i');
+                var btn = Array.from(document.querySelectorAll('button')).find(function(b) { return re.test((b.innerText || '').trim()); });
+                if (!btn) { next(); return; }
+                btn.click();
+                setTimeout(function() {
+                  var tgt = String(targetText).toLowerCase();
+                  var opt = Array.from(document.querySelectorAll('[role="option"], [role="menuitem"], li, button')).find(function(x) {
+                    return (x.innerText || '').trim().toLowerCase() === tgt;
+                  });
+                  if (opt) opt.click();
+                  setTimeout(next, 180);
+                }, 220);
+              }
+              setVal('input[aria-label="First name"], input[autocomplete="given-name"]', ${JSONObject.quote(fn)});
+              setVal('input[aria-label="Last name"], input[autocomplete="family-name"]', ${JSONObject.quote(ln)});
+              pickBtn('^(January|February|March|April|May|June|July|August|September|October|November|December)$', ${JSONObject.quote(monthEn)}, function() {
+                pickBtn('^([1-9]|[12][0-9]|3[01])$', ${JSONObject.quote(dayStr)}, function() {
+                  pickBtn('^(19|20)\\d{2}$', ${JSONObject.quote(yearStr)}, function() {
+                    setTimeout(function() {
+                      var btn = Array.from(document.querySelectorAll('button[type="submit"], button')).find(function(b) {
+                        return !b.disabled && /^confirm$/i.test((b.innerText || '').trim());
+                      });
+                      if (btn) btn.click();
+                    }, 220);
+                  });
+                });
+              });
+            })();
+        """.trimIndent()
+        binding.museWebView.evaluateJavascript(js, null)
+    }
+
+    private fun probeLivePageState() {
+        val url = binding.museWebView.url.orEmpty()
+        if (url.isBlank() || url.startsWith("about:")) return
+        val probeJs = """
+            (function() {
+              try {
+                var body = String(document.body && document.body.innerText || '').slice(0, 3000);
+                var lower = body.toLowerCase();
+                if (/(account\s+(has\s+been\s+)?(suspended|disabled|banned|locked)|akun\s+(anda\s+)?(ditangguhkan|diblokir))/i.test(lower)) {
+                  return JSON.stringify({ accountStatus: 'blocked', step: 'error_modal', detail: 'Akun terdeteksi dibatasi atau diblokir.' });
+                }
+                var hasCaptcha = !!document.querySelector('iframe[src*="turnstile"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"]');
+                if (hasCaptcha) return JSON.stringify({ accountStatus: 'registering', step: 'captcha', detail: '' });
+                var headings = Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"]')).map(function(h){ return (h.innerText || '').trim(); });
+                var errH = headings.find(function(h){ return /(something went wrong|error|failed|unable)/i.test(h); });
+                var hasEmail = !!document.querySelector('input[aria-label="Mobile number or email"], input[inputmode="email"]');
+                var hasOtp = !!document.querySelector('input[aria-label*="security code" i], input[autocomplete="one-time-code"]');
+                var hasFirst = !!document.querySelector('input[aria-label="First name"], input[autocomplete="given-name"]');
+                var subBtn = Array.from(document.querySelectorAll('button')).find(function(b){ return /(sending code|creating account|confirming)/i.test((b.innerText||'').trim()); });
+                var hasComposer = Array.from(document.querySelectorAll('textarea,[contenteditable="true"],[role="textbox"],input[placeholder*="Message" i],input[placeholder*="Pesan" i]')).some(function(el){
+                  var ph = String(el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').toLowerCase();
+                  return !/email|mobile|security code|first name|last name|password|search/i.test(ph);
+                });
+                if (hasComposer && !hasEmail && !hasOtp && !hasFirst) {
+                  return JSON.stringify({ accountStatus: 'ready', step: 'ready', detail: '' });
+                }
+                if (errH) return JSON.stringify({ accountStatus: 'registering', step: 'error_modal', detail: errH });
+                if (subBtn) return JSON.stringify({ accountStatus: 'registering', step: 'submitting', detail: (subBtn.innerText||'').trim() });
+                if (hasFirst) return JSON.stringify({ accountStatus: 'registering', step: 'identity', detail: '' });
+                if (hasOtp) return JSON.stringify({ accountStatus: 'registering', step: 'otp', detail: '' });
+                if (hasEmail) return JSON.stringify({ accountStatus: 'registering', step: 'email', detail: '' });
+                return JSON.stringify({ accountStatus: '', step: 'loading', detail: '' });
+              } catch (e) {
+                return '';
+              }
+            })();
+        """.trimIndent()
+        binding.museWebView.evaluateJavascript(probeJs) { raw ->
+            if (raw.isNullOrBlank() || raw == "null") return@evaluateJavascript
+            runCatching {
+                val unquoted = JSONObject("{\"v\":$raw}").optString("v", "")
+                if (unquoted.isBlank()) return@runCatching
+                val obj = JSONObject(unquoted)
+                val accStatus = obj.optString("accountStatus", "")
+                val step = obj.optString("step", "")
+                val detail = obj.optString("detail", "")
+
+                if (accStatus.isNotEmpty() && accStatus != lastDetectedAccountStatus) {
+                    lastDetectedAccountStatus = accStatus
+                    appStore.updateAccountStatusAuto(currentAccountId, accStatus, currentAccountEmail)
+                    if (accStatus == "ready") {
+                        Toast.makeText(this, "Akun terdeteksi Siap Pakai (Live)!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                if (guidedWizardMode) {
+                    when (step) {
+                        "ready" -> {
+                            guidedWizardMode = false
+                            wizardOverlayVisible = false
+                            binding.wizardOverlay.visibility = View.GONE
+                            binding.btnToggleWizard.visibility = View.GONE
+                        }
+                        "captcha" -> {
+                            wizardOverlayVisible = false
+                            binding.wizardOverlay.visibility = View.GONE
+                            binding.btnToggleWizard.text = "Kembali ke Wizard"
+                            Toast.makeText(this, "Selesaikan verifikasi keamanan pada browser.", Toast.LENGTH_LONG).show()
+                        }
+                        "email", "otp", "identity", "error_modal", "submitting" -> {
+                            if (wizardOverlayVisible && step != lastWizardStep) {
+                                showWizardStep(step, detail)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun isBlockedStoreUri(uri: Uri): Boolean {
@@ -554,6 +853,7 @@ class MuseBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        probeHandler.removeCallbacks(probeRunnable)
         SshSocksProxy.removeDropListener(proxyDropListener)
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null

@@ -1,0 +1,554 @@
+/* ==================== ARVA NEXMUS DESKTOP — LISENSI & PENGATURAN ==================== */
+(function () {
+  "use strict";
+
+  const api = window.arvaDesktop;
+  const $ = (id) => document.getElementById(id);
+
+  function esc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showToast(msg) {
+    if (typeof window.__arvaToast === "function") {
+      window.__arvaToast(msg);
+      return;
+    }
+    const box = $("toastBox");
+    if (!box) return;
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = String(msg || "");
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  const ICO = {
+    key: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9a5 5 0 1 1 3 3l-9 9H3v-4l9-8Zm5-2h.1"/></svg>`,
+    pc: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>`,
+    arrow: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>`,
+    reset: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6"/><path d="M4 9a9 9 0 1 1 1 9"/></svg>`,
+    down: `<svg class="lic-hist-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+    more: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>`,
+    x: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+  };
+
+  const MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+  function formatIndoDate(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (m) {
+      const y = m[1];
+      const mo = Number(m[2]) - 1;
+      const d = Number(m[3]);
+      if (mo >= 0 && mo < 12 && d >= 1 && d <= 31) {
+        return `${d} ${MONTHS_ID[mo]} ${y}`;
+      }
+    }
+    return s;
+  }
+
+  function maskSecret(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "—";
+    if (s.length <= 4) return "••••";
+    return `•••• •••• ${s.slice(-4)}`;
+  }
+
+  const st = {
+    appState: null,
+    licenseCheckState: "ready", // ready | checking | failed
+    updateCheckState: "unchecked", // unchecked | checking | up_to_date | available | failed
+    updateData: null, // { currentVersion, latestVersion, updateAvailable, latestRelease, releases, message }
+    installing: false,
+    progressShow: false,
+    progressPercent: 0,
+    progressText: "",
+    deactivating: false,
+    lastTriggerEl: null,
+  };
+
+  function getInstalledReleaseSummary() {
+    const ud = st.updateData;
+    if (!ud || !Array.isArray(ud.releases) || !ud.releases.length) return "";
+    const curVer = String(ud.currentVersion || "").trim();
+    const match = ud.releases.find((r) => String(r.version || "").trim() === curVer) || ud.releases[0];
+    if (!match) return "";
+    const changes = Array.isArray(match.changes) ? match.changes.filter(Boolean) : [];
+    if (changes.length) return String(changes[0]);
+    return match.title ? String(match.title) : "";
+  }
+
+  function renderLicensePage() {
+    const root = $("licensePageRoot");
+    if (!root) return;
+
+    const d = st.appState || {};
+    const licWrap = d.license || {};
+    const lic = licWrap.license || null;
+    const activated = Boolean(licWrap.activated && lic);
+    const openMuseCount = d.museRuntime?.openCount ?? (Array.isArray(d.museWindowsOpen) ? d.museWindowsOpen.length : 0);
+
+    // Left Card: License status
+    let licBadgeCls = "is-neutral";
+    let licBadgeText = "Belum aktif";
+    let licLead = "Belum teraktivasi";
+    let licSub = "Aktifkan kunci lisensi untuk menggunakan Arva Nexmus di perangkat ini.";
+    let quotaHtml = "";
+    let leftFooterHtml = `<button type="button" class="lic-btn lic-btn-primary" id="lpRetryLicBtn">Periksa ulang lisensi</button>`;
+
+    if (st.licenseCheckState === "checking") {
+      licBadgeCls = "is-blue";
+      licBadgeText = "Sedang diperiksa";
+      licLead = lic?.ownerName || "Memeriksa lisensi…";
+      licSub = "Menghubungi layanan lisensi untuk memverifikasi status perangkat.";
+      leftFooterHtml = `<button type="button" class="lic-btn" disabled>Memeriksa…</button>`;
+    } else if (st.licenseCheckState === "failed") {
+      licBadgeCls = "is-err";
+      licBadgeText = "Gagal diperiksa";
+      licLead = lic?.ownerName || "Status belum terverifikasi";
+      licSub = "Tidak dapat menghubungi server lisensi saat ini. Periksa koneksi internet lalu coba lagi.";
+      leftFooterHtml = `
+        <button type="button" class="lic-link" id="lpDetailBtn">Detail lisensi ${ICO.arrow}</button>
+        <button type="button" class="lic-btn" id="lpRetryLicBtn">${ICO.reset}<span>Coba lagi</span></button>
+      `;
+    } else if (activated) {
+      licBadgeCls = "is-green";
+      licBadgeText = "Aktif";
+      licLead = lic.ownerName || "Pengguna Arva Nexmus";
+      licSub = "Lisensi aktif dan terikat ke perangkat ini.";
+
+      const used = Number(lic.usedDevices);
+      const max = Number(lic.maxDevices);
+      if (Number.isFinite(used) && Number.isFinite(max) && max > 0) {
+        const clampedMax = Math.min(max, 10);
+        const segs = Array.from({ length: clampedMax }, (_, i) =>
+          `<span class="lic-quota-seg ${i < used ? "is-used" : ""}"></span>`
+        ).join("");
+        quotaHtml = `
+          <div class="lic-bodycopy">
+            <strong>${used} dari ${max} perangkat terpakai</strong>
+            <div class="lic-quota-bar" aria-hidden="true">${segs}</div>
+          </div>
+        `;
+      } else if (max === 0) {
+        quotaHtml = `<div class="lic-bodycopy"><strong>Kuota perangkat tanpa batas</strong></div>`;
+      } else {
+        quotaHtml = `<div class="lic-bodycopy"><strong>Kuota perangkat tidak tersedia</strong></div>`;
+      }
+
+      leftFooterHtml = `<button type="button" class="lic-link" id="lpDetailBtn">Detail lisensi ${ICO.arrow}</button>`;
+    }
+
+    // Right Card: App Updates
+    const ud = st.updateData;
+    const installedVer = ud?.currentVersion ? `Versi ${ud.currentVersion}` : "Versi terpasang";
+    let updStatusText = "Belum diperiksa";
+    let updStatusCls = "";
+    if (st.updateCheckState === "checking") {
+      updStatusText = "Memeriksa pembaruan…";
+    } else if (st.updateCheckState === "up_to_date") {
+      updStatusText = "Versi terbaru";
+      updStatusCls = "color: var(--lp-emerald-text); font-weight: 600;";
+    } else if (st.updateCheckState === "available" && ud?.latestVersion) {
+      updStatusText = `Pembaruan v${ud.latestVersion} tersedia`;
+      updStatusCls = "color: var(--lp-blue); font-weight: 600;";
+    } else if (st.updateCheckState === "failed") {
+      updStatusText = ud?.message || "Gagal memeriksa pembaruan.";
+      updStatusCls = "color: var(--lp-err-text);";
+    }
+
+    const whatsNew = getInstalledReleaseSummary();
+    const whatsNewHtml = whatsNew
+      ? `<div class="lic-bodycopy"><strong>Yang baru</strong>${esc(whatsNew)}</div>`
+      : `<div class="lic-bodycopy"></div>`;
+
+    const progressHtml = st.progressShow
+      ? `
+        <div class="lic-progress" aria-live="polite">
+          <div class="lic-progress-track">
+            <div class="lic-progress-fill" style="width:${Math.max(0, Math.min(100, st.progressPercent))}%"></div>
+          </div>
+          <p class="lic-progress-text">${esc(st.progressText)}</p>
+        </div>
+      `
+      : "";
+
+    const checkBtnLabel =
+      st.updateCheckState === "checking"
+        ? "Memeriksa…"
+        : st.updateCheckState === "failed"
+          ? "Coba lagi"
+          : "Periksa pembaruan";
+
+    const installBtnHtml =
+      st.updateCheckState === "available" && ud?.latestRelease?.downloadUrl
+        ? `<button type="button" class="lic-btn lic-btn-primary" id="lpInstallBtn" ${st.installing ? "disabled" : ""}>${
+            st.installing ? "Memperbarui…" : "Perbarui sekarang"
+          }</button>`
+        : "";
+
+    root.innerHTML = `
+      <div class="lic-cards">
+        <!-- LEFT CARD: LISENSI PERANGKAT -->
+        <section class="lic-box" aria-labelledby="lpCardLicTitle">
+          <div class="lic-pair">
+            <div class="lic-row">
+              <span class="lic-tile is-green">${ICO.key}</span>
+              <h2 id="lpCardLicTitle">Lisensi perangkat</h2>
+            </div>
+            <span class="lic-stat ${licBadgeCls}" role="status">${esc(licBadgeText)}</span>
+          </div>
+          <div class="lic-lead">${esc(licLead)}</div>
+          <div class="lic-sub">${esc(licSub)}</div>
+          ${quotaHtml}
+          <div class="lic-end">${leftFooterHtml}</div>
+        </section>
+
+        <!-- RIGHT CARD: PEMBARUAN APLIKASI -->
+        <section class="lic-box" aria-labelledby="lpCardUpdTitle">
+          <div class="lic-pair">
+            <div class="lic-row">
+              <span class="lic-tile is-blue">${ICO.pc}</span>
+              <h2 id="lpCardUpdTitle">Pembaruan aplikasi</h2>
+            </div>
+            <button type="button" class="lic-icon-btn" id="lpWorkspaceMenuBtn" title="Opsi ruang kerja" aria-label="Opsi ruang kerja (${openMuseCount} jendela Muse aktif)">
+              ${ICO.more}
+            </button>
+          </div>
+          <div class="lic-lead">${esc(installedVer)}</div>
+          <div class="lic-sub" id="lpUpdateStatus" role="status" aria-live="polite" style="${updStatusCls}">${esc(updStatusText)}</div>
+          ${whatsNewHtml}
+          ${progressHtml}
+          <div class="lic-end">
+            <button type="button" class="lic-link" id="lpHistoryBtn">Riwayat versi ${ICO.arrow}</button>
+            <div class="lic-btn-group">
+              ${installBtnHtml}
+              <button type="button" class="lic-btn" id="lpCheckUpdateBtn" ${st.updateCheckState === "checking" || st.installing ? "disabled" : ""}>
+                ${ICO.reset}
+                <span>${esc(checkBtnLabel)}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  // ==================== DRAWER / MODAL ====================
+  function openDrawer({ title, bodyHtml, centered = false, focusSelector = null, triggerEl = null }) {
+    const dlg = $("licDrawer");
+    if (!dlg) return;
+    if (triggerEl) st.lastTriggerEl = triggerEl;
+
+    dlg.className = `lic-drawer ${centered ? "is-centered" : "is-panel"}`;
+    dlg.innerHTML = `
+      <div class="lic-dhead">
+        <h2 id="licDrawerTitle">${esc(title)}</h2>
+        <button type="button" class="lic-icon-btn" id="licDrawerClose" aria-label="Tutup dialog">${ICO.x}</button>
+      </div>
+      <div class="lic-dmain">${bodyHtml}</div>
+    `;
+
+    dlg.querySelector("#licDrawerClose")?.addEventListener("click", () => dlg.close());
+    if (!dlg.open) dlg.showModal();
+    const body = dlg.querySelector(".lic-dmain");
+    if (body) body.scrollTop = 0;
+
+    const targetFocus = (focusSelector && dlg.querySelector(focusSelector)) || dlg.querySelector("#licDrawerClose");
+    targetFocus?.focus();
+  }
+
+  function openLicenseDetailDrawer(triggerEl) {
+    const licWrap = st.appState?.license || {};
+    const lic = licWrap.license || {};
+    const keyVal = String(lic.key || "").trim();
+    const devIdVal = String(licWrap.deviceId || "").trim();
+    const ownerName = lic.ownerName || "Pengguna Arva Nexmus";
+    const used = Number(lic.usedDevices);
+    const max = Number(lic.maxDevices);
+    const quotaText =
+      Number.isFinite(used) && Number.isFinite(max) && max > 0
+        ? `${used} dari ${max} perangkat terpakai`
+        : max === 0
+          ? "Tanpa batas perangkat"
+          : "Tidak tersedia";
+
+    openDrawer({
+      title: "Detail lisensi",
+      triggerEl,
+      bodyHtml: `
+        <p>Lisensi ini terdaftar atas nama <strong>${esc(ownerName)}</strong> (${esc(quotaText)}).</p>
+        <div class="lic-data-box">
+          <div class="lic-data-label">Kunci lisensi</div>
+          <div class="lic-secret-row">
+            <code class="lic-secret-code" id="lpSecretKey">${esc(maskSecret(keyVal))}</code>
+            ${
+              keyVal
+                ? `<button type="button" class="lic-link" id="lpRevealKey" aria-pressed="false">Tampilkan</button>`
+                : ""
+            }
+          </div>
+        </div>
+        <div class="lic-data-box">
+          <div class="lic-data-label">ID perangkat ini</div>
+          <div class="lic-secret-row">
+            <code class="lic-secret-code" id="lpSecretDev">${esc(maskSecret(devIdVal))}</code>
+            ${
+              devIdVal
+                ? `<button type="button" class="lic-link" id="lpRevealDev" aria-pressed="false">Tampilkan</button>`
+                : ""
+            }
+          </div>
+        </div>
+        <button type="button" class="lic-btn-warn-link" id="lpOpenDeactivateBtn">
+          Lepas lisensi dari perangkat ini…
+        </button>
+      `,
+    });
+
+    const dlg = $("licDrawer");
+    const wireReveal = (btnId, codeId, rawVal) => {
+      const btn = dlg?.querySelector(`#${btnId}`);
+      const code = dlg?.querySelector(`#${codeId}`);
+      if (!btn || !code) return;
+      btn.addEventListener("click", () => {
+        const nextOn = btn.getAttribute("aria-pressed") !== "true";
+        code.textContent = nextOn ? rawVal : maskSecret(rawVal);
+        btn.setAttribute("aria-pressed", String(nextOn));
+        btn.textContent = nextOn ? "Sembunyikan" : "Tampilkan";
+      });
+    };
+    wireReveal("lpRevealKey", "lpSecretKey", keyVal);
+    wireReveal("lpRevealDev", "lpSecretDev", devIdVal);
+
+    dlg?.querySelector("#lpOpenDeactivateBtn")?.addEventListener("click", () => {
+      openDeactivateConfirmModal();
+    });
+  }
+
+  function openDeactivateConfirmModal() {
+    const devMask = maskSecret(st.appState?.license?.deviceId || "");
+    openDrawer({
+      title: "Lepas lisensi dari perangkat ini?",
+      centered: true,
+      focusSelector: "#lpCancelDeactivate",
+      bodyHtml: `
+        <p>Lisensi pada perangkat <strong>${esc(devMask)}</strong> akan dilepas. Arva Nexmus di komputer ini perlu diaktifkan kembali sebelum digunakan, dan seluruh jendela Muse serta koneksi VPS akan ditutup.</p>
+        <div class="lic-dialog-actions">
+          <button type="button" class="lic-btn" id="lpCancelDeactivate">Batal</button>
+          <button type="button" class="lic-btn lic-btn-danger" id="lpConfirmDeactivate">Lepas lisensi</button>
+        </div>
+      `,
+    });
+
+    const dlg = $("licDrawer");
+    dlg?.querySelector("#lpCancelDeactivate")?.addEventListener("click", () => {
+      openLicenseDetailDrawer(null);
+    });
+    dlg?.querySelector("#lpConfirmDeactivate")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (st.deactivating) return;
+      st.deactivating = true;
+      btn.disabled = true;
+      btn.textContent = "Melepas…";
+      try {
+        const r = await api.deactivateLicense();
+        if (r && r.ok === false) {
+          showToast(r.message || "Gagal melepas lisensi.");
+          btn.disabled = false;
+          btn.textContent = "Lepas lisensi";
+          return;
+        }
+        dlg.close();
+        showToast(r?.message || "Lisensi dilepas dari perangkat ini.");
+        if (typeof window.__arvaRefresh === "function") await window.__arvaRefresh();
+      } catch (e) {
+        showToast(String(e?.message || "Gagal melepas lisensi."));
+        btn.disabled = false;
+        btn.textContent = "Lepas lisensi";
+      } finally {
+        st.deactivating = false;
+      }
+    });
+  }
+
+  function openHistoryDrawer(triggerEl) {
+    const releases = Array.isArray(st.updateData?.releases) ? st.updateData.releases : [];
+    const bodyHtml = releases.length
+      ? `
+        <div class="lic-hist-list">
+          ${releases
+            .map((r) => {
+              const ver = `v${String(r.version || "").replace(/^v/i, "")}`;
+              const title = r.title || "Pembaruan";
+              const dateStr = formatIndoDate(r.releaseDate);
+              const items = Array.isArray(r.changes) && r.changes.length ? r.changes : ["Peningkatan stabilitas dan keamanan."];
+              return `
+                <details class="lic-hist-item" name="arva-versi">
+                  <summary>
+                    <span class="lic-hist-ver">${esc(ver)}</span>
+                    <span class="lic-hist-title" title="${esc(title)}">${esc(title)}</span>
+                    <span class="lic-hist-date">${esc(dateStr)}</span>
+                    ${ICO.down}
+                  </summary>
+                  <ul class="lic-hist-notes">
+                    ${items.map((c) => `<li>${esc(c)}</li>`).join("")}
+                  </ul>
+                </details>
+              `;
+            })
+            .join("")}
+        </div>
+      `
+      : `<p>Belum ada catatan riwayat versi yang tersedia. Klik <strong>Periksa pembaruan</strong> untuk memuat daftar versi.</p>`;
+
+    openDrawer({
+      title: "Riwayat versi",
+      triggerEl,
+      bodyHtml,
+    });
+
+    // Enforce single-open accordion even in engines without `details[name]` support
+    const dlg = $("licDrawer");
+    const items = Array.from(dlg?.querySelectorAll("details.lic-hist-item") || []);
+    items.forEach((dt) => {
+      dt.addEventListener("toggle", () => {
+        if (!dt.open) return;
+        items.forEach((other) => {
+          if (other !== dt && other.open) other.open = false;
+        });
+      });
+    });
+  }
+
+  function openWorkspaceOptionsModal(triggerEl) {
+    const openCount = st.appState?.museRuntime?.openCount ?? (Array.isArray(st.appState?.museWindowsOpen) ? st.appState.museWindowsOpen.length : 0);
+    openDrawer({
+      title: "Opsi ruang kerja",
+      centered: true,
+      triggerEl,
+      bodyHtml: `
+        <p>Tutup seluruh jendela browser Muse yang sedang terbuka (${openCount} aktif saat ini).</p>
+        <div class="lic-dialog-actions">
+          <button type="button" class="lic-btn" id="lpCancelCloseAll">Batal</button>
+          <button type="button" class="lic-btn lic-btn-danger" id="lpConfirmCloseAll">Tutup semua Muse</button>
+        </div>
+      `,
+    });
+    const dlg = $("licDrawer");
+    dlg?.querySelector("#lpCancelCloseAll")?.addEventListener("click", () => dlg.close());
+    dlg?.querySelector("#lpConfirmCloseAll")?.addEventListener("click", async () => {
+      dlg.close();
+      const r = await api.closeAllMuseWindows();
+      showToast(r?.message || "Semua jendela Muse ditutup.");
+      if (typeof window.__arvaRefresh === "function") await window.__arvaRefresh();
+    });
+  }
+
+  // ==================== HOOKS FROM APP.JS ====================
+  function onAppState(d) {
+    st.appState = d;
+    if (d?.license) {
+      st.licenseCheckState = d.license.activated ? "ready" : "ready";
+    }
+    renderLicensePage();
+  }
+
+  function onUpdateState(info) {
+    if (!info) return;
+    if (info.checking) {
+      st.updateCheckState = "checking";
+      renderLicensePage();
+      return;
+    }
+    st.updateData = info;
+    if (info.ok === false) {
+      st.updateCheckState = "failed";
+    } else if (info.updateAvailable) {
+      st.updateCheckState = "available";
+    } else {
+      st.updateCheckState = "up_to_date";
+    }
+    renderLicensePage();
+  }
+
+  function onUpdateProgress({ show, percent, text, installing }) {
+    if (installing !== undefined) st.installing = Boolean(installing);
+    st.progressShow = Boolean(show);
+    if (percent !== undefined) st.progressPercent = Number(percent) || 0;
+    if (text !== undefined) st.progressText = String(text || "");
+    renderLicensePage();
+  }
+
+  function bindEvents() {
+    const root = $("licensePageRoot");
+    if (root) {
+      root.addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("button");
+        if (!btn || btn.disabled) return;
+
+        if (btn.id === "lpDetailBtn") {
+          openLicenseDetailDrawer(btn);
+        } else if (btn.id === "lpHistoryBtn") {
+          openHistoryDrawer(btn);
+        } else if (btn.id === "lpWorkspaceMenuBtn") {
+          openWorkspaceOptionsModal(btn);
+        } else if (btn.id === "lpCheckUpdateBtn") {
+          if (typeof window.__arvaCheckUpdate === "function") {
+            void window.__arvaCheckUpdate(true);
+          }
+        } else if (btn.id === "lpInstallBtn") {
+          if (typeof window.__arvaInstallUpdate === "function") {
+            void window.__arvaInstallUpdate();
+          }
+        } else if (btn.id === "lpRetryLicBtn") {
+          st.licenseCheckState = "checking";
+          renderLicensePage();
+          try {
+            const lic = await api.getLicenseStatus();
+            st.licenseCheckState = lic ? "ready" : "failed";
+            if (st.appState) st.appState.license = lic;
+            if (typeof window.__arvaRefresh === "function") await window.__arvaRefresh();
+          } catch {
+            st.licenseCheckState = "failed";
+            renderLicensePage();
+          }
+        }
+      });
+    }
+
+    const dlg = $("licDrawer");
+    if (dlg) {
+      dlg.addEventListener("click", (ev) => {
+        if (ev.target === dlg) dlg.close();
+      });
+      dlg.addEventListener("close", () => {
+        // Auto re-mask secrets by clearing drawer DOM on close & restore focus to trigger
+        dlg.innerHTML = "";
+        const trig = st.lastTriggerEl;
+        st.lastTriggerEl = null;
+        if (trig && document.contains(trig)) {
+          try { trig.focus(); } catch {}
+        }
+      });
+    }
+  }
+
+  window.__arvaLicenseOnState = onAppState;
+  window.__arvaLicenseOnUpdate = onUpdateState;
+  window.__arvaLicenseOnProgress = onUpdateProgress;
+  window.__arvaOnShowLicense = () => renderLicensePage();
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindEvents);
+  } else {
+    bindEvents();
+  }
+})();
