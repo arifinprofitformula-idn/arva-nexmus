@@ -302,7 +302,12 @@ app.use(
   express.static(PUBLIC_DIR, {
     index: false,
     setHeaders(res, filePath) {
-      if (filePath.endsWith("sw.js") || filePath.endsWith("manifest.webmanifest")) {
+      if (
+        filePath.endsWith(".js") ||
+        filePath.endsWith(".css") ||
+        filePath.endsWith(".html") ||
+        filePath.endsWith("manifest.webmanifest")
+      ) {
         res.setHeader("Cache-Control", "no-cache");
       }
       if (filePath.endsWith("manifest.webmanifest")) {
