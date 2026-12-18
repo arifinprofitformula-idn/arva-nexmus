@@ -354,7 +354,13 @@ class MuseBrowserActivity : AppCompatActivity() {
             }
         }
 
-        CookieManager.getInstance().apply {
+        val activeCookieManager = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            runCatching { WebViewCompat.getProfile(webView).cookieManager }.getOrNull()
+        } else {
+            null
+        } ?: CookieManager.getInstance()
+
+        activeCookieManager.apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
         }
@@ -556,6 +562,11 @@ class MuseBrowserActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             audioManager?.isSpeakerphoneOn = false
             audioManager?.mode = AudioManager.MODE_NORMAL
+        }
+        runCatching {
+            if (::binding.isInitialized && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                WebViewCompat.getProfile(binding.museWebView).cookieManager.flush()
+            }
         }
         CookieManager.getInstance().flush()
         if (::binding.isInitialized) {

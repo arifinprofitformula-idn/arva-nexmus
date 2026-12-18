@@ -5,6 +5,14 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.4] — 2026-12-18
+
+### Arva Nexmus Desktop v1.0.4 — Perbaikan Navigasi Checkout Kartu Kredit & 3DS
+- Izinkan seluruh navigasi HTTPS halaman checkout Meta Pay, Stripe, dan 3D Secure bank di dalam jendela terisolasi
+- Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS
+
+- **File:** `Arva-Nexmus-1.0.4-portable.exe`
+- **SHA-256:** `391b0774a0cefd57fa4f06813702095c4236c67b4120da965728cc79c7d6bec0`
 ## [1.0.3] — 2026-12-18
 
 ### Arva Nexmus Desktop v1.0.3 — Update 1-Klik Otomatis & Daftar Pembaruan

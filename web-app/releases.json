@@ -1,15 +1,41 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.3",
+  "latest": "1.0.4",
   "android": {
-    "version": "1.1.5",
+    "version": "1.1.6",
     "releaseDate": "2026-12-18",
-    "fileName": "Arva-Nexmus-Android-1.1.5.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.5.apk",
+    "fileName": "Arva-Nexmus-Android-1.1.6.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.6.apk",
     "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.1.6",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Android v1.1.6 — Perbaikan Cookie Pihak Ketiga Profil Terisolasi",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.6.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.6.apk",
+      "sha256": "",
+      "changes": [
+        "Mengaktifkan third-party cookies langsung pada Profile.cookieManager untuk setiap profil terisolasi (diperlukan oleh iframe checkout Stripe & Meta Pay).",
+        "Flush cookie profil terisolasi otomatis saat jendela browser ditutup."
+      ]
+    },
+    {
+      "version": "1.0.4",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.4 — Perbaikan Navigasi Checkout Kartu Kredit & 3DS",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.4-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.4-portable.exe",
+      "sha256": "391b0774a0cefd57fa4f06813702095c4236c67b4120da965728cc79c7d6bec0",
+      "changes": [
+        "Izinkan seluruh navigasi HTTPS halaman checkout Meta Pay, Stripe, dan 3D Secure bank di dalam jendela terisolasi",
+        "Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS"
+      ]
+    },
     {
       "version": "1.1.5",
       "releaseDate": "2026-12-18",
