@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'"
+      content="default-src 'self'; img-src 'self' data:; media-src 'self' file: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Arva Nexmus — Aktivasi Lisensi</title>
@@ -15,6 +15,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="musepool.css" />
   </head>
   <body>
     <!-- ==================== CUSTOM BRANDED TITLE BAR ==================== -->
@@ -157,28 +158,39 @@
 
     <!-- ==================== DESKTOP WORKSPACE ==================== -->
     <div id="desktopApp" class="app-shell hidden">
-      <aside class="sidebar">
+      <aside class="sidebar" id="appSidebar">
         <div class="sidebar-header">
           <div class="sidebar-brand-row">
             <img src="assets/arva-nexmus-512.png" alt="" class="sidebar-monogram" width="28" height="28" />
-            <div>
+            <div class="sidebar-brand-text">
               <div class="brand-wordmark">ARVA <span>NEXMUS</span></div>
               <small>by Arva Kreasi Digital</small>
             </div>
+            <button type="button" class="sidebar-collapse-btn" id="btnSidebarToggle" title="Ciutkan / lebarkan sidebar" aria-label="Ciutkan atau lebarkan sidebar">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+            </button>
           </div>
         </div>
 
         <nav class="sidebar-nav">
-          <button type="button" class="nav-item active" data-nav="overview">Ringkasan</button>
-          <button type="button" class="nav-item" data-nav="accounts">
-            <span>Kelola Akun</span>
+          <button type="button" class="nav-item active" data-nav="overview" title="Ringkasan">
+            <span class="nav-label">Ringkasan</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="accounts" title="Kelola Akun">
+            <span class="nav-label">Kelola Akun</span>
             <span class="nav-badge" id="navAccCount">0</span>
           </button>
-          <button type="button" class="nav-item" data-nav="connection">
-            <span>Koneksi VPS</span>
+          <button type="button" class="nav-item" data-nav="musepool" title="NexPool">
+            <span class="nav-label">NexPool</span>
+            <span class="nav-badge" id="navPoolCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="connection" title="Koneksi VPS">
+            <span class="nav-label">Koneksi VPS</span>
             <span class="nav-dot" id="navConnDot"></span>
           </button>
-          <button type="button" class="nav-item" data-nav="license">Lisensi &amp; Pengaturan</button>
+          <button type="button" class="nav-item" data-nav="license" title="Lisensi & Pengaturan">
+            <span class="nav-label">Lisensi &amp; Pengaturan</span>
+          </button>
         </nav>
 
         <div class="sidebar-footer">
@@ -475,6 +487,11 @@
               <div id="changelogList" class="list-stack"></div>
             </div>
           </section>
+
+          <!-- ==================== MUSEPOOL ORCHESTRATOR ==================== -->
+          <section class="page" data-page="musepool" id="page-musepool">
+            <div id="musepoolRoot"></div>
+          </section>
         </main>
       </div>
     </div>
@@ -539,7 +556,9 @@
       </div>
     </div>
 
+    <dialog id="mpDialog" class="mp-dialog" aria-modal="true"></dialog>
     <div id="toastBox" class="toast-box"></div>
     <script src="app.js"></script>
+    <script src="musepool.js"></script>
   </body>
 </html>

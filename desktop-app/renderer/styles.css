@@ -1246,6 +1246,135 @@ html, body {
   .two-col { grid-template-columns: 1fr; }
 }
 
+/* ==================== COLLAPSIBLE SIDEBAR & NEXPOOL ZERO-SCROLL FRAME ==================== */
+.main-col {
+  min-height: 0;
+}
+.sidebar {
+  transition: width 160ms ease;
+}
+.sidebar-collapse-btn {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sidebar-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+.sidebar.is-collapsed {
+  width: 72px;
+}
+.sidebar.is-collapsed .sidebar-brand-text,
+.sidebar.is-collapsed .mini-status > div {
+  display: none;
+}
+.sidebar.is-collapsed .sidebar-brand-row {
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+}
+.sidebar.is-collapsed .sidebar-collapse-btn {
+  margin-left: 0;
+}
+.sidebar.is-collapsed .nav-item {
+  justify-content: center;
+  padding: 9px 6px;
+  font-size: 11px;
+  text-align: center;
+}
+.sidebar.is-collapsed .nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 54px;
+}
+.sidebar.is-collapsed .nav-badge {
+  display: none;
+}
+.sidebar.is-collapsed .mini-status {
+  justify-content: center;
+  padding: 8px;
+}
+
+/* Strict zero-scroll viewport fit when NexPool page is active */
+body.is-nexpool-page .topbar {
+  display: none;
+}
+body.is-nexpool-page #updateBanner {
+  display: none !important;
+}
+body.is-nexpool-page .main-col {
+  min-height: 0;
+  overflow: hidden;
+}
+body.is-nexpool-page .content {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+body.is-nexpool-page #page-musepool.active {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body.is-nexpool-page #musepoolRoot {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body.is-nexpool-page .toast-box {
+  top: calc(var(--titlebar-h) + 56px);
+  bottom: auto;
+  right: 18px;
+}
+
+@media (max-width: 960px) {
+  body.is-nexpool-page .sidebar {
+    width: 68px;
+  }
+  body.is-nexpool-page .sidebar .sidebar-brand-text,
+  body.is-nexpool-page .sidebar .mini-status > div,
+  body.is-nexpool-page .sidebar .nav-badge {
+    display: none;
+  }
+  body.is-nexpool-page .sidebar .sidebar-brand-row {
+    justify-content: center;
+    flex-direction: column;
+    gap: 6px;
+  }
+  body.is-nexpool-page .sidebar .sidebar-collapse-btn {
+    margin-left: 0;
+  }
+  body.is-nexpool-page .sidebar .nav-item {
+    justify-content: center;
+    padding: 8px 4px;
+    font-size: 10.5px;
+  }
+  body.is-nexpool-page .sidebar .nav-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 54px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

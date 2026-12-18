@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.6",
+  "latest": "1.0.7",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,20 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.7",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.7 — NexPool Grup Chat Multi-Akun AI, Soul Skill & Media Vault",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.7-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.7-portable.exe",
+      "sha256": "8747c24d32113f6627f35a8060df9de6e0a69d54128d22a00532a692b7c6b5e8",
+      "changes": [
+        "Hadir fitur baru NexPool: ruang percakapan grup multi-akun AI ala WhatsApp dengan Avatar Tech dan mention interaktif (@akun, @semua)",
+        "Tampilan chat modern bebas scroll halaman luar dengan kolom pesan selalu terlihat di laptop maupun desktop (Light & Dark mode)",
+        "Dukungan Soul Skill per akun, Video Panjang multi-scene + gabung FFmpeg, Media Vault lokal otomatis, dan coba ulang khusus akun gagal"
+      ]
+    },
     {
       "version": "1.0.6",
       "releaseDate": "2026-12-18",

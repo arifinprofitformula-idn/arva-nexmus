@@ -397,7 +397,7 @@ async function openMuseWindow({ account, portalUrl }) {
   const win = new BrowserWindow({
     width: 480,
     height: 820,
-    show: true,
+    show: opts?.hideWindow !== true,
     icon: resolveMuseIconPath(),
     backgroundColor: "#0B1120",
     title: `Arva Nexmus — ${account.label}`,
@@ -417,6 +417,12 @@ async function openMuseWindow({ account, portalUrl }) {
   try { win.webContents.setAudioMuted(false); } catch {}
   attachContextMenu(win.webContents);
   wireMuseNavigation(win);
+  try {
+    const musepoolEngine = require("./musepool-engine");
+    musepoolEngine.attachVaultCapture(ses, account);
+  } catch {
+    /* ignore */
+  }
 
   // Tampilkan indikator loading segera agar jendela tidak pernah kosong gelap
   void win.webContents.loadURL(buildLoadingHtml(account.label, portalUrl, proxy.isConnected())).catch(() => {});

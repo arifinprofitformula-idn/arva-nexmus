@@ -169,15 +169,21 @@ function navigate(page) {
   const titles = {
     overview: ["Ringkasan", "Kelola akun Muse multi-session secara lokal lewat proxy VPS"],
     accounts: ["Kelola Akun", "Buka jendela Muse ukuran mobile terisolasi per akun"],
+    musepool: ["NexPool", "Ruang percakapan multi-akun AI, Video Panjang, Soul Skill & Media Vault lokal"],
     connection: ["Koneksi VPS", "Hubungkan SSH SOCKS5 ke VPS & verifikasi bukti egress 3-lapis"],
     license: ["Lisensi & Pengaturan", "Informasi lisensi perangkat aktif"],
   };
   const [t, s] = titles[page] || titles.overview;
   $("pageTitle").textContent = t;
   $("pageSub").textContent = s;
+  document.body.classList.toggle("is-nexpool-page", page === "musepool");
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
+  if (page === "musepool" && typeof window.__arvaOnShowMusePool === "function") {
+    void window.__arvaOnShowMusePool();
+  }
 }
+window.__arvaNavigate = navigate;
 
 function renderLicenseGate(licStatus) {
   $("gateDeviceId").textContent = licStatus.deviceId || "—";
@@ -561,6 +567,18 @@ async function refresh() {
 document.addEventListener("DOMContentLoaded", async () => {
   const initialTheme = getSavedTheme() || "dark";
   applyTheme(initialTheme, false);
+
+  $("btnSidebarToggle")?.addEventListener("click", () => {
+    const sb = $("appSidebar");
+    if (!sb) return;
+    const collapsed = sb.classList.toggle("is-collapsed");
+    try { localStorage.setItem("arva_sidebar_collapsed", collapsed ? "1" : "0"); } catch {}
+  });
+  try {
+    if (localStorage.getItem("arva_sidebar_collapsed") === "1") {
+      $("appSidebar")?.classList.add("is-collapsed");
+    }
+  } catch {}
 
   const lic = await api.getLicenseStatus();
   renderLicenseGate(lic);

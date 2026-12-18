@@ -44,4 +44,33 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   openMuseAccount: (accountId) => ipcRenderer.invoke("muse:openAccount", accountId),
   closeAllMuseWindows: () => ipcRenderer.invoke("muse:closeAll"),
   resetMuseSession: (accountId) => ipcRenderer.invoke("muse:resetSession", accountId),
+
+  // MusePool Orchestrator & Media Vault APIs
+  musepool: {
+    getState: () => ipcRenderer.invoke("musepool:getState"),
+    createGroup: (name, description) => ipcRenderer.invoke("musepool:createGroup", { name, description }),
+    deleteGroup: (groupId) => ipcRenderer.invoke("musepool:deleteGroup", groupId),
+    setPoolMember: (accountId, patch) => ipcRenderer.invoke("musepool:setPoolMember", { accountId, patch }),
+    saveSkill: (payload) => ipcRenderer.invoke("musepool:saveSkill", payload),
+    deleteSkill: (skillId) => ipcRenderer.invoke("musepool:deleteSkill", skillId),
+    enqueuePrompt: (payload) => ipcRenderer.invoke("musepool:enqueuePrompt", payload),
+    sendChat: (payload) => ipcRenderer.invoke("musepool:sendChat", payload),
+    clearChat: (groupId) => ipcRenderer.invoke("musepool:clearChat", groupId),
+    enqueueLongVideo: (payload) => ipcRenderer.invoke("musepool:enqueueLongVideo", payload),
+    clearFinishedJobs: () => ipcRenderer.invoke("musepool:clearFinishedJobs"),
+    stitchClips: (payload) => ipcRenderer.invoke("musepool:stitchClips", payload),
+    importMedia: (groupId) => ipcRenderer.invoke("musepool:importMedia", { groupId }),
+    deleteMedia: (mediaId) => ipcRenderer.invoke("musepool:deleteMedia", mediaId),
+    revealMedia: (filePath) => ipcRenderer.invoke("musepool:revealMedia", filePath),
+    openVaultFolder: () => ipcRenderer.invoke("musepool:openVaultFolder"),
+    pickVaultFolder: () => ipcRenderer.invoke("musepool:pickVaultFolder"),
+    updateSettings: (patch) => ipcRenderer.invoke("musepool:updateSettings", patch),
+    checkFfmpeg: () => ipcRenderer.invoke("musepool:checkFfmpeg"),
+    onEvent: (cb) => {
+      if (typeof cb !== "function") return () => {};
+      const handler = (_event, data) => cb(data);
+      ipcRenderer.on("musepool:event", handler);
+      return () => ipcRenderer.removeListener("musepool:event", handler);
+    },
+  },
 });

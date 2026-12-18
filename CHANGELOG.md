@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.7] — 2026-12-18
+
+### Arva Nexmus Desktop v1.0.7 — NexPool Grup Chat Multi-Akun AI, Soul Skill & Media Vault
+- Hadir fitur baru NexPool: ruang percakapan grup multi-akun AI ala WhatsApp dengan Avatar Tech dan mention interaktif (@akun, @semua)
+- Tampilan chat modern bebas scroll halaman luar dengan kolom pesan selalu terlihat di laptop maupun desktop (Light & Dark mode)
+- Dukungan Soul Skill per akun, Video Panjang multi-scene + gabung FFmpeg, Media Vault lokal otomatis, dan coba ulang khusus akun gagal
+
+- **File:** `Arva-Nexmus-1.0.7-portable.exe`
+- **SHA-256:** `8747c24d32113f6627f35a8060df9de6e0a69d54128d22a00532a692b7c6b5e8`
 ## [1.0.6] — 2026-12-18
 
 ### Arva Nexmus Desktop v1.0.6 — Ganti Ikon/Avatar per Akun (Preset & Upload PC)

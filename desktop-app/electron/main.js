@@ -62,6 +62,8 @@ app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,Media
 
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
+const musepoolStore = require("./musepool-store");
+const musepoolEngine = require("./musepool-engine");
 const { installEditSupport, attachContextMenu } = require("./edit-menu");
 const cleanup = require("./cleanup");
 
@@ -769,6 +771,168 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   return { ok: true, message: `Session & cookie "${account.label}" dibersihkan.` };
 });
 
+// ==================== MUSEPOOL ORCHESTRATOR & MEDIA VAULT IPCs ====================
+
+ipcMain.handle("musepool:getState", async () => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  const state = musepoolStore.getFullState(accounts.listAccounts());
+  return {
+    ok: true,
+    ...state,
+    activeWorkers: musepoolEngine.getActiveWorkerStatus(),
+    proxyConnected: proxy.isConnected(),
+  };
+});
+
+ipcMain.handle("musepool:createGroup", async (_e, { name, description } = {}) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.createGroup(name, description);
+});
+
+ipcMain.handle("musepool:deleteGroup", async (_e, groupId) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.deleteGroup(groupId);
+});
+
+ipcMain.handle("musepool:setPoolMember", async (_e, { accountId, patch } = {}) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.setPoolMember(accountId, patch || {});
+});
+
+ipcMain.handle("musepool:saveSkill", async (_e, payload) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.saveSkill(payload || {});
+});
+
+ipcMain.handle("musepool:deleteSkill", async (_e, skillId) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.deleteSkill(skillId);
+});
+
+ipcMain.handle("musepool:enqueuePrompt", async (_e, payload) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolEngine.enqueuePrompt(payload || {});
+});
+
+ipcMain.handle("musepool:sendChat", async (_e, payload) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolEngine.sendGroupChatMessage(payload || {});
+});
+
+ipcMain.handle("musepool:clearChat", async (_e, groupId) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.clearGroupMessages(groupId || "grp_default");
+});
+
+ipcMain.handle("musepool:enqueueLongVideo", async (_e, payload) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolEngine.enqueueLongVideoBatch(payload || {});
+});
+
+ipcMain.handle("musepool:clearFinishedJobs", async () => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.clearFinishedJobs();
+});
+
+ipcMain.handle("musepool:stitchClips", async (_e, payload) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolEngine.stitchClipsToLongVideo(payload || {});
+});
+
+ipcMain.handle("musepool:importMedia", async (_e, { groupId = "grp_default" } = {}) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  const pick = await dialog.showOpenDialog(mainWindow, {
+    title: "Impor Video ke Media Vault",
+    properties: ["openFile", "multiSelections"],
+    filters: [{ name: "Video", extensions: ["mp4", "webm", "mov", "mkv"] }],
+  });
+  if (pick.canceled || !pick.filePaths?.length) return { ok: false, canceled: true };
+  const vaultDir = musepoolStore.ensureVaultDir();
+  const added = [];
+  for (const src of pick.filePaths) {
+    try {
+      const base = path.basename(src);
+      const dest = path.join(vaultDir, `${Date.now().toString(36)}_${base}`);
+      fs.copyFileSync(src, dest);
+      const item = musepoolStore.registerMedia({
+        title: base.replace(/\.[^.]+$/, ""),
+        filePath: dest,
+        accountLabel: "Impor Lokal",
+        groupId,
+        kind: "imported",
+      });
+      if (item) added.push(item);
+    } catch {
+      /* ignore individual file error */
+    }
+  }
+  return { ok: true, count: added.length, message: `${added.length} video ditambahkan ke Media Vault.` };
+});
+
+ipcMain.handle("musepool:deleteMedia", async (_e, mediaId) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolStore.deleteMedia(mediaId, true);
+});
+
+ipcMain.handle("musepool:revealMedia", async (_e, filePath) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  if (filePath && fs.existsSync(filePath)) {
+    shell.showItemInFolder(filePath);
+    return { ok: true };
+  }
+  const vaultDir = musepoolStore.ensureVaultDir();
+  await shell.openPath(vaultDir);
+  return { ok: true };
+});
+
+ipcMain.handle("musepool:openVaultFolder", async () => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  const vaultDir = musepoolStore.ensureVaultDir();
+  await shell.openPath(vaultDir);
+  return { ok: true, vaultDir };
+});
+
+ipcMain.handle("musepool:pickVaultFolder", async () => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  const pick = await dialog.showOpenDialog(mainWindow, {
+    title: "Pilih Folder Penyimpanan Media Vault",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
+  const updated = musepoolStore.updateSettings({ vaultDir: pick.filePaths[0] });
+  return { ok: true, settings: updated };
+});
+
+ipcMain.handle("musepool:updateSettings", async (_e, patch) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  const updated = musepoolStore.updateSettings(patch || {});
+  return { ok: true, settings: updated, message: "Pengaturan NexPool disimpan." };
+});
+
+ipcMain.handle("musepool:checkFfmpeg", async () => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolEngine.checkFfmpeg();
+});
+
 app.on("browser-window-created", (_event, win) => {
   try {
     const icon = resolveAppIconPath();
@@ -785,6 +949,16 @@ app.whenReady().then(async () => {
   // Kill-switch: tutup semua jendela Muse seketika jika tunnel VPS putus mendadak
   proxy.onTunnelDrop(() => {
     museWindow.closeAllMuseWindows();
+  });
+  // Forward MusePool live worker/vault events to renderer
+  musepoolEngine.setEventSink((ev) => {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("musepool:event", ev);
+      }
+    } catch {
+      /* ignore */
+    }
   });
   try {
     await licenseClient.verifyOnStartup();
