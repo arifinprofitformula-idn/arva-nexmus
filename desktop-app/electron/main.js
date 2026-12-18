@@ -454,47 +454,59 @@ ipcMain.handle("app:installUpdate", async (_e, payload = {}) => {
     if (portableExe && fs.existsSync(portableExe)) {
       const targetDir = path.dirname(portableExe);
       const targetExe = path.join(targetDir, fileName);
-      const batPath = path.join(os.tmpdir(), `arva-nexmus-swap-${Date.now()}.bat`);
-      const escBat = (s) => String(s).replace(/"/g, '""');
+      const vbsPath = path.join(os.tmpdir(), `arva-nexmus-swap-${Date.now()}.vbs`);
+      const escVbs = (s) => String(s).replace(/"/g, '""');
 
-      const batLines = [
-        "@echo off",
-        "setlocal",
-        `set "OLD_PID=${process.pid}"`,
-        `set "SRC=${escBat(tmpExe)}"`,
-        `set "OLD_EXE=${escBat(portableExe)}"`,
-        `set "NEW_EXE=${escBat(targetExe)}"`,
-        ":waitloop",
-        'tasklist /FI "PID eq %OLD_PID%" 2>NUL | find /I "%OLD_PID%" >NUL',
-        "if not errorlevel 1 (",
-        "  timeout /t 1 /nobreak >NUL",
-        "  goto waitloop",
-        ")",
-        "timeout /t 1 /nobreak >NUL",
-        'copy /Y "%SRC%" "%NEW_EXE%" >NUL',
-        "if errorlevel 1 (",
-        '  start "" "%SRC%"',
-        "  goto done",
-        ")",
-        'if /I not "%OLD_EXE%"=="%NEW_EXE%" del /F /Q "%OLD_EXE%" >NUL 2>&1',
-        'del /F /Q "%SRC%" >NUL 2>&1',
-        'start "" "%NEW_EXE%"',
-        ":done",
-        'del /F /Q "%~f0" >NUL 2>&1',
+      // Jalankan swap lewat wscript.exe (GUI subsystem) agar 100% senyap tanpa jendela hitam Windows Terminal/CMD
+      const vbsLines = [
+        'Option Explicit',
+        'Dim fso, sh, src, oldExe, newExe, i, copied',
+        'Set fso = CreateObject("Scripting.FileSystemObject")',
+        'Set sh = CreateObject("WScript.Shell")',
+        `src = "${escVbs(tmpExe)}"`,
+        `oldExe = "${escVbs(portableExe)}"`,
+        `newExe = "${escVbs(targetExe)}"`,
+        'copied = False',
+        'WScript.Sleep 1200',
+        'For i = 1 To 40',
+        '  On Error Resume Next',
+        '  Err.Clear',
+        '  fso.CopyFile src, newExe, True',
+        '  If Err.Number = 0 Then',
+        '    copied = True',
+        '    Exit For',
+        '  End If',
+        '  On Error GoTo 0',
+        '  WScript.Sleep 700',
+        'Next',
+        'On Error Resume Next',
+        'If copied Then',
+        '  If LCase(oldExe) <> LCase(newExe) And fso.FileExists(oldExe) Then fso.DeleteFile oldExe, True',
+        '  If fso.FileExists(src) Then fso.DeleteFile src, True',
+        '  sh.Run Chr(34) & newExe & Chr(34), 1, False',
+        'Else',
+        '  sh.Run Chr(34) & src & Chr(34), 1, False',
+        'End If',
+        'If fso.FileExists(WScript.ScriptFullName) Then fso.DeleteFile WScript.ScriptFullName, True',
       ];
-      fs.writeFileSync(batPath, batLines.join("\r\n"), "utf8");
+      fs.writeFileSync(vbsPath, vbsLines.join("\r\n"), "utf8");
 
-      const child = spawn("cmd.exe", ["/c", batPath], {
+      const child = spawn("wscript.exe", ["//B", "//Nologo", vbsPath], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
       });
       child.unref();
 
-      setTimeout(() => {
+      setTimeout(async () => {
+        try {
+          museWindow.closeAllMuseWindows();
+          await Promise.race([proxy.disconnect({ waitMs: 1000 }), sleep(1200)]);
+        } catch {}
+        shutdownFinished = true;
         quitConfirmed = true;
         app.quit();
-      }, 600);
+      }, 450);
 
       return { ok: true, restarting: true, message: `Pembaruan v${version} siap. Aplikasi akan dimulai ulang otomatis…` };
     }

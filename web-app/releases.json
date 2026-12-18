@@ -11,6 +11,20 @@
   },
   "releases": [
     {
+      "version": "1.0.4",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.4 — Perbaikan Checkout 3DS & Update 1-Klik Senyap",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.4-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.4-portable.exe",
+      "sha256": "d0521c4b30b8b4d5fe5e9b378635c81e4ca61da24584ec6d7167445c57ef2fb9",
+      "changes": [
+        "Izinkan seluruh navigasi HTTPS halaman checkout Meta Pay, Stripe, dan 3D Secure bank di dalam jendela terisolasi",
+        "Update 1-Klik kini berjalan 100% senyap via wscript.exe tanpa memunculkan jendela hitam CMD/Windows Terminal di Windows 11",
+        "Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS"
+      ]
+    },
+    {
       "version": "1.1.6",
       "releaseDate": "2026-12-18",
       "title": "Arva Nexmus Android v1.1.6 — Perbaikan Cookie Pihak Ketiga Profil Terisolasi",
@@ -21,19 +35,6 @@
       "changes": [
         "Mengaktifkan third-party cookies langsung pada Profile.cookieManager untuk setiap profil terisolasi (diperlukan oleh iframe checkout Stripe & Meta Pay).",
         "Flush cookie profil terisolasi otomatis saat jendela browser ditutup."
-      ]
-    },
-    {
-      "version": "1.0.4",
-      "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.4 — Perbaikan Navigasi Checkout Kartu Kredit & 3DS",
-      "mandatory": false,
-      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.4-portable.exe",
-      "fileName": "Arva-Nexmus-1.0.4-portable.exe",
-      "sha256": "391b0774a0cefd57fa4f06813702095c4236c67b4120da965728cc79c7d6bec0",
-      "changes": [
-        "Izinkan seluruh navigasi HTTPS halaman checkout Meta Pay, Stripe, dan 3D Secure bank di dalam jendela terisolasi",
-        "Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS"
       ]
     },
     {
