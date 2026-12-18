@@ -498,6 +498,47 @@
       </form>
     </div>
 
+    <!-- ==================== AVATAR PICKER MODAL (Per Akun) ==================== -->
+    <div id="avatarModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="avatarModalTitle">
+      <div class="modal-card" style="max-width:460px;">
+        <div class="modal-head">
+          <h3 id="avatarModalTitle">Pilih Ikon / Avatar Akun</h3>
+          <button type="button" class="modal-close" id="avatarModalClose" aria-label="Tutup">&times;</button>
+        </div>
+        <p id="avatarModalSub" class="muted" style="margin:0 0 14px; font-size:12.5px;">Pilih karakter bawaan atau unggah gambar sendiri dari PC agar tiap akun mudah dibedakan.</p>
+        <div class="avatar-preset-grid" id="avatarPresetGrid">
+          <button type="button" class="avatar-preset-btn" data-avatar="muse">
+            <span class="avatar-preset-thumb is-mascot"><img src="assets/muse-mascot.png" alt="Muse 3D" /></span>
+            <span>Muse 3D</span>
+          </button>
+          <button type="button" class="avatar-preset-btn" data-avatar="siera">
+            <span class="avatar-preset-thumb"><img src="assets/avatar_siera.webp" alt="Siera" /></span>
+            <span>Siera</span>
+          </button>
+          <button type="button" class="avatar-preset-btn" data-avatar="arka">
+            <span class="avatar-preset-thumb"><img src="assets/avatar_arka.webp" alt="Arka" /></span>
+            <span>Arka</span>
+          </button>
+          <button type="button" class="avatar-preset-btn" data-avatar="lyra">
+            <span class="avatar-preset-thumb"><img src="assets/avatar_lyra.webp" alt="Lyra" /></span>
+            <span>Lyra</span>
+          </button>
+          <button type="button" class="avatar-preset-btn" data-avatar="nova">
+            <span class="avatar-preset-thumb"><img src="assets/avatar_nova.webp" alt="Nova" /></span>
+            <span>Nova</span>
+          </button>
+        </div>
+        <input type="file" id="avatarFileInput" accept="image/png,image/jpeg,image/webp" class="hidden" />
+        <div class="modal-actions" style="justify-content:space-between; margin-top:16px;">
+          <button type="button" class="btn btn-soft-blue btn-sm" id="btnUploadCustomAvatar">
+            <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Unggah Gambar dari PC</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="avatarModalCancel">Tutup</button>
+        </div>
+      </div>
+    </div>
+
     <div id="toastBox" class="toast-box"></div>
     <script src="app.js"></script>
   </body>

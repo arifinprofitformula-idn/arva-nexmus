@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.5",
+  "latest": "1.0.6",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,20 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.6",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.6 — Ganti Ikon/Avatar per Akun (Preset & Upload PC)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.6-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.6-portable.exe",
+      "sha256": "3b8e99ef031d2c13adf65482c32b986cd9dcb3e6308b5648cb0fb2e0e0885924",
+      "changes": [
+        "Klik avatar di kartu Akun Terkini atau Kelola Akun untuk mengganti ikon setiap akun secara terpisah",
+        "Tersedia 5 preset karakter siap pakai (Muse 3D, Siera, Arka, Lyra, Nova) serta unggah gambar sendiri dari PC dengan pemotongan otomatis 1:1",
+        "Updater 1-Klik senyap (wscript.exe) tanpa jendela hitam CMD/Windows Terminal"
+      ]
+    },
     {
       "version": "1.0.5",
       "releaseDate": "2026-12-18",

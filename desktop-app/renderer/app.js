@@ -238,6 +238,21 @@ function renderState(d) {
   $("licDevices").textContent = lic ? `${lic.usedDevices} / ${lic.maxDevices} perangkat` : "—";
   $("licDeviceId").textContent = d.license?.deviceId || "—";
 
+  const AVATAR_PRESETS = {
+    muse: "assets/muse-mascot.png",
+    siera: "assets/avatar_siera.webp",
+    arka: "assets/avatar_arka.webp",
+    lyra: "assets/avatar_lyra.webp",
+    nova: "assets/avatar_nova.webp",
+  };
+  const resolveAvatar = (raw) => {
+    const val = String(raw || "muse").trim();
+    if (val.startsWith("data:image/")) return { src: val, isPhoto: true, key: "custom" };
+    if (AVATAR_PRESETS[val]) return { src: AVATAR_PRESETS[val], isPhoto: val !== "muse", key: val };
+    return { src: AVATAR_PRESETS.muse, isPhoto: false, key: "muse" };
+  };
+  const icoPencil = `<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+
   const statusLabels = {
     draft: { text: "Draft", cls: "pill-draft" },
     registering: { text: "Sedang Daftar", cls: "pill-registering" },
@@ -252,13 +267,15 @@ function renderState(d) {
         .map((a) => {
           const st = statusLabels[a.status] || statusLabels.draft;
           const isOpen = openSet.has(a.id);
+          const av = resolveAvatar(a.avatar);
           return `
       <div class="list-row recent-row">
         <div class="recent-left">
-          <div class="mascot-avatar mascot-sm ${isOpen ? "is-live" : ""}">
-            <img src="assets/muse-mascot.png" alt="Muse" />
+          <button type="button" class="mascot-avatar mascot-sm btn-pick-avatar ${av.isPhoto ? "is-photo" : ""} ${isOpen ? "is-live" : ""}" data-id="${escapeHtml(a.id)}" title="Klik untuk ganti ikon / avatar">
+            <img src="${escapeHtml(av.src)}" alt="${escapeHtml(a.label)}" />
+            <span class="mascot-edit-badge">${icoPencil}</span>
             ${isOpen ? `<span class="mascot-live-dot" title="Jendela aktif"></span>` : ""}
-          </div>
+          </button>
           <div class="recent-meta">
             <div class="recent-title-line">
               <strong>${escapeHtml(a.label)}</strong>
@@ -313,6 +330,20 @@ function renderAccounts(list, openSet) {
     return true;
   });
 
+  const AVATAR_PRESETS = {
+    muse: "assets/muse-mascot.png",
+    siera: "assets/avatar_siera.webp",
+    arka: "assets/avatar_arka.webp",
+    lyra: "assets/avatar_lyra.webp",
+    nova: "assets/avatar_nova.webp",
+  };
+  const resolveAvatar = (raw) => {
+    const val = String(raw || "muse").trim();
+    if (val.startsWith("data:image/")) return { src: val, isPhoto: true, key: "custom" };
+    if (AVATAR_PRESETS[val]) return { src: AVATAR_PRESETS[val], isPhoto: val !== "muse", key: val };
+    return { src: AVATAR_PRESETS.muse, isPhoto: false, key: "muse" };
+  };
+  const icoPencil = `<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
   const icoLaunch = `<svg class="btn-ico ico-launch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>`;
   const icoSignup = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></svg>`;
   const icoSave = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
@@ -324,14 +355,16 @@ function renderAccounts(list, openSet) {
         .map((a) => {
           const isOpen = openSet.has(a.id);
           const stKey = ["draft", "registering", "ready", "blocked"].includes(a.status) ? a.status : "draft";
+          const av = resolveAvatar(a.avatar);
           return `
       <article class="acc-card ${isOpen ? "is-open" : ""}">
         <div class="acc-top">
           <div class="acc-identity">
-            <div class="mascot-avatar mascot-xs ${isOpen ? "is-live" : ""}">
-              <img src="assets/muse-mascot.png" alt="Muse" />
+            <button type="button" class="mascot-avatar mascot-xs btn-pick-avatar ${av.isPhoto ? "is-photo" : ""} ${isOpen ? "is-live" : ""}" data-id="${escapeHtml(a.id)}" title="Klik untuk ganti ikon / avatar">
+              <img src="${escapeHtml(av.src)}" alt="${escapeHtml(a.label)}" />
+              <span class="mascot-edit-badge">${icoPencil}</span>
               ${isOpen ? `<span class="mascot-live-dot" title="Jendela aktif"></span>` : ""}
-            </div>
+            </button>
             <div class="acc-title-wrap">
               <strong>${escapeHtml(a.label)}</strong>
               ${isOpen ? `<span class="badge badge-success">Terbuka</span>` : ""}
@@ -813,7 +846,97 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
   });
 
+  // ==================== AVATAR PICKER MODAL LOGIC ====================
+  let avatarTargetAccountId = null;
+  const avatarModal = $("avatarModal");
+  const avatarFileInput = $("avatarFileInput");
+
+  function closeAvatarModal() {
+    avatarTargetAccountId = null;
+    if (avatarModal) avatarModal.classList.add("hidden");
+    if (avatarFileInput) avatarFileInput.value = "";
+  }
+
+  function openAvatarModal(accountId) {
+    const acc = (state.data?.accounts || []).find((a) => a.id === accountId);
+    if (!acc || !avatarModal) return;
+    avatarTargetAccountId = accountId;
+    const sub = $("avatarModalSub");
+    if (sub) {
+      sub.textContent = `Atur ikon / avatar untuk "${acc.label}" — pilih karakter bawaan atau unggah gambar sendiri dari PC.`;
+    }
+    const curKey = String(acc.avatar || "muse").startsWith("data:image/") ? "custom" : (acc.avatar || "muse");
+    document.querySelectorAll("#avatarPresetGrid .avatar-preset-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.avatar === curKey);
+    });
+    avatarModal.classList.remove("hidden");
+  }
+
+  async function saveAccountAvatar(avatarValue) {
+    if (!avatarTargetAccountId) return;
+    const id = avatarTargetAccountId;
+    closeAvatarModal();
+    await api.updateAccount(id, { avatar: avatarValue });
+    toast("Avatar akun diperbarui!");
+    await refresh();
+  }
+
+  function cropImageFileToDataUrl(file, size = 160) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Gagal membaca berkas gambar."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Format gambar tidak didukung."));
+        img.onload = () => {
+          const side = Math.min(img.width, img.height);
+          const sx = Math.max(0, Math.floor((img.width - side) / 2));
+          const sy = Math.max(0, Math.floor((img.height - side) / 2));
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          const webp = canvas.toDataURL("image/webp", 0.86);
+          resolve(webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png"));
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  $("avatarModalClose")?.addEventListener("click", closeAvatarModal);
+  $("avatarModalCancel")?.addEventListener("click", closeAvatarModal);
+  avatarModal?.addEventListener("click", (ev) => {
+    if (ev.target === avatarModal) closeAvatarModal();
+  });
+  $("avatarPresetGrid")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".avatar-preset-btn");
+    if (!btn) return;
+    void saveAccountAvatar(btn.dataset.avatar || "muse");
+  });
+  $("btnUploadCustomAvatar")?.addEventListener("click", () => {
+    avatarFileInput?.click();
+  });
+  avatarFileInput?.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await cropImageFileToDataUrl(file, 160);
+      await saveAccountAvatar(dataUrl);
+    } catch (err) {
+      toast(String(err?.message || "Gagal memproses gambar."));
+    }
+  });
+
   document.addEventListener("click", async (e) => {
+    const pickAv = e.target.closest(".btn-pick-avatar");
+    if (pickAv) {
+      openAvatarModal(pickAv.dataset.id);
+      return;
+    }
+
     const nav = e.target.closest("[data-nav]");
     if (nav) return navigate(nav.dataset.nav);
 

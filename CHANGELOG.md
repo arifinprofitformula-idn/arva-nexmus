@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.6] — 2026-12-18
+
+### Arva Nexmus Desktop v1.0.6 — Ganti Ikon/Avatar per Akun (Preset & Upload PC)
+- Klik avatar di kartu Akun Terkini atau Kelola Akun untuk mengganti ikon setiap akun secara terpisah
+- Tersedia 5 preset karakter siap pakai (Muse 3D, Siera, Arka, Lyra, Nova) serta unggah gambar sendiri dari PC dengan pemotongan otomatis 1:1
+- Updater 1-Klik senyap (wscript.exe) tanpa jendela hitam CMD/Windows Terminal
+
+- **File:** `Arva-Nexmus-1.0.6-portable.exe`
+- **SHA-256:** `3b8e99ef031d2c13adf65482c32b986cd9dcb3e6308b5648cb0fb2e0e0885924`
 ## [1.0.5] — 2026-12-18
 
 ### Arva Nexmus Desktop v1.0.5 — Tampilan 3D, Maskot Muse & Tombol Interaktif
