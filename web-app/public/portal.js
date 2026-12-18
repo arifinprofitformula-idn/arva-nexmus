@@ -746,12 +746,14 @@
     $("workspaceNavGroup")?.classList.toggle("hidden", !isAdmin);
     $("navBuyLicenseBtn")?.classList.toggle("hidden", isRestricted);
     $("navBonusesBtn")?.classList.toggle("hidden", isRestricted);
+    $("navAffiliateBtn")?.classList.toggle("hidden", isRestricted);
     $("navBackupBtn")?.classList.toggle("hidden", isRestricted);
     $("navInstallBtn")?.classList.toggle("hidden", isRestricted);
     $("memberAcademyTeaser")?.classList.toggle("hidden", isRestricted);
 
     const activeHash = window.location.hash.replace(/^#/, "");
-    const onAdminPage = activeHash === "admin-orders" || activeHash === "admin-portal";
+    const onAdminPage =
+      activeHash === "admin-orders" || activeHash === "admin-portal" || activeHash === "admin-affiliate";
     $("sidebarFooterConn")?.classList.toggle("hidden", !isAdmin || onAdminPage);
 
     // Auto-open Member Area for regular customers (and enforce restriction if on blocked hash)

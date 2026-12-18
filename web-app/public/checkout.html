@@ -1585,6 +1585,15 @@
           const timer = setTimeout(() => controller.abort(), 18000);
 
           try {
+            let storedRef = "";
+            try {
+              const qpRef = new URLSearchParams(window.location.search).get("ref") || "";
+              storedRef = (qpRef || localStorage.getItem("arva_ref_code") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+              if (qpRef && storedRef) {
+                localStorage.setItem("arva_ref_code", storedRef);
+                fetch(`/api/affiliate/track?ref=${encodeURIComponent(storedRef)}&path=/checkout`, { credentials: "same-origin" }).catch(() => {});
+              }
+            } catch {}
             const payload = {
               includeAndroid: state.plan === "bundle",
               quantity: state.qty,
@@ -1593,6 +1602,7 @@
               phone: $("inputPhone").value.trim(),
               notes: $("inputNotes").value.trim(),
               discountCode: state.discount.code || "",
+              referralCode: storedRef,
               agreed: true,
             };
             if (!state.user) {

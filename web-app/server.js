@@ -41,7 +41,21 @@ const licenseStore = require("./core/license-store");
 const orderStore = require("./core/order-store");
 const scalevWebhook = require("./core/scalev-webhook");
 const scalevApi = require("./core/scalev-api");
+const affiliateStore = require("./core/affiliate-store");
 const { generateAgreementPdf } = require("./core/agreement-pdf");
+
+function getReferralCodeFromReq(req) {
+  const fromBody = affiliateStore.normalizeCode(req.body?.referralCode || req.query?.ref || "");
+  if (fromBody) return fromBody;
+  const cookieHeader = String(req.headers?.cookie || "");
+  const m = /(?:^|;\s*)arva_ref=([^;]+)/i.exec(cookieHeader);
+  if (!m) return "";
+  try {
+    return affiliateStore.normalizeCode(decodeURIComponent(m[1]));
+  } catch {
+    return affiliateStore.normalizeCode(m[1]);
+  }
+}
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3456;
@@ -153,11 +167,23 @@ app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (re
       orderType: effectiveOrderType,
       targetLicenseId,
       targetLicenseKeyMasked,
+      referralCode: existingOrder?.referralCode || "",
       variantUniqueId: planInfo.variantUniqueId,
       totalAmount: parsed.totalAmount,
       paymentMethod: parsed.paymentMethod,
       pgReferenceId: parsed.pgReferenceId,
     });
+
+    if (fulfilled.ok && fulfilled.order) {
+      try {
+        affiliateStore.recordCommissionForPaidOrder(fulfilled.order, {
+          licenseStore,
+          authStore: auth,
+        });
+      } catch {
+        /* never fail webhook due to affiliate logging */
+      }
+    }
 
     scalevWebhook.markEventProcessed(parsed.eventKey, {
       status: fulfilled.alreadyFulfilled ? "already_fulfilled" : "fulfilled",
@@ -901,6 +927,7 @@ app.post("/api/checkout/order", async (req, res) => {
 
       const finalPayable = scRes.totalAmount > 0 ? scRes.totalAmount : subtotalBase;
       const appliedDiscount = discountCode ? Math.max(0, subtotalBase - finalPayable) : 0;
+      const referralCode = getReferralCodeFromReq(req);
       const up = orderStore.upsertScalevOrder({
         externalOrderId: scRes.externalOrderId,
         userId: sess.userId,
@@ -912,6 +939,7 @@ app.post("/api/checkout/order", async (req, res) => {
         paylinkUrl: scRes.redirectUrl,
         discountCode,
         discountAmount: appliedDiscount,
+        referralCode,
         variantUniqueId: scRes.variantUniqueId,
         totalAmount: finalPayable,
         paymentMethod: "payment_link",
@@ -932,6 +960,7 @@ app.post("/api/checkout/order", async (req, res) => {
   }
 
   // Mode 2: Built-in bank transfer fallback (when Scalev API v3 keys are not set)
+  const referralCode = getReferralCodeFromReq(req);
   const result = orderStore.createOrder({
     userId: sess.userId,
     userName: buyerName,
@@ -944,6 +973,7 @@ app.post("/api/checkout/order", async (req, res) => {
     buyerUserAgent: req.get("user-agent") || "",
     idempotencyKey,
     paymentDestination: auth.getPaymentInfo(),
+    referralCode,
   });
 
   if (!result.ok) return res.status(400).json(result);
@@ -1221,6 +1251,10 @@ app.post("/api/member/licenses/:id/upgrade-android", async (req, res) => {
       if (!scRes.ok) {
         return res.status(502).json({ ok: false, message: scRes.message || "Gagal membuat tagihan QRIS Scalev." });
       }
+      const upgradeRefCode =
+        getReferralCodeFromReq(req) ||
+        existingOrders.find((o) => o.referralCode)?.referralCode ||
+        "";
       const up = orderStore.upsertScalevOrder({
         externalOrderId: scRes.externalOrderId,
         userId: uid,
@@ -1233,6 +1267,7 @@ app.post("/api/member/licenses/:id/upgrade-android", async (req, res) => {
         targetLicenseId: lic.id,
         targetLicenseKeyMasked: maskedKey,
         paylinkUrl: scRes.redirectUrl,
+        referralCode: upgradeRefCode,
         variantUniqueId: scRes.variantUniqueId,
         totalAmount: scRes.totalAmount || orderStore.getCatalog().androidAddonPrice,
         paymentMethod: "payment_link",
@@ -1260,6 +1295,10 @@ app.post("/api/member/licenses/:id/upgrade-android", async (req, res) => {
   }
 
   // Mode 2: Manual transfer fallback (when SCALEV_VARIANT_ANDROID_UPGRADE_ID is not yet set)
+  const manualUpgradeRef =
+    getReferralCodeFromReq(req) ||
+    existingOrders.find((o) => o.referralCode)?.referralCode ||
+    "";
   const result = orderStore.createAndroidUpgradeOrder({
     userId: uid,
     userName,
@@ -1268,6 +1307,7 @@ app.post("/api/member/licenses/:id/upgrade-android", async (req, res) => {
     licenseId: req.params.id,
     buyerIp: ip,
     buyerUserAgent: req.get("user-agent") || "",
+    referralCode: manualUpgradeRef,
     paymentDestination: auth.getPaymentInfo(),
   });
   if (!result.ok) return res.status(result.status || 400).json(result);
@@ -1431,6 +1471,16 @@ function handleAdminVerifyAndIssue(req, res) {
     internalNote: body.internalNote,
   });
   if (!result.ok) return res.status(result.status || 400).json(result);
+  if (result.order) {
+    try {
+      affiliateStore.recordCommissionForPaidOrder(result.order, {
+        licenseStore,
+        authStore: auth,
+      });
+    } catch {
+      /* ignore */
+    }
+  }
   userData.recordActivity(
     req.user.userId,
     "system",
@@ -1455,6 +1505,107 @@ app.post("/api/admin/orders/:id/retry-issue", requireAdmin, (req, res) => {
     "success"
   );
   res.json(result);
+});
+
+// ==================== AFFILIATE & REFERRAL APIs ====================
+
+app.get("/api/affiliate/track", (req, res) => {
+  const code = affiliateStore.normalizeCode(req.query?.ref || "");
+  if (!code) return res.json({ ok: false, message: "Kode referral kosong." });
+  const cfg = affiliateStore.getSettings();
+  if (!cfg.enabled) return res.json({ ok: false, message: "Program affiliate sedang nonaktif." });
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "";
+  const rec = affiliateStore.recordClick(code, {
+    ip,
+    userAgent: req.get("user-agent") || "",
+    landingPath: String(req.query?.path || "/"),
+  });
+  if (!rec.ok) return res.json({ ok: false, message: "Kode referral tidak ditemukan." });
+  const maxAgeSec = Math.max(1, Number(cfg.cookieDays || 30)) * 24 * 60 * 60;
+  res.setHeader(
+    "Set-Cookie",
+    `arva_ref=${encodeURIComponent(code)}; Path=/; Max-Age=${maxAgeSec}; SameSite=Lax`
+  );
+  res.json({ ok: true, code, cookieDays: cfg.cookieDays });
+});
+
+app.get("/api/member/affiliate", requireAuth, (req, res) => {
+  const user = auth.findUserById(req.user.userId) || {
+    id: req.user.userId,
+    email: req.user.email,
+    name: req.user.name,
+    role: req.user.role,
+  };
+  const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+  const baseUrl = process.env.APP_BASE_URL || `${proto}://${req.get("host")}`;
+  const data = affiliateStore.getMemberDashboard(user, { licenseStore, baseUrl });
+  res.json({ ok: true, ...data });
+});
+
+app.post("/api/member/affiliate/payout-account", requireAuth, (req, res) => {
+  const user = auth.findUserById(req.user.userId) || {
+    id: req.user.userId,
+    email: req.user.email,
+    name: req.user.name,
+    role: req.user.role,
+  };
+  const r = affiliateStore.updatePayoutAccount(user, req.body || {});
+  if (!r.ok) return res.status(400).json(r);
+  res.json({ ok: true, profile: r.profile, message: "Rekening pencairan berhasil disimpan." });
+});
+
+app.post("/api/member/affiliate/withdraw", requireAuth, (req, res) => {
+  const user = auth.findUserById(req.user.userId) || {
+    id: req.user.userId,
+    email: req.user.email,
+    name: req.user.name,
+    role: req.user.role,
+  };
+  const r = affiliateStore.requestWithdrawal(user, req.body || {}, { licenseStore });
+  if (!r.ok) return res.status(400).json(r);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pengajuan pencairan komisi affiliate",
+    `${r.withdrawal.code} · Rp ${r.withdrawal.amount.toLocaleString("id-ID")} ke ${r.withdrawal.bankName}`,
+    "info"
+  );
+  res.json(r);
+});
+
+app.get("/api/admin/affiliate", requireAdmin, (_req, res) => {
+  res.json({ ok: true, ...affiliateStore.getAdminOverview() });
+});
+
+app.put("/api/admin/affiliate/settings", requireAdmin, (req, res) => {
+  const settings = affiliateStore.updateSettings(req.body || {});
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    "Pembaruan pengaturan affiliate",
+    `Status: ${settings.enabled ? "Aktif" : "Nonaktif"} · Komisi: ${settings.commissionType === "fixed" ? `Rp ${settings.commissionValue.toLocaleString("id-ID")}` : `${settings.commissionValue}%`} · Min Withdraw: Rp ${settings.minWithdrawAmount.toLocaleString("id-ID")}`,
+    "success"
+  );
+  res.json({ ok: true, settings, message: "Pengaturan affiliate berhasil disimpan." });
+});
+
+app.post("/api/admin/affiliate/withdrawals/:id/process", requireAdmin, (req, res) => {
+  const body = req.body || {};
+  const r = affiliateStore.processWithdrawal(req.params.id, {
+    action: body.action,
+    adminNote: body.adminNote,
+    transferRef: body.transferRef,
+    adminEmail: req.user.email,
+  });
+  if (!r.ok) return res.status(400).json(r);
+  userData.recordActivity(
+    req.user.userId,
+    "system",
+    body.action === "paid" ? "Pencairan affiliate dibayar" : "Pencairan affiliate ditolak",
+    `${r.withdrawal.code} · Rp ${r.withdrawal.amount.toLocaleString("id-ID")} (${r.withdrawal.userEmail})`,
+    body.action === "paid" ? "success" : "warning"
+  );
+  res.json(r);
 });
 
 app.post("/api/admin/orders/:id/followup", requireAdmin, (req, res) => {

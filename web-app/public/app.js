@@ -16,6 +16,10 @@ const PAGE_META = {
     title: "Nexmus Academy",
     subtitle: "Bonus Member · Katalog panduan dan materi praktis penggunaan",
   },
+  affiliate: {
+    title: "Program Affiliate",
+    subtitle: "Bagikan link referral Anda, pantau komisi 30%, dan ajukan pencairan",
+  },
   "admin-orders": {
     title: "Pesanan Masuk",
     subtitle: "Tinjau pembayaran masuk, cocokkan tagihan, dan terbitkan lisensi pelanggan",
@@ -23,6 +27,10 @@ const PAGE_META = {
   "admin-portal": {
     title: "Pengaturan Portal",
     subtitle: "Kelola tujuan pembayaran, Login Google, email pemulihan, dan video demo",
+  },
+  "admin-affiliate": {
+    title: "Affiliate & Pencairan",
+    subtitle: "Atur komisi referral, minimal withdraw, dan proses pencairan member",
   },
   overview: {
     title: "Ringkasan",
@@ -271,7 +279,7 @@ function navigate(page, opts = {}) {
   }
   // Protect admin-only pages from non-admin hash navigation
   const isAdmin = state.data?.currentUser?.role === "admin";
-  if ((page === "admin-orders" || page === "admin-portal") && state.data?.currentUser && !isAdmin) {
+  if ((page === "admin-orders" || page === "admin-portal" || page === "admin-affiliate") && state.data?.currentUser && !isAdmin) {
     page = "my-licenses";
   }
 
@@ -302,7 +310,7 @@ function navigate(page, opts = {}) {
   });
 
   // Hide technical connection footer (IP/proxy status) on administrative & transaction pages
-  const hideTechFooter = page === "admin-orders" || page === "admin-portal" || !isAdmin;
+  const hideTechFooter = page === "admin-orders" || page === "admin-portal" || page === "admin-affiliate" || !isAdmin;
   $("sidebarFooterConn")?.classList.toggle("hidden", hideTechFooter);
 
   closeMobileDrawer();
@@ -315,11 +323,17 @@ function navigate(page, opts = {}) {
   if (page === "settings") {
     setSettingsTab(opts.settingsTab || state.settingsTab);
   }
+  if (page === "affiliate" && typeof window.__arvaOnShowAffiliate === "function") {
+    window.__arvaOnShowAffiliate();
+  }
   if (page === "admin-orders" && typeof window.__arvaAdminOnShowOrders === "function") {
     window.__arvaAdminOnShowOrders();
   }
   if (page === "admin-portal" && typeof window.__arvaAdminOnShowPortal === "function") {
     window.__arvaAdminOnShowPortal();
+  }
+  if (page === "admin-affiliate" && typeof window.__arvaAdminOnShowAffiliate === "function") {
+    window.__arvaAdminOnShowAffiliate();
   }
 }
 

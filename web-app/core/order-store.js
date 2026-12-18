@@ -615,6 +615,7 @@ function createOrder({
   buyerUserAgent = "",
   idempotencyKey = "",
   paymentDestination = null,
+  referralCode = "",
 }) {
   const idemKey = String(idempotencyKey || "").trim().slice(0, 80);
   if (idemKey) {
@@ -677,6 +678,7 @@ function createOrder({
     paymentBank: "",
     paymentSender: "",
     paymentNote: String(notes || "").trim(),
+    referralCode: String(referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24),
     bankReference: "",
     proofFile: "",
     internalNote: "",
@@ -718,6 +720,7 @@ function createAndroidUpgradeOrder({
   buyerIp = "",
   buyerUserAgent = "",
   paymentDestination = null,
+  referralCode = "",
 }) {
   const cleanLicId = String(licenseId || "").trim();
   if (!cleanLicId) return { ok: false, status: 400, message: "Lisensi target wajib dipilih." };
@@ -797,6 +800,7 @@ function createAndroidUpgradeOrder({
     paymentBank: "",
     paymentSender: "",
     paymentNote: `Upgrade Android untuk lisensi ${maskedKey}`,
+    referralCode: String(referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24),
     bankReference: "",
     proofFile: "",
     internalNote: "",
@@ -1299,6 +1303,7 @@ function upsertScalevOrder({
   paylinkUrl = "",
   discountCode = "",
   discountAmount = 0,
+  referralCode = "",
   variantUniqueId = "",
   totalAmount = 0,
   paymentMethod = "scalev",
@@ -1334,6 +1339,8 @@ function upsertScalevOrder({
     if (isUpgrade && !order.orderType) order.orderType = "android_upgrade";
     if (targetLicenseId && !order.targetLicenseId) order.targetLicenseId = targetLicenseId;
     if (targetLicenseKeyMasked && !order.targetLicenseKeyMasked) order.targetLicenseKeyMasked = targetLicenseKeyMasked;
+    const cleanRef = String(referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+    if (cleanRef && !order.referralCode) order.referralCode = cleanRef;
     order.updatedAt = nowIso;
     saveStore(store);
     return { ok: true, order, created: false };
@@ -1349,6 +1356,7 @@ function upsertScalevOrder({
     paylinkUrl: String(paylinkUrl || ""),
     discountCode: String(discountCode || "").trim().toUpperCase(),
     discountAmount: Math.max(0, Math.round(Number(discountAmount) || 0)),
+    referralCode: String(referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24),
     externalOrderId: extId,
     variantUniqueId: String(variantUniqueId || ""),
     pgReferenceId: String(pgReferenceId || ""),
