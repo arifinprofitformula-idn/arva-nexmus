@@ -491,6 +491,27 @@
       .join("");
   }
 
+  function formatReleaseDate(raw) {
+    if (!raw) return "";
+    const str = String(raw).trim();
+    if (!str) return "";
+    // Parse YYYY-MM-DD as local date to avoid timezone day shift
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+    const dt = dateOnly
+      ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+      : new Date(str);
+    if (Number.isNaN(dt.getTime())) return str;
+    try {
+      return new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(dt);
+    } catch {
+      return str.slice(0, 10);
+    }
+  }
+
   function resolveReleasesMeta(d) {
     const rel = d?.releases || {};
     const allRels = Array.isArray(rel.releases) ? rel.releases : [];
@@ -508,6 +529,7 @@
       desktop: {
         version: latestDesk.version || rel.latest || "1.0.0",
         size: formatSize(latestDesk.sizeBytes),
+        updatedDate: formatReleaseDate(latestDesk.releaseDate || latestDesk.updatedAt),
         fileName: deskFile,
         href: `/downloads/${encodeURIComponent(deskFile)}`,
         available: latestDesk.available !== false,
@@ -515,6 +537,7 @@
       android: {
         version: android.version || "1.1.0",
         size: formatSize(android.sizeBytes),
+        updatedDate: formatReleaseDate(android.releaseDate || android.updatedAt),
         fileName: apkFile,
         href: `/downloads/${encodeURIComponent(apkFile)}`,
         available: android.available !== false,
@@ -552,7 +575,7 @@
             </span>
             <div class="portal-row-text">
               <strong>Arva Nexmus untuk Windows</strong>
-              <small>EXE portabel · v${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}</small>
+              <small>EXE portabel · v${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}${meta.desktop.updatedDate ? ` · Update terakhir ${esc(meta.desktop.updatedDate)}` : ""}</small>
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -574,7 +597,7 @@
             </span>
             <div class="portal-row-text">
               <strong>Arva Nexmus untuk Android</strong>
-              <small>APK · v${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${!hasAndroid ? " · Perlu paket Windows + Android" : ""}</small>
+              <small>APK · v${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""}${!hasAndroid ? " · Perlu paket Windows + Android" : ""}</small>
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -615,7 +638,7 @@
           </span>
           <div>
             <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Windows Portabel (.exe)</h3>
-            <small style="color:var(--text-secondary);">Versi ${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""} · Sumber resmi Arva Nexmus</small>
+            <small style="color:var(--text-secondary);">Versi ${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}${meta.desktop.updatedDate ? ` · Update terakhir ${esc(meta.desktop.updatedDate)}` : ""} · Sumber resmi Arva Nexmus</small>
           </div>
         </div>
         <ol class="step-list">
@@ -646,7 +669,7 @@
           </span>
           <div>
             <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Aplikasi Android (.apk)</h3>
-            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""} · Sumber resmi Arva Nexmus</small>
+            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""} · Sumber resmi Arva Nexmus</small>
           </div>
         </div>
         <ol class="step-list">

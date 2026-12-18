@@ -236,18 +236,31 @@ function resolveDownloadAsset(preferredFileName, ext) {
     if (fs.existsSync(exactPath)) {
       const stat = fs.statSync(exactPath);
       if (stat.size > 0) {
-        return { available: true, fileName: safePreferred, sizeBytes: stat.size, url: `/downloads/${encodeURIComponent(safePreferred)}` };
+        return {
+          available: true,
+          fileName: safePreferred,
+          sizeBytes: stat.size,
+          updatedAt: stat.mtime.toISOString(),
+          url: `/downloads/${encodeURIComponent(safePreferred)}`,
+        };
       }
     }
   }
   const fallback = findLatestBinaryInDownloads(ext);
   if (fallback) {
-    return { available: true, fileName: fallback.name, sizeBytes: fallback.size, url: `/downloads/${encodeURIComponent(fallback.name)}` };
+    return {
+      available: true,
+      fileName: fallback.name,
+      sizeBytes: fallback.size,
+      updatedAt: fallback.mtimeMs ? new Date(fallback.mtimeMs).toISOString() : "",
+      url: `/downloads/${encodeURIComponent(fallback.name)}`,
+    };
   }
   return {
     available: false,
     fileName: safePreferred || "",
     sizeBytes: 0,
+    updatedAt: "",
     url: safePreferred ? `/downloads/${encodeURIComponent(safePreferred)}` : "",
   };
 }
@@ -570,6 +583,7 @@ function loadDesktopReleases() {
         downloadUrl: deskAsset.url || `/downloads/${encodeURIComponent(latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe")}`,
         available: deskAsset.available,
         sizeBytes: deskAsset.sizeBytes,
+        updatedAt: deskAsset.updatedAt || latestDeskMeta.releaseDate || "",
       },
       android: {
         ...androidMeta,
@@ -578,6 +592,7 @@ function loadDesktopReleases() {
         downloadUrl: androidAsset.url || `/downloads/${encodeURIComponent(androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk")}`,
         available: androidAsset.available,
         sizeBytes: androidAsset.sizeBytes,
+        updatedAt: androidAsset.updatedAt || androidMeta.releaseDate || "",
       },
       releases,
     };
