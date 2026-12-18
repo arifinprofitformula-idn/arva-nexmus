@@ -190,9 +190,12 @@ async function runJobOnAccount(job, account) {
 
   try {
     // Strictly reuse existing zero-leak openMuseWindow flow so proxy & session isolation are guaranteed!
-    const openRes = await museWindow.openMuseWindow(account, {
-      mode: "muse",
+    const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const openRes = await museWindow.openMuseWindow({
+      account,
+      portalUrl,
       hideWindow: !cfg.showWorkerWindow,
+      reuseWithoutReload: true,
     });
     if (!openRes.ok) {
       throw new Error(openRes.message || "Gagal membuka sesi akun Muse.");
@@ -765,9 +768,12 @@ async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, accou
   emitEvent("chat:updated", { groupId });
 
   try {
-    const openRes = await museWindow.openMuseWindow(account, {
-      mode: "muse",
+    const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const openRes = await museWindow.openMuseWindow({
+      account,
+      portalUrl,
       hideWindow: !cfg.showWorkerWindow,
+      reuseWithoutReload: true,
     });
     if (!openRes.ok) {
       throw new Error(openRes.message || "Gagal membuka sesi akun Muse.");

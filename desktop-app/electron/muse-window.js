@@ -361,7 +361,10 @@ function tearDownWindow(win, delayMs = 2000) {
   }, delayMs);
 }
 
-async function openMuseWindow({ account, portalUrl }) {
+async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWithoutReload = false } = {}) {
+  if (!account || !account.id) {
+    return { ok: false, message: "Data akun Muse tidak valid." };
+  }
   if (!proxy.isConnected()) {
     return {
       ok: false,
@@ -371,9 +374,13 @@ async function openMuseWindow({ account, portalUrl }) {
   const partition = partitionForAccount(account);
   const existing = openWindows.get(account.id);
   if (existing && !existing.isDestroyed()) {
-    existing.focus();
+    if (!hideWindow) existing.focus();
     try {
       await prepareMuseSession(existing.webContents.session);
+      const curUrl = existing.webContents.getURL() || "";
+      if (reuseWithoutReload && curUrl && isAllowedHttpsUrl(curUrl)) {
+        return { ok: true, reused: true, message: `Sesi ${account.label} siap digunakan.` };
+      }
       const egress = await verifyMuseEgress(existing.webContents.session);
       if (!egress.ok) return { ok: false, message: egress.message };
       await loadMainUrl(existing, portalUrl);
@@ -397,7 +404,7 @@ async function openMuseWindow({ account, portalUrl }) {
   const win = new BrowserWindow({
     width: 480,
     height: 820,
-    show: opts?.hideWindow !== true,
+    show: !hideWindow,
     icon: resolveMuseIconPath(),
     backgroundColor: "#0B1120",
     title: `Arva Nexmus — ${account.label}`,

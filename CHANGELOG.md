@@ -5,6 +5,14 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.8] — 2026-12-18
+
+### Arva Nexmus Desktop v1.0.8 — Perbaikan Koneksi Sesi Worker NexPool
+- Memperbaiki error 'reading partition' saat akun Muse merespons pesan di Grup Chat NexPool
+- Menyempurnakan penggunaan ulang jendela sesi Muse aktif agar percakapan tidak ter-reload saat mengirim pesan berurutan
+
+- **File:** `Arva-Nexmus-1.0.8-portable.exe`
+- **SHA-256:** `5964eea36c4221c88ee1011bf6b68ccce23cb31db56dbe7f916bc961876a85ad`
 ## [1.0.7] — 2026-12-18
 
 ### Arva Nexmus Desktop v1.0.7 — NexPool Grup Chat Multi-Akun AI, Soul Skill & Media Vault

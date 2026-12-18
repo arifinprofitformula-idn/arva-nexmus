@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.7",
+  "latest": "1.0.8",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,19 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.8",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.8 — Perbaikan Koneksi Sesi Worker NexPool",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.8-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.8-portable.exe",
+      "sha256": "5964eea36c4221c88ee1011bf6b68ccce23cb31db56dbe7f916bc961876a85ad",
+      "changes": [
+        "Memperbaiki error 'reading partition' saat akun Muse merespons pesan di Grup Chat NexPool",
+        "Menyempurnakan penggunaan ulang jendela sesi Muse aktif agar percakapan tidak ter-reload saat mengirim pesan berurutan"
+      ]
+    },
     {
       "version": "1.0.7",
       "releaseDate": "2026-12-18",
