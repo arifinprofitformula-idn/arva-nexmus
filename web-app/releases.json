@@ -13,17 +13,17 @@
     {
       "version": "1.0.10",
       "releaseDate": "2026-12-19",
-      "title": "Cloud VM Pool, Smart Memory Guard & Redesign Lisensi",
+      "title": "Mode Senyap NexPool, Cloud VM Pool & Smart Memory Guard",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.10-portable.exe",
       "fileName": "Arva-Nexmus-1.0.10-portable.exe",
-      "sha256": "4e1460cbec670e67531987817faa49436039c4293a594087461ca8abc2baa658",
+      "sha256": "37bfed779baa8fa28566a1ad6705b76708cf6ff634f47276836cd2d186e6fc11",
       "changes": [
-        "Panel baru Kapasitas Cloud VM & Kesehatan Perangkat di Ringkasan (gabungan total vCPU/RAM/Storage akun terverifikasi + meteran RAM lokal)",
-        "Tombol Cek VM 1-klik per akun & Cek VM Akun Siap untuk membaca kapasitas asli cloud computer Muse secara transparan",
-        "Smart Memory Guard di NexPool: antre otomatis 1-per-1 saat RAM bebas < 1,2 GB dan auto-hibernate worker latar belakang setelah 12 detik",
+        "Mode senyap otomatis NexPool: jendela browser Muse tidak lagi muncul saat chat grup dan otomatis di-hibernate setelah 12 detik untuk menghemat RAM",
+        "Smart Memory Guard: otomatis antre 1-per-1 saat RAM bebas < 1,2 GB agar laptop tetap ringan",
+        "Panel baru Kapasitas Cloud VM & Kesehatan Perangkat di Ringkasan + tombol Cek VM 1-klik per akun",
         "Optimasi performa ringan Desktop (flag hemat memori Chromium, adaptive status polling, tanpa efek blur berat)",
-        "Redesign halaman Lisensi & Pengaturan minimalis dengan panel Detail Lisensi, Riwayat Versi, dan dukungan skala Windows 125%–150%"
+        "Redesign halaman Lisensi & Pengaturan minimalis dengan Detail Lisensi & Riwayat Versi"
       ]
     },
     {

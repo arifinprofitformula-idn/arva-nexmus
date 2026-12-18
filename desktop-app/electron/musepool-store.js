@@ -33,7 +33,8 @@ function defaultSettings() {
     vaultDir: getDefaultVaultDir(),
     maxConcurrentWorkers: 2,
     pacingDelaySec: 8,
-    showWorkerWindow: true,
+    showWorkerWindow: false,
+    silentWorkerDefaultMigrated: true,
     autoCaptureDownloads: true,
     ffmpegPath: "ffmpeg",
   };
@@ -111,12 +112,18 @@ function loadState() {
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-    const mergedSettings = { ...defaultSettings(), ...(parsed.settings || {}) };
+    const rawSettings = parsed.settings || {};
+    const needsSilentMigration = !rawSettings.silentWorkerDefaultMigrated;
+    const mergedSettings = { ...defaultSettings(), ...rawSettings };
+    if (needsSilentMigration) {
+      mergedSettings.showWorkerWindow = false;
+      mergedSettings.silentWorkerDefaultMigrated = true;
+    }
     if (!mergedSettings.vaultDir) mergedSettings.vaultDir = getDefaultVaultDir();
     const groups = Array.isArray(parsed.groups) && parsed.groups.length
       ? parsed.groups
       : defaultState().groups;
-    return {
+    const hydrated = {
       settings: mergedSettings,
       groups,
       poolMembers: parsed.poolMembers && typeof parsed.poolMembers === "object" ? parsed.poolMembers : {},
@@ -125,6 +132,10 @@ function loadState() {
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
       media: Array.isArray(parsed.media) ? parsed.media : [],
     };
+    if (needsSilentMigration) {
+      saveState(hydrated);
+    }
+    return hydrated;
   } catch {
     const init = defaultState();
     saveState(init);
@@ -168,6 +179,7 @@ function updateSettings(patch = {}) {
     maxConcurrentWorkers: maxConc,
     pacingDelaySec: pacing,
     showWorkerWindow: patch.showWorkerWindow !== undefined ? Boolean(patch.showWorkerWindow) : cur.showWorkerWindow,
+    silentWorkerDefaultMigrated: true,
     autoCaptureDownloads: patch.autoCaptureDownloads !== undefined ? Boolean(patch.autoCaptureDownloads) : cur.autoCaptureDownloads,
     ffmpegPath: patch.ffmpegPath !== undefined && String(patch.ffmpegPath).trim()
       ? String(patch.ffmpegPath).trim()
