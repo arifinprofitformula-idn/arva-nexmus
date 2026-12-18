@@ -205,6 +205,27 @@
         </header>
 
         <main class="content">
+          <!-- BANNER PEMBARUAN 1-KLIK (tampil otomatis jika ada versi terbaru) -->
+          <div id="updateBanner" class="card hidden" style="margin-bottom:16px; border:1px solid rgba(37,99,235,0.45); background:linear-gradient(135deg, rgba(37,99,235,0.10), rgba(0,223,176,0.06));">
+            <div class="card-head" style="margin-bottom:8px; align-items:flex-start;">
+              <div>
+                <h2 id="updateBannerTitle" style="font-size:15px; margin:0 0 4px;">Pembaruan Baru Tersedia</h2>
+                <p id="updateBannerSub" class="muted" style="margin:0; font-size:12.5px;"></p>
+              </div>
+              <div style="display:flex; gap:8px; flex-shrink:0;">
+                <button type="button" class="btn btn-primary btn-sm" id="btnBannerInstallUpdate">Update Sekarang (1-Klik)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnBannerDismiss">Nanti</button>
+              </div>
+            </div>
+            <ul id="updateBannerChanges" style="margin:6px 0 0; padding-left:18px; font-size:12.5px; color:var(--text); line-height:1.55;"></ul>
+            <div id="updateBannerProgressWrap" class="hidden" style="margin-top:10px;">
+              <div style="height:6px; border-radius:99px; background:rgba(148,163,184,0.22); overflow:hidden;">
+                <div id="updateBannerProgressBar" style="height:100%; width:0%; background:#2563EB; transition:width 0.15s ease;"></div>
+              </div>
+              <p id="updateBannerProgressText" class="muted" style="margin:6px 0 0; font-size:12px;"></p>
+            </div>
+          </div>
+
           <!-- PAGE 1: RINGKASAN -->
           <section class="page active" id="page-overview" data-page="overview">
             <div class="kpi-grid">
@@ -405,9 +426,15 @@
                   <p class="muted" id="updateStatusText">Memeriksa versi aplikasi…</p>
                 </div>
                 <div style="display:flex; gap:8px;">
-                  <button type="button" class="btn btn-primary btn-sm hidden" id="btnDownloadUpdate">Unduh Pembaruan</button>
+                  <button type="button" class="btn btn-primary btn-sm hidden" id="btnDownloadUpdate">Update Sekarang (1-Klik)</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="btnCheckUpdate">Periksa Pembaruan</button>
                 </div>
+              </div>
+              <div id="updateCardProgressWrap" class="hidden" style="margin-bottom:12px;">
+                <div style="height:6px; border-radius:99px; background:rgba(148,163,184,0.22); overflow:hidden;">
+                  <div id="updateCardProgressBar" style="height:100%; width:0%; background:#2563EB; transition:width 0.15s ease;"></div>
+                </div>
+                <p id="updateCardProgressText" class="muted" style="margin:6px 0 0; font-size:12px;"></p>
               </div>
               <div id="changelogList" class="list-stack"></div>
             </div>

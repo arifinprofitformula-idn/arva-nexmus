@@ -1,15 +1,43 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.2",
+  "latest": "1.0.3",
   "android": {
-    "version": "1.1.2",
+    "version": "1.1.3",
     "releaseDate": "2026-12-18",
-    "fileName": "Arva-Nexmus-Android-1.1.2.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.2.apk",
+    "fileName": "Arva-Nexmus-Android-1.1.3.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.3.apk",
     "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.1.3",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Android v1.1.3 — Update 1-Klik di Dalam Aplikasi & Info Pembaruan",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.3.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.3.apk",
+      "sha256": "",
+      "changes": [
+        "Tombol Update Sekarang (1-Klik) langsung unduh APK di dalam aplikasi dengan progress bar dan otomatis membuka pemasang Android resmi.",
+        "Banner notifikasi otomatis di halaman Ringkasan lengkap dengan daftar perubahan (Yang Baru) setiap kali ada versi baru.",
+        "Kartu Pembaruan Aplikasi di tab Lisensi untuk memeriksa versi terbaru & melihat catatan perubahan kapan saja."
+      ]
+    },
+    {
+      "version": "1.0.3",
+      "releaseDate": "2026-12-18",
+      "title": "Arva Nexmus Desktop v1.0.3 — Update 1-Klik Otomatis & Daftar Pembaruan",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.3-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.3-portable.exe",
+      "sha256": "814484cf1c2d211d46b2f547f4425edadb2d14b7355358f451dfabd79b3ca942",
+      "changes": [
+        "Tombol Update Sekarang (1-Klik) langsung unduh, verifikasi SHA-256, ganti .exe otomatis, dan mulai ulang aplikasi tanpa menghilangkan data akun atau lisensi",
+        "Banner notifikasi pembaruan otomatis di bagian atas aplikasi lengkap dengan daftar perubahan (Yang Baru)",
+        "Progress bar unduhan real-time di banner dan halaman Lisensi & Pengaturan"
+      ]
+    },
     {
       "version": "1.1.2",
       "releaseDate": "2026-12-18",

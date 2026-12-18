@@ -79,6 +79,11 @@ class MainActivity : AppCompatActivity() {
     private var isDeactivatingLicense: Boolean = false
     private var isUploadingAvatar: Boolean = false
     private var isOpeningBrowser: Boolean = false
+    private var isCheckingUpdate: Boolean = false
+    private var isDownloadingUpdate: Boolean = false
+    private var updateBannerDismissed: Boolean = false
+    private var latestUpdateInfo: AndroidUpdateInfo? = null
+    private var pendingInstallApk: java.io.File? = null
 
     private var activeBottomSheet: BottomSheetDialog? = null
     private var pendingAvatarUploadCallback: ((CustomAvatarUploadResult) -> Unit)? = null
@@ -137,6 +142,7 @@ class MainActivity : AppCompatActivity() {
         setupAccountsActions()
         setupConnectionActions()
         setupLicenseActions()
+        setupUpdateActions()
         setupBackNavigation()
 
         if (searchQuery.isNotEmpty()) {
@@ -153,11 +159,21 @@ class MainActivity : AppCompatActivity() {
         suppressNavSelection = false
         switchToTab(activeTabId, animate = false)
         refreshUi()
+        checkAppUpdate(manual = false)
     }
 
     override fun onResume() {
         super.onResume()
         refreshUi()
+        val pending = pendingInstallApk
+        if (pending != null && pending.exists()) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O ||
+                packageManager.canRequestPackageInstalls()
+            ) {
+                pendingInstallApk = null
+                runCatching { AppUpdater.launchApkInstaller(this, pending) }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1399,6 +1415,139 @@ class MainActivity : AppCompatActivity() {
             tile.addView(avatarWrap)
             tile.addView(label)
             container.addView(tile)
+        }
+    }
+
+    // ==================== IN-APP 1-KLIK UPDATER ====================
+
+    private fun setupUpdateActions() {
+        binding.btnCheckUpdate.setOnClickListener {
+            updateBannerDismissed = false
+            checkAppUpdate(manual = true)
+        }
+        binding.btnOverviewUpdateNow.setOnClickListener {
+            startOneClickApkUpdate()
+        }
+        binding.btnLicenseUpdateNow.setOnClickListener {
+            startOneClickApkUpdate()
+        }
+        binding.btnOverviewUpdateDismiss.setOnClickListener {
+            updateBannerDismissed = true
+            binding.cardOverviewUpdate.visibility = View.GONE
+        }
+    }
+
+    private fun checkAppUpdate(manual: Boolean) {
+        if (isCheckingUpdate) return
+        isCheckingUpdate = true
+        if (manual) {
+            binding.tvUpdateVersionStatus.text = "Memeriksa pembaruan terbaru…"
+            binding.btnCheckUpdate.isEnabled = false
+        }
+        lifecycleScope.launch {
+            try {
+                val res = AppUpdater.checkUpdate()
+                res.onSuccess { info ->
+                    latestUpdateInfo = info
+                    renderUpdateUi(info, manual)
+                }.onFailure { err ->
+                    binding.tvUpdateVersionStatus.text =
+                        "Versi terpasang: v${BuildConfig.VERSION_NAME} · Tidak dapat memeriksa server."
+                    if (manual) {
+                        showToast(err.message ?: "Gagal memeriksa pembaruan.")
+                    }
+                }
+            } finally {
+                isCheckingUpdate = false
+                binding.btnCheckUpdate.isEnabled = true
+            }
+        }
+    }
+
+    private fun renderUpdateUi(info: AndroidUpdateInfo, manual: Boolean) {
+        val dateSuffix = if (info.releaseDate.isNotBlank()) " · ${info.releaseDate}" else ""
+        val changesText = if (info.changes.isNotEmpty()) {
+            info.changes.joinToString("\n") { "• $it" }
+        } else {
+            "• Peningkatan stabilitas dan keamanan terbaru."
+        }
+
+        if (info.updateAvailable) {
+            binding.tvUpdateVersionStatus.text =
+                "Pembaruan tersedia: v${info.latestVersion}$dateSuffix (terpasang v${info.currentVersion})"
+            binding.tvUpdateChangesList.text = "Yang baru di v${info.latestVersion}:\n$changesText"
+            binding.tvUpdateChangesList.visibility = View.VISIBLE
+            binding.btnLicenseUpdateNow.visibility = View.VISIBLE
+
+            if (!updateBannerDismissed || manual) {
+                binding.tvOverviewUpdateTitle.text = "Pembaruan v${info.latestVersion} Tersedia"
+                binding.tvOverviewUpdateSub.text =
+                    "v${info.currentVersion} → v${info.latestVersion}$dateSuffix · Data akun & lisensi tetap aman"
+                binding.tvOverviewUpdateChanges.text = changesText
+                binding.cardOverviewUpdate.visibility = View.VISIBLE
+            }
+            if (manual) showToast("Pembaruan v${info.latestVersion} tersedia!")
+        } else {
+            binding.tvUpdateVersionStatus.text =
+                "Sudah versi terbaru (v${info.currentVersion}$dateSuffix)"
+            if (info.changes.isNotEmpty()) {
+                binding.tvUpdateChangesList.text = "Pembaruan di v${info.currentVersion}:\n$changesText"
+                binding.tvUpdateChangesList.visibility = View.VISIBLE
+            } else {
+                binding.tvUpdateChangesList.visibility = View.GONE
+            }
+            binding.btnLicenseUpdateNow.visibility = View.GONE
+            binding.cardOverviewUpdate.visibility = View.GONE
+            if (manual) showToast("Aplikasi sudah menggunakan versi terbaru (v${info.currentVersion}).")
+        }
+    }
+
+    private fun setUpdateDownloadProgress(visible: Boolean, percent: Int = 0, label: String = "") {
+        val vis = if (visible) View.VISIBLE else View.GONE
+        binding.pbOverviewUpdate.visibility = vis
+        binding.tvOverviewUpdateProgress.visibility = vis
+        binding.pbLicenseUpdate.visibility = vis
+        binding.tvLicenseUpdateProgress.visibility = vis
+        if (visible) {
+            binding.pbOverviewUpdate.progress = percent
+            binding.tvOverviewUpdateProgress.text = label
+            binding.pbLicenseUpdate.progress = percent
+            binding.tvLicenseUpdateProgress.text = label
+        }
+    }
+
+    private fun startOneClickApkUpdate() {
+        val info = latestUpdateInfo ?: return
+        if (!info.updateAvailable || isDownloadingUpdate) return
+        isDownloadingUpdate = true
+        binding.btnOverviewUpdateNow.isEnabled = false
+        binding.btnLicenseUpdateNow.isEnabled = false
+        binding.btnOverviewUpdateNow.text = "Mengunduh…"
+        binding.btnLicenseUpdateNow.text = "Mengunduh…"
+        setUpdateDownloadProgress(true, 2, "Menyiapkan unduhan v${info.latestVersion}…")
+
+        lifecycleScope.launch {
+            try {
+                val res = AppUpdater.downloadApk(this@MainActivity, info) { pct, label ->
+                    runOnUiThread { setUpdateDownloadProgress(true, pct, label) }
+                }
+                res.onSuccess { apkFile ->
+                    val launched = AppUpdater.launchApkInstaller(this@MainActivity, apkFile)
+                    if (!launched) {
+                        pendingInstallApk = apkFile
+                        showToast("Aktifkan izin 'Izinkan dari sumber ini' untuk Arva Nexmus, lalu kembali ke aplikasi.")
+                    }
+                }.onFailure { err ->
+                    setUpdateDownloadProgress(false)
+                    showToast(err.message ?: "Gagal mengunduh pembaruan APK.")
+                }
+            } finally {
+                isDownloadingUpdate = false
+                binding.btnOverviewUpdateNow.isEnabled = true
+                binding.btnLicenseUpdateNow.isEnabled = true
+                binding.btnOverviewUpdateNow.text = "Update Sekarang"
+                binding.btnLicenseUpdateNow.text = "Update Sekarang"
+            }
         }
     }
 

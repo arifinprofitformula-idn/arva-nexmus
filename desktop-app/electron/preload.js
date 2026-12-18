@@ -8,6 +8,13 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
 
   // Update & Changelog APIs
   checkUpdate: () => ipcRenderer.invoke("app:checkUpdate"),
+  installUpdate: (payload) => ipcRenderer.invoke("app:installUpdate", payload),
+  onUpdateProgress: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const handler = (_event, data) => cb(data);
+    ipcRenderer.on("app:updateProgress", handler);
+    return () => ipcRenderer.removeListener("app:updateProgress", handler);
+  },
   openExternalUrl: (url) => ipcRenderer.invoke("app:openExternalUrl", url),
 
   // License APIs

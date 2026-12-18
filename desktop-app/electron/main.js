@@ -6,6 +6,9 @@ dns.setDefaultResultOrder("ipv4first");
 const { app, BrowserWindow, ipcMain, dialog, session, clipboard, shell } = require("electron");
 const https = require("https");
 const http = require("http");
+const os = require("os");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
 
 /** Build portable / win-unpacked: data disimpan di `Arva-Nexmus-data` sebelah file .exe */
 function resolveWritableAppDir() {
@@ -303,6 +306,78 @@ function getJson(urlStr, timeoutMs = 10000) {
   });
 }
 
+function sendUpdateProgress(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("app:updateProgress", payload);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function downloadFileWithProgress(urlStr, destPath, onProgress, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 5) return reject(new Error("Terlalu banyak redirect saat mengunduh pembaruan."));
+    const u = new URL(urlStr);
+    const mod = u.protocol === "https:" ? https : http;
+    const req = mod.get(
+      {
+        hostname: u.hostname,
+        port: u.port || (u.protocol === "https:" ? 443 : 80),
+        path: u.pathname + u.search,
+        timeout: 30000,
+        headers: { "User-Agent": `ArvaNexmus-Desktop/${app.getVersion()}` },
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, urlStr).toString();
+          return resolve(downloadFileWithProgress(nextUrl, destPath, onProgress, redirects + 1));
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`Server mengembalikan HTTP ${res.statusCode} saat mengunduh.`));
+        }
+        const total = Number(res.headers["content-length"] || 0);
+        let received = 0;
+        let lastEmit = 0;
+        const hash = crypto.createHash("sha256");
+        const out = fs.createWriteStream(destPath);
+        res.on("data", (chunk) => {
+          received += chunk.length;
+          hash.update(chunk);
+          const now = Date.now();
+          if (now - lastEmit >= 120 || (total > 0 && received >= total)) {
+            lastEmit = now;
+            const percent = total > 0 ? Math.min(99, Math.round((received / total) * 100)) : 0;
+            onProgress({ received, total, percent });
+          }
+        });
+        res.pipe(out);
+        out.on("finish", () => {
+          out.close(() => resolve({ bytes: received, sha256: hash.digest("hex") }));
+        });
+        out.on("error", (err) => {
+          try { fs.unlinkSync(destPath); } catch {}
+          reject(err);
+        });
+        res.on("error", (err) => {
+          try { out.destroy(); fs.unlinkSync(destPath); } catch {}
+          reject(err);
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error("Koneksi timeout saat mengunduh pembaruan."));
+    });
+  });
+}
+
+let updateInstallRunning = false;
+
 ipcMain.handle("app:checkUpdate", async () => {
   const currentVersion = app.getVersion();
   const baseUrl = (process.env.ARVA_LICENSE_SERVER || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "");
@@ -311,13 +386,138 @@ ipcMain.handle("app:checkUpdate", async () => {
     if (status >= 400 || !data?.ok) {
       return { ok: false, currentVersion, message: "Belum dapat memuat informasi pembaruan." };
     }
-    const latestVersion = data.latest || currentVersion;
     const releases = Array.isArray(data.releases) ? data.releases : [];
-    const latestRelease = releases.find((r) => r.version === latestVersion) || releases[0] || null;
+    const desktopReleases = releases.filter((r) => /\.exe$/i.test(r.fileName || r.downloadUrl || ""));
+    const latestDesk =
+      data.desktop ||
+      desktopReleases.find((r) => r.version === data.latest) ||
+      desktopReleases[0] ||
+      null;
+    const latestVersion = latestDesk?.version || data.latest || currentVersion;
+    const latestRelease =
+      desktopReleases.find((r) => r.version === latestVersion) ||
+      latestDesk ||
+      null;
     const updateAvailable = compareSemver(latestVersion, currentVersion) > 0;
-    return { ok: true, currentVersion, latestVersion, updateAvailable, latestRelease, releases };
+    return {
+      ok: true,
+      currentVersion,
+      latestVersion,
+      updateAvailable,
+      latestRelease,
+      releases: desktopReleases.length ? desktopReleases : releases,
+      canSelfReplace: Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
+    };
   } catch {
     return { ok: false, currentVersion, message: "Server pembaruan tidak dapat dijangkau." };
+  }
+});
+
+ipcMain.handle("app:installUpdate", async (_e, payload = {}) => {
+  if (updateInstallRunning) {
+    return { ok: false, message: "Proses pembaruan sedang berjalan…" };
+  }
+  const downloadUrl = String(payload.downloadUrl || "").trim();
+  const expectedSha256 = String(payload.sha256 || "").trim().toLowerCase();
+  const version = String(payload.version || "latest").replace(/[^a-zA-Z0-9._-]/g, "");
+  const fileName = String(payload.fileName || `Arva-Nexmus-${version}-portable.exe`).replace(/[^a-zA-Z0-9._-]/g, "");
+
+  const allowedPrefix = (process.env.ARVA_LICENSE_SERVER || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "") + "/downloads/";
+  if (!downloadUrl.startsWith(allowedPrefix)) {
+    return { ok: false, message: "Sumber unduhan pembaruan tidak valid." };
+  }
+
+  updateInstallRunning = true;
+  const tmpExe = path.join(os.tmpdir(), `arva-nexmus-update-${version}-${Date.now()}.exe`);
+
+  try {
+    sendUpdateProgress({ stage: "downloading", percent: 0, message: `Mengunduh v${version}…` });
+    const dl = await downloadFileWithProgress(downloadUrl, tmpExe, ({ received, total, percent }) => {
+      const recMb = (received / (1024 * 1024)).toFixed(1);
+      const totMb = total > 0 ? (total / (1024 * 1024)).toFixed(1) : "?";
+      sendUpdateProgress({
+        stage: "downloading",
+        percent,
+        message: `Mengunduh v${version}… ${percent}% (${recMb} / ${totMb} MB)`,
+      });
+    });
+
+    if (expectedSha256 && dl.sha256 !== expectedSha256) {
+      try { fs.unlinkSync(tmpExe); } catch {}
+      sendUpdateProgress({ stage: "error", percent: 0, message: "Verifikasi SHA-256 gagal." });
+      return { ok: false, message: "Verifikasi integritas file (SHA-256) gagal. Coba ulangi beberapa saat lagi." };
+    }
+
+    sendUpdateProgress({ stage: "installing", percent: 100, message: "Memasang pembaruan & memulai ulang aplikasi…" });
+
+    const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
+    if (portableExe && fs.existsSync(portableExe)) {
+      const targetDir = path.dirname(portableExe);
+      const targetExe = path.join(targetDir, fileName);
+      const batPath = path.join(os.tmpdir(), `arva-nexmus-swap-${Date.now()}.bat`);
+      const escBat = (s) => String(s).replace(/"/g, '""');
+
+      const batLines = [
+        "@echo off",
+        "setlocal",
+        `set "OLD_PID=${process.pid}"`,
+        `set "SRC=${escBat(tmpExe)}"`,
+        `set "OLD_EXE=${escBat(portableExe)}"`,
+        `set "NEW_EXE=${escBat(targetExe)}"`,
+        ":waitloop",
+        'tasklist /FI "PID eq %OLD_PID%" 2>NUL | find /I "%OLD_PID%" >NUL',
+        "if not errorlevel 1 (",
+        "  timeout /t 1 /nobreak >NUL",
+        "  goto waitloop",
+        ")",
+        "timeout /t 1 /nobreak >NUL",
+        'copy /Y "%SRC%" "%NEW_EXE%" >NUL',
+        "if errorlevel 1 (",
+        '  start "" "%SRC%"',
+        "  goto done",
+        ")",
+        'if /I not "%OLD_EXE%"=="%NEW_EXE%" del /F /Q "%OLD_EXE%" >NUL 2>&1',
+        'del /F /Q "%SRC%" >NUL 2>&1',
+        'start "" "%NEW_EXE%"',
+        ":done",
+        'del /F /Q "%~f0" >NUL 2>&1',
+      ];
+      fs.writeFileSync(batPath, batLines.join("\r\n"), "utf8");
+
+      const child = spawn("cmd.exe", ["/c", batPath], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.unref();
+
+      setTimeout(() => {
+        quitConfirmed = true;
+        app.quit();
+      }, 600);
+
+      return { ok: true, restarting: true, message: `Pembaruan v${version} siap. Aplikasi akan dimulai ulang otomatis…` };
+    }
+
+    // Fallback (mode development / win-unpacked): simpan ke folder Downloads dan tampilkan
+    const dlDir = app.getPath("downloads");
+    const savedPath = path.join(dlDir, fileName);
+    fs.copyFileSync(tmpExe, savedPath);
+    try { fs.unlinkSync(tmpExe); } catch {}
+    shell.showItemInFolder(savedPath);
+    sendUpdateProgress({ stage: "done", percent: 100, message: `Tersimpan di Downloads: ${fileName}` });
+    return {
+      ok: true,
+      restarting: false,
+      message: `File pembaruan v${version} berhasil diunduh ke folder Downloads (${fileName}). Jalankan file tersebut untuk memperbarui.`,
+    };
+  } catch (e) {
+    try { if (fs.existsSync(tmpExe)) fs.unlinkSync(tmpExe); } catch {}
+    const msg = String(e?.message || e || "Gagal mengunduh pembaruan.");
+    sendUpdateProgress({ stage: "error", percent: 0, message: msg });
+    return { ok: false, message: msg };
+  } finally {
+    updateInstallRunning = false;
   }
 });
 

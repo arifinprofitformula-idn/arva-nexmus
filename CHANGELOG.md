@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.3] — 2026-12-18
+
+### Arva Nexmus Desktop v1.0.3 — Update 1-Klik Otomatis & Daftar Pembaruan
+- Tombol Update Sekarang (1-Klik) langsung unduh, verifikasi SHA-256, ganti .exe otomatis, dan mulai ulang aplikasi tanpa menghilangkan data akun atau lisensi
+- Banner notifikasi pembaruan otomatis di bagian atas aplikasi lengkap dengan daftar perubahan (Yang Baru)
+- Progress bar unduhan real-time di banner dan halaman Lisensi & Pengaturan
+
+- **File:** `Arva-Nexmus-1.0.3-portable.exe`
+- **SHA-256:** `814484cf1c2d211d46b2f547f4425edadb2d14b7355358f451dfabd79b3ca942`
 ## [1.0.2] — 2026-12-17
 
 ### Arva Nexmus Desktop v1.0.2 — Mode Anti-Bocor Ketat (Kill-Switch)

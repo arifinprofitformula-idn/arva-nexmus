@@ -350,13 +350,64 @@ function readProxyForm() {
   };
 }
 
-let latestDownloadUrl = "";
+let latestReleaseInfo = null;
+let isInstallingUpdate = false;
+let updateBannerDismissed = false;
+
+function setUpdateProgressUi(show, percent = 0, text = "") {
+  const wraps = [$("updateBannerProgressWrap"), $("updateCardProgressWrap")];
+  const bars = [$("updateBannerProgressBar"), $("updateCardProgressBar")];
+  const labels = [$("updateBannerProgressText"), $("updateCardProgressText")];
+  wraps.forEach((w) => w && w.classList.toggle("hidden", !show));
+  bars.forEach((b) => { if (b) b.style.width = `${Math.max(0, Math.min(100, percent))}%`; });
+  labels.forEach((l) => { if (l) l.textContent = text; });
+}
+
+async function triggerOneClickUpdate() {
+  if (!latestReleaseInfo || !latestReleaseInfo.downloadUrl || isInstallingUpdate) return;
+  isInstallingUpdate = true;
+  const btns = [$("btnBannerInstallUpdate"), $("btnDownloadUpdate")];
+  btns.forEach((b) => {
+    if (b) {
+      b.disabled = true;
+      b.textContent = "Memperbarui…";
+    }
+  });
+  setUpdateProgressUi(true, 3, `Menyiapkan unduhan v${latestReleaseInfo.version}…`);
+
+  try {
+    const res = await api.installUpdate({
+      downloadUrl: latestReleaseInfo.downloadUrl,
+      sha256: latestReleaseInfo.sha256 || "",
+      version: latestReleaseInfo.version || "",
+      fileName: latestReleaseInfo.fileName || "",
+    });
+    if (!res?.ok) {
+      toast(res?.message || "Gagal memperbarui aplikasi.");
+      setUpdateProgressUi(false);
+    } else {
+      toast(res.message || "Pembaruan selesai!");
+    }
+  } catch (e) {
+    toast(String(e?.message || e || "Gagal memperbarui aplikasi."));
+    setUpdateProgressUi(false);
+  } finally {
+    isInstallingUpdate = false;
+    btns.forEach((b) => {
+      if (b) {
+        b.disabled = false;
+        b.textContent = "Update Sekarang (1-Klik)";
+      }
+    });
+  }
+}
 
 async function checkAppUpdate(manual = false) {
   if (!api || typeof api.checkUpdate !== "function") return;
   const statusEl = $("updateStatusText");
   const dlBtn = $("btnDownloadUpdate");
   const logEl = $("changelogList");
+  const banner = $("updateBanner");
   if (manual && statusEl) statusEl.textContent = "Memeriksa pembaruan…";
 
   const res = await api.checkUpdate();
@@ -367,16 +418,37 @@ async function checkAppUpdate(manual = false) {
   }
 
   if (res.updateAvailable && res.latestRelease) {
-    latestDownloadUrl = res.latestRelease.downloadUrl || "";
+    latestReleaseInfo = res.latestRelease;
+    const dateStr = res.latestRelease.releaseDate ? ` · ${res.latestRelease.releaseDate}` : "";
     if (statusEl) {
-      statusEl.textContent = `Pembaruan tersedia: v${res.latestVersion} (terpasang v${res.currentVersion})`;
+      statusEl.textContent = `Pembaruan tersedia: v${res.latestVersion}${dateStr} (terpasang v${res.currentVersion})`;
     }
-    if (dlBtn) dlBtn.classList.toggle("hidden", !latestDownloadUrl);
+    if (dlBtn) dlBtn.classList.toggle("hidden", !latestReleaseInfo.downloadUrl);
+
+    if (banner && (!updateBannerDismissed || manual)) {
+      const titleEl = $("updateBannerTitle");
+      const subEl = $("updateBannerSub");
+      const listEl = $("updateBannerChanges");
+      if (titleEl) {
+        titleEl.textContent = `Pembaruan v${res.latestVersion} Tersedia${res.latestRelease.title ? ` — ${res.latestRelease.title}` : ""}`;
+      }
+      if (subEl) {
+        subEl.textContent = `Versi terpasang: v${res.currentVersion} → Versi baru: v${res.latestVersion}${dateStr}. Data akun & lisensi tetap aman.`;
+      }
+      if (listEl) {
+        const changes = Array.isArray(res.latestRelease.changes) ? res.latestRelease.changes : [];
+        listEl.innerHTML = changes.length
+          ? changes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")
+          : "<li>Peningkatan stabilitas dan keamanan terbaru.</li>";
+      }
+      banner.classList.remove("hidden");
+    }
     if (manual) toast(`Pembaruan v${res.latestVersion} tersedia!`);
   } else {
-    latestDownloadUrl = "";
+    latestReleaseInfo = null;
     if (statusEl) statusEl.textContent = `Sudah versi terbaru (v${res.currentVersion})`;
     if (dlBtn) dlBtn.classList.add("hidden");
+    if (banner) banner.classList.add("hidden");
     if (manual) toast(`Arva Nexmus sudah menggunakan versi terbaru (v${res.currentVersion}).`);
   }
 
@@ -545,14 +617,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderLicenseGate(res.status);
   });
 
+  if (typeof api.onUpdateProgress === "function") {
+    api.onUpdateProgress((p) => {
+      if (!p) return;
+      if (p.stage === "error") {
+        setUpdateProgressUi(false);
+        return;
+      }
+      setUpdateProgressUi(true, Number(p.percent || 0), p.message || "");
+    });
+  }
+
   $("btnCheckUpdate")?.addEventListener("click", () => {
+    updateBannerDismissed = false;
     void checkAppUpdate(true);
   });
 
-  $("btnDownloadUpdate")?.addEventListener("click", async () => {
-    if (!latestDownloadUrl) return;
-    const res = await api.openExternalUrl(latestDownloadUrl);
-    if (!res?.ok) toast(res?.message || "Gagal membuka tautan unduhan.");
+  $("btnDownloadUpdate")?.addEventListener("click", () => {
+    void triggerOneClickUpdate();
+  });
+
+  $("btnBannerInstallUpdate")?.addEventListener("click", () => {
+    void triggerOneClickUpdate();
+  });
+
+  $("btnBannerDismiss")?.addEventListener("click", () => {
+    updateBannerDismissed = true;
+    $("updateBanner")?.classList.add("hidden");
   });
 
   $("connectionMode").addEventListener("change", syncAuth);
