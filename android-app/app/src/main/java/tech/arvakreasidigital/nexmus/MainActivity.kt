@@ -1526,36 +1526,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun startOneClickApkUpdate() {
         val info = latestUpdateInfo ?: return
-        if (!info.updateAvailable || isDownloadingUpdate) return
-        isDownloadingUpdate = true
-        binding.btnOverviewUpdateNow.isEnabled = false
-        binding.btnLicenseUpdateNow.isEnabled = false
-        binding.btnOverviewUpdateNow.text = "Mengunduh…"
-        binding.btnLicenseUpdateNow.text = "Mengunduh…"
-        setUpdateDownloadProgress(true, 2, "Menyiapkan unduhan v${info.latestVersion}…")
-
-        lifecycleScope.launch {
-            try {
-                val res = AppUpdater.downloadApk(this@MainActivity, info) { pct, label ->
-                    runOnUiThread { setUpdateDownloadProgress(true, pct, label) }
-                }
-                res.onSuccess { apkFile ->
-                    val launched = AppUpdater.launchApkInstaller(this@MainActivity, apkFile)
-                    if (!launched) {
-                        pendingInstallApk = apkFile
-                        showToast("Aktifkan izin 'Izinkan dari sumber ini' untuk Arva Nexmus, lalu kembali ke aplikasi.")
-                    }
-                }.onFailure { err ->
-                    setUpdateDownloadProgress(false)
-                    showToast(err.message ?: "Gagal mengunduh pembaruan APK.")
-                }
-            } finally {
-                isDownloadingUpdate = false
-                binding.btnOverviewUpdateNow.isEnabled = true
-                binding.btnLicenseUpdateNow.isEnabled = true
-                binding.btnOverviewUpdateNow.text = "Update Sekarang"
-                binding.btnLicenseUpdateNow.text = "Update Sekarang"
-            }
+        if (!info.updateAvailable) return
+        val targetUrl = info.downloadUrl.trim().ifBlank { "${BuildConfig.LICENSE_SERVER_URL}/app#install" }
+        try {
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(browserIntent)
+            showToast("Membuka unduhan resmi v${info.latestVersion} di browser…")
+        } catch (_: Exception) {
+            showToast("Gagal membuka tautan pembaruan. Silakan unduh melalui Portal Member.")
         }
     }
 

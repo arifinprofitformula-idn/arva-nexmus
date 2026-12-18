@@ -4893,3 +4893,63 @@ body.no-scroll {
     grid-template-columns: 1fr;
   }
 }
+
+/* Android APK Trust & Play Protect Pre-frame Card */
+.install-trust-box {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--success-bg);
+  border: 1px solid rgba(4, 120, 87, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-theme="dark"] .install-trust-box {
+  background: rgba(6, 78, 59, 0.34);
+  border-color: rgba(110, 231, 183, 0.28);
+}
+.install-trust-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.install-trust-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--success-text);
+}
+.install-trust-vt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+}
+.install-trust-vt:hover {
+  text-decoration: underline;
+}
+.install-trust-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+.install-trust-sha {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+.install-trust-sha code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.08);
+}
+[data-theme="dark"] .install-trust-sha code {
+  background: rgba(255, 255, 255, 0.08);
+}

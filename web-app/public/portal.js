@@ -543,6 +543,7 @@
         fileName: apkFile,
         href: `/downloads/${encodeURIComponent(apkFile)}`,
         available: android.available !== false,
+        sha256: android.sha256 || "",
         virusTotalUrl: android.virusTotalUrl || "",
       },
     };
@@ -662,6 +663,7 @@
     // 3. Pusat Instalasi -> Android APK panel
     const apkPanel = $("installAndroidApkMain");
     if (apkPanel) {
+      const shaText = String(meta.android.sha256 || "").trim();
       apkPanel.innerHTML = `
         <div style="display:flex; align-items:center; gap:12px;">
           <span class="portal-tile green">
@@ -671,13 +673,37 @@
           </span>
           <div>
             <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Aplikasi Android (.apk)</h3>
-            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""} · Sumber resmi Arva Nexmus</small>
+            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""} · Resmi Arva Kreasi Digital</small>
           </div>
         </div>
+        <div class="install-trust-box">
+          <div class="install-trust-head">
+            <span class="install-trust-badge">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              Berkas Resmi &amp; Terverifikasi Aman
+            </span>
+            ${
+              meta.android.virusTotalUrl
+                ? `<a href="${esc(meta.android.virusTotalUrl)}" target="_blank" rel="noopener noreferrer" class="install-trust-vt">Cek Laporan VirusTotal &rarr;</a>`
+                : ""
+            }
+          </div>
+          <p class="install-trust-desc">
+            Karena <strong>Arva Nexmus</strong> didistribusikan secara privat khusus member (di luar Play Store publik), Android akan otomatis menampilkan pesan standar <em>Google Play Protect</em>. Berkas ini 100% resmi dari <strong>Arva Kreasi Digital</strong> dan telah dipindai antivirus global.
+          </p>
+          ${
+            shaText
+              ? `<div class="install-trust-sha"><span>SHA-256:</span> <code>${esc(shaText)}</code></div>`
+              : ""
+          }
+        </div>
         <ol class="step-list">
-          <li>Unduh berkas APK resmi di ponsel Android Anda.</li>
-          <li>Periksa nama berkas dan izinkan pemasangan aplikasi dari browser bila diminta sistem.</li>
-          <li>Buka aplikasi Arva Nexmus dan masukkan kunci lisensi paket Windows + Android Anda.</li>
+          <li>Unduh berkas APK resmi di ponsel Android Anda lewat tombol di bawah.</li>
+          <li>Bila muncul layar <strong>Google Play Protect</strong>, ketuk <strong>Detail selengkapnya</strong> lalu pilih <strong>Tetap instal</strong>.</li>
+          <li>Buka aplikasi <strong>Arva Nexmus</strong> dan masukkan kunci lisensi Windows + Android Anda.</li>
         </ol>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
           ${
@@ -686,7 +712,7 @@
               : !hasAndroid
                 ? `<button type="button" class="btn btn-primary" data-nav="my-licenses">Upgrade ke Android (+Rp 50.000)</button>`
                 : meta.android.available
-                  ? `<a href="${esc(meta.android.href)}" class="btn btn-primary" download="${esc(meta.android.fileName)}">Unduh APK Android</a>`
+                  ? `<a href="${esc(meta.android.href)}" class="btn btn-primary" download="${esc(meta.android.fileName)}">Unduh APK Android (v${esc(meta.android.version)})</a>`
                   : `<span class="badge badge-warning">Berkas APK Android sedang disiapkan di server</span>`
           }
           ${
