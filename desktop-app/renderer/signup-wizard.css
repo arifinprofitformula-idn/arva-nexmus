@@ -13,8 +13,7 @@ dialog.sw-modal {
 }
 
 dialog.sw-modal::backdrop {
-  background: rgba(11, 17, 32, 0.58);
-  backdrop-filter: blur(3px);
+  background: rgba(11, 17, 32, 0.6);
 }
 
 .sw-head {

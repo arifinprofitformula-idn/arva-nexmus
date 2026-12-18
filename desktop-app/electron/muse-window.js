@@ -363,7 +363,7 @@ function emitAccountStatus(accountId, payload) {
 
 function clearStatusMonitor(accountId) {
   const t = statusPollTimers.get(accountId);
-  if (t) clearInterval(t);
+  if (t) clearTimeout(t);
   statusPollTimers.delete(accountId);
 }
 
@@ -487,14 +487,27 @@ function wireAccountStatusMonitor(win, accountId) {
   win.webContents.on("did-navigate", () => scheduleProbe(1000));
   win.webContents.on("did-navigate-in-page", () => scheduleProbe(900));
 
-  const poll = setInterval(() => {
+  // Adaptive lightweight loop: 4.5s while logging in, slows to 15s once live/ready, skips when minimized
+  const scheduleNextTick = () => {
     if (win.isDestroyed()) {
       clearStatusMonitor(accountId);
       return;
     }
-    void probeMuseWindowStatus(win, accountId);
-  }, 4000);
-  statusPollTimers.set(accountId, poll);
+    const isAlreadyReady = lastDetectedStatus.get(accountId)?.status === "ready";
+    const intervalMs = isAlreadyReady ? 15000 : 4500;
+    const t = setTimeout(async () => {
+      if (win.isDestroyed()) {
+        clearStatusMonitor(accountId);
+        return;
+      }
+      if (!win.isMinimized()) {
+        await probeMuseWindowStatus(win, accountId);
+      }
+      scheduleNextTick();
+    }, intervalMs);
+    statusPollTimers.set(accountId, t);
+  };
+  scheduleNextTick();
 }
 
 function scheduleIdleAutoClose(win, accountId) {

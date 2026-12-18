@@ -1147,6 +1147,164 @@ html, body {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
+/* ==================== CLOUD VM & SMART MEMORY GUARD PANEL ==================== */
+.vm-overview-head {
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.vm-overview-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+}
+.vm-overview-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vm-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 860px) {
+  .vm-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.vm-panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--muted-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vm-panel-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vm-panel-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.vm-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.vm-chip-neutral {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.vm-chip-ok {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.vm-chip-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #B45309;
+}
+[data-theme="dark"] .vm-chip-warn {
+  color: #FCD34D;
+}
+.vm-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.vm-metric-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vm-metric-lbl {
+  font-size: 11px;
+  color: var(--muted);
+}
+.vm-metric-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  font-family: "Space Grotesk", "Inter", sans-serif;
+}
+.vm-panel-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.ram-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ram-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text);
+}
+.ram-meter-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.ram-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10B981, #2563EB);
+  transition: width 220ms ease;
+}
+.ram-meter-fill.is-warn {
+  background: linear-gradient(90deg, #F59E0B, #EF4444);
+}
+
+/* Per-account VM info strip */
+.acc-vm-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  background: var(--muted-bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.acc-vm-strip.is-verified {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.25);
+  color: var(--text);
+}
+.acc-vm-strip-vals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.acc-vm-strip-time {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
 /* ==================== LIVE AUTO-DETECTED ACCOUNT STATUS PILL ==================== */
 .acc-live-pill {
   display: inline-flex;

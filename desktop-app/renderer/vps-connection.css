@@ -768,8 +768,7 @@ dialog.vps-drawer[open] {
 }
 
 dialog.vps-drawer::backdrop {
-  background: rgba(11, 17, 32, 0.52);
-  backdrop-filter: blur(2px);
+  background: rgba(11, 17, 32, 0.54);
 }
 
 @keyframes vpsDrawerIn {
@@ -960,8 +959,7 @@ dialog.vps-modal {
 }
 
 dialog.vps-modal::backdrop {
-  background: rgba(11, 17, 32, 0.56);
-  backdrop-filter: blur(2px);
+  background: rgba(11, 17, 32, 0.58);
 }
 
 .vps-modal-head {

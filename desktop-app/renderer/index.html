@@ -277,6 +277,67 @@
               </div>
             </div>
 
+            <!-- KAPASITAS CLOUD VM & KESEHATAN PERANGKAT (OPSI A + B) -->
+            <div class="card vm-overview-card" id="vmOverviewCard">
+              <div class="card-head vm-overview-head">
+                <div>
+                  <h2>Kapasitas Cloud VM &amp; Kesehatan Perangkat</h2>
+                  <p class="muted vm-overview-sub" id="vmOverviewSub">Ringkasan gabungan cloud computer Muse &amp; Smart Memory Guard lokal</p>
+                </div>
+                <div class="vm-overview-actions">
+                  <button type="button" class="btn btn-soft-blue btn-sm" id="btnProbeAllVm" title="Cek kapasitas VM asli untuk semua akun Siap Pakai">
+                    <span>Cek VM Akun Siap</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshRam" title="Muat ulang pembacaan RAM lokal">
+                    <span>Segarkan RAM</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="vm-overview-grid">
+                <!-- Kolom Kiri: Gabungan Cloud VM Pool -->
+                <div class="vm-panel">
+                  <div class="vm-panel-top">
+                    <span class="vm-panel-label">Gabungan Cloud VM (Muse)</span>
+                    <span class="vm-chip vm-chip-neutral" id="vmVerifiedBadge">0 / 0 terverifikasi</span>
+                  </div>
+                  <div class="vm-metrics-row">
+                    <div class="vm-metric-box">
+                      <span class="vm-metric-lbl">Total vCPU</span>
+                      <strong class="vm-metric-val" id="vmTotalVcpu">—</strong>
+                    </div>
+                    <div class="vm-metric-box">
+                      <span class="vm-metric-lbl">Total RAM Cloud</span>
+                      <strong class="vm-metric-val" id="vmTotalRam">—</strong>
+                    </div>
+                    <div class="vm-metric-box">
+                      <span class="vm-metric-lbl">Total Storage</span>
+                      <strong class="vm-metric-val" id="vmTotalDisk">—</strong>
+                    </div>
+                  </div>
+                  <p class="vm-panel-note" id="vmPoolNote">Klik "Cek VM Akun Siap" atau "Cek VM" di Kelola Akun untuk membaca kapasitas asli dari sesi Muse.</p>
+                </div>
+
+                <!-- Kolom Kanan: Kesehatan Perangkat & Smart Memory Guard -->
+                <div class="vm-panel">
+                  <div class="vm-panel-top">
+                    <span class="vm-panel-label">Smart Memory Guard (Lokal)</span>
+                    <span class="vm-chip vm-chip-ok" id="ramGuardModeBadge">Mode Paralel</span>
+                  </div>
+                  <div class="ram-meter-wrap">
+                    <div class="ram-meter-head">
+                      <span id="ramFreeLabel">Sisa RAM: —</span>
+                      <strong id="ramPctLabel">0%</strong>
+                    </div>
+                    <div class="ram-meter-track">
+                      <div class="ram-meter-fill" id="ramMeterFill" style="width: 0%;"></div>
+                    </div>
+                  </div>
+                  <p class="vm-panel-note" id="ramGuardNote">Rekomendasi aman: — · Auto-hibernate worker: 12 dtk.</p>
+                </div>
+              </div>
+            </div>
+
             <div class="card">
               <div class="card-head">
                 <h2>Aksi Cepat</h2>

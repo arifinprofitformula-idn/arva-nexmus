@@ -376,8 +376,7 @@ dialog.lic-drawer {
 }
 
 dialog.lic-drawer::backdrop {
-  background: rgba(11, 17, 32, 0.5);
-  backdrop-filter: blur(2px);
+  background: rgba(11, 17, 32, 0.54);
 }
 
 dialog.lic-drawer.is-panel {

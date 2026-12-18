@@ -207,7 +207,8 @@ class MuseBrowserActivity : AppCompatActivity() {
         override fun run() {
             if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
                 probeLivePageState()
-                probeHandler.postDelayed(this, 1300L)
+                val nextDelay = if (!guidedWizardMode && lastDetectedAccountStatus == "ready") 10000L else 1500L
+                probeHandler.postDelayed(this, nextDelay)
             }
         }
     }
@@ -521,6 +522,11 @@ class MuseBrowserActivity : AppCompatActivity() {
                 if (desktopMode) {
                     view?.evaluateJavascript(DESKTOP_SPOOF_JS, null)
                 }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                probeLivePageState()
             }
 
             override fun shouldInterceptRequest(
@@ -850,6 +856,19 @@ class MuseBrowserActivity : AppCompatActivity() {
         if (isBlockedStoreUri(uri)) return false
         val host = uri.host?.lowercase() ?: return false
         return ALLOWED_SUFFIXES.any { host == it || host.endsWith(".$it") }
+    }
+
+    override fun onPause() {
+        probeHandler.removeCallbacks(probeRunnable)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
+            probeHandler.removeCallbacks(probeRunnable)
+            probeHandler.postDelayed(probeRunnable, 900L)
+        }
     }
 
     override fun onDestroy() {

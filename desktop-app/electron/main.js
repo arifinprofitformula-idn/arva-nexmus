@@ -59,6 +59,14 @@ app.commandLine.appendSwitch("force-webrtc-ip-handling-policy", "disable_non_pro
 app.commandLine.appendSwitch("disable-accelerated-video-decode");
 app.commandLine.appendSwitch("disable-accelerated-video-encode");
 app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
+app.commandLine.appendSwitch("disable-background-networking");
+app.commandLine.appendSwitch("disable-component-update");
+app.commandLine.appendSwitch("disable-default-apps");
+app.commandLine.appendSwitch("disable-sync");
+app.commandLine.appendSwitch("no-first-run");
+app.commandLine.appendSwitch("disk-cache-size", "67108864");
+app.commandLine.appendSwitch("media-cache-size", "33554432");
+app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384");
 
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
@@ -569,6 +577,7 @@ ipcMain.handle("app:getState", async () => {
     accounts: accounts.listAccounts(),
     museWindowsOpen: museWindow.listOpenAccountIds(),
     museRuntime: museWindow.getRuntimeStats(),
+    systemResources: musepoolEngine.getSystemResourceStats(),
     vpsProfiles: proxy.listVpsProfiles(),
     activeVpsProfileId: proxy.getActiveVpsProfileId(),
     vpsHeader: proxy.getVpsHeaderInfo(),
@@ -722,6 +731,22 @@ ipcMain.handle("accounts:delete", (_e, id) => {
   if (removed.partition) cleanup.scheduleRemovePartitionData(removed.partition, 10000);
   return { ok: true, accounts: accounts.listAccounts(), museWindowsOpen: museWindow.listOpenAccountIds() };
 });
+
+ipcMain.handle("accounts:probeVm", async (_e, accountId) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const res = await musepoolEngine.probeAccountVmCapacity(accountId);
+  if (res?.ok) {
+    broadcastAccountsChanged({ accountId, vmProbed: true });
+  }
+  return {
+    ...res,
+    accounts: accounts.listAccounts(),
+    systemResources: musepoolEngine.getSystemResourceStats(),
+  };
+});
+
+ipcMain.handle("system:getResources", () => musepoolEngine.getSystemResourceStats());
 
 function broadcastAccountsChanged(extra = {}) {
   try {

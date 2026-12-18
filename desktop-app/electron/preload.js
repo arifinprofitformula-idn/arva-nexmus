@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   createAccount: (label) => ipcRenderer.invoke("accounts:create", label),
   updateAccount: (id, patch) => ipcRenderer.invoke("accounts:update", id, patch),
   deleteAccount: (id) => ipcRenderer.invoke("accounts:delete", id),
+  probeAccountVm: (accountId) => ipcRenderer.invoke("accounts:probeVm", accountId),
+  getSystemResources: () => ipcRenderer.invoke("system:getResources"),
   openMuseSignup: (accountId) => ipcRenderer.invoke("muse:openSignup", accountId),
   openMuseAccount: (accountId) => ipcRenderer.invoke("muse:openAccount", accountId),
   closeAllMuseWindows: () => ipcRenderer.invoke("muse:closeAll"),

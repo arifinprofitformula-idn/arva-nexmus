@@ -7,6 +7,7 @@
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 const { BrowserWindow, session: electronSession, net } = require("electron");
@@ -18,8 +19,87 @@ const store = require("./musepool-store");
 const activeWorkers = new Map(); // accountId -> { jobId, startedAt }
 const lastAccountFinish = new Map(); // accountId -> timestamp ms
 const attachedSessions = new WeakSet();
+const hiddenByPool = new Set(); // accountIds whose window was opened hidden by NexPool
+const hibernateTimers = new Map(); // accountId -> timeout
+const chatTaskQueue = []; // pending chat reply tasks for RAM-aware turn-taking
 let eventSink = null;
 let schedulerRunning = false;
+
+const LOW_MEM_THRESHOLD_MB = 1200; // < 1.2 GB free RAM -> switch to 1-by-1 turn-taking
+const WORKER_HIBERNATE_DELAY_MS = 12000; // close hidden NexPool worker 12s after idle to free RAM
+
+function getEffectiveConcurrency(cfg) {
+  const configured = Math.max(1, Number(cfg?.maxConcurrentWorkers) || 2);
+  try {
+    const freeMb = Math.round(os.freemem() / (1024 * 1024));
+    if (freeMb < LOW_MEM_THRESHOLD_MB) return 1;
+  } catch {
+    /* ignore */
+  }
+  return configured;
+}
+
+function getSystemResourceStats() {
+  let totalRamMb = 0;
+  let freeRamMb = 0;
+  try {
+    totalRamMb = Math.round(os.totalmem() / (1024 * 1024));
+    freeRamMb = Math.round(os.freemem() / (1024 * 1024));
+  } catch {
+    /* ignore */
+  }
+  const usedRamMb = Math.max(0, totalRamMb - freeRamMb);
+  const usedRamPct = totalRamMb > 0 ? Math.min(100, Math.round((usedRamMb / totalRamMb) * 100)) : 0;
+  const cfg = store.getSettings();
+  const configuredConcurrency = Math.max(1, Number(cfg?.maxConcurrentWorkers) || 2);
+  const lowMemMode = freeRamMb > 0 && freeRamMb < LOW_MEM_THRESHOLD_MB;
+  const effectiveConcurrency = lowMemMode ? 1 : configuredConcurrency;
+  const recommendedSafeAccounts = Math.max(
+    1,
+    Math.min(8, Math.floor(Math.max(0, freeRamMb - 600) / 220))
+  );
+  return {
+    totalRamMb,
+    freeRamMb,
+    usedRamMb,
+    usedRamPct,
+    lowMemThresholdMb: LOW_MEM_THRESHOLD_MB,
+    lowMemMode,
+    configuredConcurrency,
+    effectiveConcurrency,
+    hibernateDelaySec: Math.round(WORKER_HIBERNATE_DELAY_MS / 1000),
+    activeWorkersCount: activeWorkers.size,
+    queuedTasksCount: chatTaskQueue.length,
+    recommendedSafeAccounts,
+  };
+}
+
+function cancelWorkerHibernate(accountId) {
+  const t = hibernateTimers.get(accountId);
+  if (t) clearTimeout(t);
+  hibernateTimers.delete(accountId);
+}
+
+function scheduleWorkerHibernate(accountId) {
+  cancelWorkerHibernate(accountId);
+  if (!hiddenByPool.has(accountId)) return;
+  const t = setTimeout(() => {
+    hibernateTimers.delete(accountId);
+    if (activeWorkers.has(accountId)) return;
+    if (chatTaskQueue.some((task) => task.account?.id === accountId)) return;
+    const win = museWindow.getOpenWindow(accountId);
+    if (!win || win.isDestroyed()) {
+      hiddenByPool.delete(accountId);
+      return;
+    }
+    // Only auto-hibernate if window is STILL hidden (never close a window the user revealed/opened)
+    if (!win.isVisible()) {
+      hiddenByPool.delete(accountId);
+      museWindow.closeMuseForAccount(accountId, 0);
+    }
+  }, WORKER_HIBERNATE_DELAY_MS);
+  hibernateTimers.set(accountId, t);
+}
 
 function setEventSink(fn) {
   eventSink = typeof fn === "function" ? fn : null;
@@ -260,7 +340,7 @@ async function pumpQueue() {
     const pacingMs = (cfg.pacingDelaySec || 8) * 1000;
 
     for (const job of queued) {
-      if (activeWorkers.size >= (cfg.maxConcurrentWorkers || 2)) break;
+      if (activeWorkers.size >= getEffectiveConcurrency(cfg)) break;
 
       const candidates = full.poolAccounts
         .filter((a) => a.poolEligible && a.poolGroupId === job.groupId && !activeWorkers.has(a.id))
@@ -1086,6 +1166,13 @@ async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, accou
   const cfg = store.getSettings();
   const effectiveSkillId = skillId || account.poolSkillId || "";
   const finalPrompt = store.composePromptWithSkill(rawPrompt, effectiveSkillId);
+  const wasAlreadyOpen = Boolean(museWindow.getOpenWindow(account.id));
+  cancelWorkerHibernate(account.id);
+
+  store.updateGroupMessage(groupId, msgId, {
+    status: "thinking",
+    text: "Sedang merespons di sesi Muse…",
+  });
 
   activeWorkers.set(account.id, {
     jobId: "",
@@ -1099,14 +1186,18 @@ async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, accou
 
   try {
     const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const hideWorker = !cfg.showWorkerWindow;
     const openRes = await museWindow.openMuseWindow({
       account,
       portalUrl,
-      hideWindow: !cfg.showWorkerWindow,
+      hideWindow: hideWorker,
       reuseWithoutReload: true,
     });
     if (!openRes.ok) {
       throw new Error(openRes.message || "Gagal membuka sesi akun Muse.");
+    }
+    if (!wasAlreadyOpen && hideWorker) {
+      hiddenByPool.add(account.id);
     }
 
     const ses = electronSession.fromPartition(museWindow.partitionForAccount(account));
@@ -1151,7 +1242,26 @@ async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, accou
   } finally {
     activeWorkers.delete(account.id);
     lastAccountFinish.set(account.id, Date.now());
+    scheduleWorkerHibernate(account.id);
     emitEvent("chat:updated", { groupId });
+    pumpChatQueue();
+  }
+}
+
+function pumpChatQueue() {
+  if (!chatTaskQueue.length) return;
+  const cfg = store.getSettings();
+  const limit = getEffectiveConcurrency(cfg);
+
+  let idx = 0;
+  while (idx < chatTaskQueue.length && activeWorkers.size < limit) {
+    const task = chatTaskQueue[idx];
+    if (activeWorkers.has(task.account.id)) {
+      idx += 1;
+      continue;
+    }
+    chatTaskQueue.splice(idx, 1);
+    void runChatReplyOnAccount(task);
   }
 }
 
@@ -1202,13 +1312,14 @@ function sendGroupChatMessage({
       originalPrompt: promptBody,
     });
     if (updated) {
-      void runChatReplyOnAccount({
+      chatTaskQueue.push({
         groupId,
         msgId: retryMsgId,
         rawPrompt: promptBody,
         skillId,
         account: acc,
       });
+      pumpChatQueue();
       emitEvent("chat:updated", { groupId });
       return {
         ok: true,
@@ -1230,19 +1341,22 @@ function sendGroupChatMessage({
     status: "sent",
   });
 
-  // 2. Create live 'thinking' bubbles for every called Muse account & dispatch in parallel
-  const replyMsgs = targets.map((acc) => {
+  // 2. Create live 'thinking' bubbles & enqueue via RAM-aware turn-taking queue
+  const cfg = store.getSettings();
+  const effLimit = getEffectiveConcurrency(cfg);
+  const replyMsgs = targets.map((acc, i) => {
+    const willQueue = i >= effLimit || activeWorkers.size >= effLimit;
     const m = store.addGroupMessage(groupId, {
       senderType: "muse",
       senderId: acc.id,
       senderName: acc.label,
       senderAvatar: acc.avatar || "muse",
-      text: "Sedang merespons di sesi Muse…",
+      text: willQueue ? "Menunggu giliran (mode hemat RAM)…" : "Sedang merespons di sesi Muse…",
       originalPrompt: promptBody,
       skillId: skillId || acc.poolSkillId || "",
       status: "thinking",
     });
-    void runChatReplyOnAccount({
+    chatTaskQueue.push({
       groupId,
       msgId: m.id,
       rawPrompt: promptBody,
@@ -1252,6 +1366,7 @@ function sendGroupChatMessage({
     return m;
   });
 
+  pumpChatQueue();
   emitEvent("chat:updated", { groupId });
   return {
     ok: true,
@@ -1263,10 +1378,197 @@ function sendGroupChatMessage({
   };
 }
 
+const VM_PROBE_PROMPT = [
+  "Tolong cek spesifikasi virtual machine / cloud computer tempat kamu berjalan saat ini (vCPU, total RAM, sisa RAM, total disk, sisa disk, OS).",
+  "Jika kamu memiliki akses terminal/shell di cloud computer kamu, jalankan perintah nproc, free -m, dan df -BG / lalu jawab HANYA dalam format 6 baris berikut tanpa penjelasan tambahan:",
+  "VM_VCPU: <angka atau N/A>",
+  "VM_RAM_TOTAL_GB: <angka atau N/A>",
+  "VM_RAM_FREE_GB: <angka atau N/A>",
+  "VM_DISK_TOTAL_GB: <angka atau N/A>",
+  "VM_DISK_FREE_GB: <angka atau N/A>",
+  "VM_OS: <teks singkat atau N/A>",
+].join("\n");
+
+function parseNumGb(rawVal) {
+  if (!rawVal) return null;
+  const s = String(rawVal).trim();
+  if (!s || /^(n\/a|na|tidak|none|unknown|-+|null)$/i.test(s)) return null;
+  const m = s.match(/(\d+(?:[.,]\d+)?)\s*(tb|gb|gib|mb|mib)?/i);
+  if (!m) return null;
+  const num = parseFloat(m[1].replace(",", "."));
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const unit = (m[2] || "gb").toLowerCase();
+  if (unit === "tb") return Math.round(num * 1024 * 10) / 10;
+  if (unit === "mb" || unit === "mib") return Math.round((num / 1024) * 100) / 100;
+  return Math.round(num * 100) / 100;
+}
+
+function parseIntStrict(rawVal) {
+  if (!rawVal) return null;
+  const s = String(rawVal).trim();
+  if (!s || /^(n\/a|na|tidak|none|unknown|-+|null)$/i.test(s)) return null;
+  const m = s.match(/(\d+)/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 && n <= 256 ? n : null;
+}
+
+function parseVmProbeReply(replyText) {
+  const raw = String(replyText || "").trim();
+  const checkedAt = new Date().toISOString();
+  const rawSnippet = raw.slice(0, 240);
+
+  if (!raw) {
+    return {
+      status: "unavailable",
+      reason: "Akun Muse belum mengembalikan respons untuk pengecekan VM.",
+      rawSnippet: "",
+      checkedAt,
+    };
+  }
+
+  const pickLine = (key) => {
+    const re = new RegExp(`^\\s*${key}\\s*[:=]\\s*(.+)$`, "im");
+    const m = raw.match(re);
+    return m ? m[1].trim() : "";
+  };
+
+  let vcpu = parseIntStrict(pickLine("VM_VCPU"));
+  let ramTotalGb = parseNumGb(pickLine("VM_RAM_TOTAL_GB"));
+  let ramFreeGb = parseNumGb(pickLine("VM_RAM_FREE_GB"));
+  let diskTotalGb = parseNumGb(pickLine("VM_DISK_TOTAL_GB"));
+  let diskFreeGb = parseNumGb(pickLine("VM_DISK_FREE_GB"));
+  let osName = pickLine("VM_OS");
+  if (/^(n\/a|na|tidak|none|unknown|-+|null)$/i.test(osName)) osName = "";
+
+  // Natural-language fallback if Muse answered in prose instead of strict template
+  if (vcpu === null) {
+    const m = raw.match(/(\d{1,3})\s*(?:v?cpus?|cores?|core\s+cpu)/i);
+    if (m) vcpu = parseIntStrict(m[1]);
+  }
+  if (ramTotalGb === null) {
+    const m = raw.match(/(?:total\s+ram|ram\s+total|memory|memori|ram)\s*[:\-]?\s*(\d+(?:[.,]\d+)?\s*(?:tb|gb|gib|mb|mib))/i);
+    if (m) ramTotalGb = parseNumGb(m[1]);
+  }
+  if (diskTotalGb === null) {
+    const m = raw.match(/(?:total\s+disk|disk\s+total|storage|penyimpanan|disk)\s*[:\-]?\s*(\d+(?:[.,]\d+)?\s*(?:tb|gb|gib|mb|mib))/i);
+    if (m) diskTotalGb = parseNumGb(m[1]);
+  }
+
+  const hasAnyMetric = vcpu !== null || ramTotalGb !== null || diskTotalGb !== null;
+  if (!hasAnyMetric) {
+    return {
+      status: "unavailable",
+      reason: "Muse tidak mengekspos info hardware VM untuk akun ini.",
+      vcpu: null,
+      ramTotalGb: null,
+      ramFreeGb: null,
+      diskTotalGb: null,
+      diskFreeGb: null,
+      osName: osName.slice(0, 60),
+      rawSnippet,
+      checkedAt,
+    };
+  }
+
+  return {
+    status: "verified",
+    reason: "Spesifikasi VM terbaca langsung dari sesi Muse.",
+    vcpu,
+    ramTotalGb,
+    ramFreeGb,
+    diskTotalGb,
+    diskFreeGb,
+    osName: osName.slice(0, 60),
+    rawSnippet,
+    checkedAt,
+  };
+}
+
+async function probeAccountVmCapacity(accountId) {
+  const all = accounts.listAccounts();
+  const account = all.find((a) => a.id === accountId);
+  if (!account) {
+    return { ok: false, message: "Akun tidak ditemukan." };
+  }
+  if (!proxy.isConnected()) {
+    return { ok: false, message: "Hubungkan koneksi VPS terlebih dahulu sebelum cek VM akun." };
+  }
+  if (account.status !== "ready") {
+    return {
+      ok: false,
+      message: `Akun ${account.label} berstatus "${account.status}". Pastikan sudah Siap Pakai (Live) terlebih dahulu.`,
+    };
+  }
+  if (activeWorkers.has(account.id)) {
+    return { ok: false, message: `Akun ${account.label} sedang sibuk memproses tugas lain.` };
+  }
+
+  const wasAlreadyOpen = Boolean(museWindow.getOpenWindow(account.id));
+  cancelWorkerHibernate(account.id);
+  activeWorkers.set(account.id, {
+    jobId: "vm_probe",
+    accountLabel: account.label,
+    prompt: "Cek kapasitas Cloud VM",
+    startedAt: Date.now(),
+  });
+
+  try {
+    const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const openRes = await museWindow.openMuseWindow({
+      account,
+      portalUrl,
+      hideWindow: true,
+      reuseWithoutReload: true,
+    });
+    if (!openRes?.ok) {
+      return { ok: false, message: openRes?.message || "Gagal membuka sesi akun Muse." };
+    }
+    if (!wasAlreadyOpen) {
+      hiddenByPool.add(account.id);
+    }
+
+    const ses = electronSession.fromPartition(museWindow.partitionForAccount(account));
+    const targetWin = BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.webContents?.session === ses
+    );
+    if (!targetWin) {
+      return { ok: false, message: "Jendela sesi Muse tidak ditemukan." };
+    }
+
+    const res = await dispatchPromptViaTrustedInput(targetWin, VM_PROBE_PROMPT, { readReply: true });
+    if (!res?.ok) {
+      return {
+        ok: false,
+        message: `Kolom chat ${account.label} belum terdeteksi. Pastikan akun sudah login aktif di Muse.`,
+      };
+    }
+
+    const vmInfo = parseVmProbeReply(res.replyText);
+    accounts.updateAccount(account.id, { vmInfo });
+    return {
+      ok: true,
+      vmInfo,
+      message:
+        vmInfo.status === "verified"
+          ? `Kapasitas VM ${account.label} berhasil dibaca.`
+          : `${account.label}: ${vmInfo.reason}`,
+    };
+  } catch (err) {
+    return { ok: false, message: `Gagal cek VM ${account.label}: ${String(err?.message || err)}` };
+  } finally {
+    activeWorkers.delete(account.id);
+    lastAccountFinish.set(account.id, Date.now());
+    scheduleWorkerHibernate(account.id);
+  }
+}
+
 module.exports = {
   setEventSink,
   attachVaultCapture,
   getActiveWorkerStatus,
+  getSystemResourceStats,
+  probeAccountVmCapacity,
   extractMentionTokens,
   resolveMentionedTargets,
   stripMentionsFromPrompt,

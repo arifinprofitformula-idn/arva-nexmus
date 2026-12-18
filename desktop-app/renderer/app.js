@@ -331,7 +331,108 @@ function renderState(d) {
     window.__arvaVpsOnState(d);
   }
 
+  renderCloudVmOverview(list, d.systemResources);
   renderAccounts(list, openSet);
+}
+
+const probingAccountIds = new Set();
+let probingAllVm = false;
+
+function formatGbNum(val) {
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return null;
+  const n = Number(val);
+  return n >= 10 ? `${Math.round(n * 10) / 10} GB` : `${Math.round(n * 100) / 100} GB`;
+}
+
+function formatShortTime(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+function renderCloudVmOverview(list, sysRes) {
+  const readyList = (list || []).filter((a) => a.status === "ready");
+  const verifiedList = (list || []).filter((a) => a.vmInfo && a.vmInfo.status === "verified");
+  const checkedList = (list || []).filter((a) => a.vmInfo && a.vmInfo.checkedAt);
+
+  let totalVcpu = 0;
+  let hasVcpu = false;
+  let totalRamGb = 0;
+  let hasRam = false;
+  let totalDiskGb = 0;
+  let hasDisk = false;
+
+  for (const a of verifiedList) {
+    const v = a.vmInfo;
+    if (Number.isFinite(Number(v.vcpu)) && Number(v.vcpu) > 0) {
+      totalVcpu += Number(v.vcpu);
+      hasVcpu = true;
+    }
+    if (Number.isFinite(Number(v.ramTotalGb)) && Number(v.ramTotalGb) > 0) {
+      totalRamGb += Number(v.ramTotalGb);
+      hasRam = true;
+    }
+    if (Number.isFinite(Number(v.diskTotalGb)) && Number(v.diskTotalGb) > 0) {
+      totalDiskGb += Number(v.diskTotalGb);
+      hasDisk = true;
+    }
+  }
+
+  const badgeEl = $("vmVerifiedBadge");
+  if (badgeEl) {
+    badgeEl.textContent = `${verifiedList.length} / ${readyList.length} terverifikasi`;
+    badgeEl.className = `vm-chip ${verifiedList.length > 0 ? "vm-chip-ok" : "vm-chip-neutral"}`;
+  }
+  if ($("vmTotalVcpu")) $("vmTotalVcpu").textContent = hasVcpu ? `${totalVcpu} vCPU` : "—";
+  if ($("vmTotalRam")) $("vmTotalRam").textContent = hasRam ? formatGbNum(totalRamGb) : "—";
+  if ($("vmTotalDisk")) $("vmTotalDisk").textContent = hasDisk ? formatGbNum(totalDiskGb) : "—";
+
+  const noteEl = $("vmPoolNote");
+  if (noteEl) {
+    if (verifiedList.length > 0) {
+      noteEl.textContent = `Total gabungan dari ${verifiedList.length} akun Muse terverifikasi (${readyList.length} akun Siap Pakai di pool).`;
+    } else if (checkedList.length > 0) {
+      noteEl.textContent = `${checkedList.length} akun sudah dicek, namun Muse tidak mengekspos info hardware VM untuk akun tersebut.`;
+    } else if (readyList.length > 0) {
+      noteEl.textContent = `Ada ${readyList.length} akun Siap Pakai. Klik "Cek VM Akun Siap" untuk membaca kapasitas asli tiap cloud computer Muse.`;
+    } else {
+      noteEl.textContent = "Belum ada akun berstatus Siap Pakai (Live). Selesaikan login akun Muse terlebih dahulu.";
+    }
+  }
+
+  const probeAllBtn = $("btnProbeAllVm");
+  if (probeAllBtn) {
+    probeAllBtn.disabled = probingAllVm || readyList.length === 0;
+    probeAllBtn.textContent = probingAllVm ? "Memeriksa VM…" : "Cek VM Akun Siap";
+  }
+
+  // Right panel: Local RAM & Smart Memory Guard
+  const r = sysRes || null;
+  if (r && r.totalRamMb > 0) {
+    const freeGb = (r.freeRamMb / 1024).toFixed(1);
+    const totalGb = (r.totalRamMb / 1024).toFixed(1);
+    if ($("ramFreeLabel")) $("ramFreeLabel").textContent = `Sisa RAM: ${freeGb} GB / ${totalGb} GB`;
+    if ($("ramPctLabel")) $("ramPctLabel").textContent = `${r.usedRamPct}% terpakai`;
+    const fill = $("ramMeterFill");
+    if (fill) {
+      fill.style.width = `${r.usedRamPct}%`;
+      fill.classList.toggle("is-warn", Boolean(r.lowMemMode || r.usedRamPct >= 82));
+    }
+    const modeBadge = $("ramGuardModeBadge");
+    if (modeBadge) {
+      modeBadge.textContent = r.lowMemMode ? "Mode Antre 1-per-1" : `Mode Paralel (${r.effectiveConcurrency}x)`;
+      modeBadge.className = `vm-chip ${r.lowMemMode ? "vm-chip-warn" : "vm-chip-ok"}`;
+    }
+    const guardNote = $("ramGuardNote");
+    if (guardNote) {
+      guardNote.textContent = r.lowMemMode
+        ? `RAM bebas < ${(r.lowMemThresholdMb / 1024).toFixed(1)} GB — NexPool otomatis antre 1-per-1 & auto-hibernate worker ${r.hibernateDelaySec} dtk.`
+        : `Rekomendasi aman: ~${r.recommendedSafeAccounts} akun bersamaan · Auto-hibernate worker: ${r.hibernateDelaySec} dtk.`;
+    }
+  }
 }
 
 function renderAccounts(list, openSet) {
@@ -361,6 +462,7 @@ function renderAccounts(list, openSet) {
   const icoSave = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
   const icoReset = `<svg class="btn-ico ico-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
   const icoTrash = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+  const icoCpu = `<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>`;
 
   const STATUS_META = {
     ready: {
@@ -393,6 +495,31 @@ function renderAccounts(list, openSet) {
           const stMeta = STATUS_META[stKey] || STATUS_META.draft;
           const liveNote = a.statusReason || stMeta.hint;
           const av = resolveAvatar(a.avatar);
+          const vm = a.vmInfo || null;
+          const isProbing = probingAccountIds.has(a.id);
+          let vmStripHtml = "";
+          if (vm && vm.status === "verified") {
+            const parts = [];
+            if (vm.vcpu) parts.push(`${vm.vcpu} vCPU`);
+            if (vm.ramTotalGb) parts.push(`${formatGbNum(vm.ramTotalGb)} RAM`);
+            if (vm.diskTotalGb) {
+              const freePart = vm.diskFreeGb ? ` (sisa ${formatGbNum(vm.diskFreeGb)})` : "";
+              parts.push(`${formatGbNum(vm.diskTotalGb)} Disk${freePart}`);
+            }
+            const tStr = formatShortTime(vm.checkedAt);
+            vmStripHtml = `
+              <div class="acc-vm-strip is-verified" title="${escapeHtml(vm.osName || vm.reason || "")}">
+                <span class="acc-vm-strip-vals">VM: ${escapeHtml(parts.join(" · "))}</span>
+                ${tStr ? `<span class="acc-vm-strip-time">Dicek ${escapeHtml(tStr)}</span>` : ""}
+              </div>`;
+          } else if (vm && vm.status === "unavailable") {
+            const tStr = formatShortTime(vm.checkedAt);
+            vmStripHtml = `
+              <div class="acc-vm-strip" title="${escapeHtml(vm.reason || "")}">
+                <span>VM: Tidak diekspos Muse</span>
+                ${tStr ? `<span class="acc-vm-strip-time">Dicek ${escapeHtml(tStr)}</span>` : ""}
+              </div>`;
+          }
           return `
       <article class="acc-card ${isOpen ? "is-open" : ""}">
         <div class="acc-top">
@@ -413,6 +540,7 @@ function renderAccounts(list, openSet) {
           </span>
         </div>
         <div class="acc-status-hint">${escapeHtml(liveNote)}</div>
+        ${vmStripHtml}
         <div class="acc-email-row">
           <input class="input acc-email-inp" data-id="${escapeHtml(a.id)}" type="email" value="${escapeHtml(a.email || "")}" placeholder="nama@gmail.com (disarankan Gmail)" />
           <button type="button" class="btn btn-soft-emerald btn-sm btn-save-acc" data-id="${escapeHtml(a.id)}">${icoSave}<span>Simpan</span></button>
@@ -420,6 +548,7 @@ function renderAccounts(list, openSet) {
         <div class="acc-actions">
           <button type="button" class="btn btn-primary btn-sm btn-vivid btn-open-muse" data-id="${escapeHtml(a.id)}"><span>Buka Muse</span>${icoLaunch}</button>
           <button type="button" class="btn btn-soft-blue btn-sm btn-open-signup" data-id="${escapeHtml(a.id)}">${icoSignup}<span>Buka Daftar</span></button>
+          <button type="button" class="btn btn-secondary btn-sm btn-probe-vm" data-id="${escapeHtml(a.id)}" ${isProbing ? "disabled" : ""} title="Baca kapasitas Cloud VM asli dari sesi Muse">${icoCpu}<span>${isProbing ? "Mengecek…" : "Cek VM"}</span></button>
           <button type="button" class="btn btn-secondary btn-sm btn-spin-hover btn-reset-sess" data-id="${escapeHtml(a.id)}">${icoReset}<span>Reset Session</span></button>
           <button type="button" class="btn btn-soft-danger btn-sm btn-del-acc" data-id="${escapeHtml(a.id)}">${icoTrash}<span>Hapus</span></button>
         </div>
@@ -857,6 +986,53 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("btnPruneCache")?.addEventListener("click", prune);
   $("btnQuickPrune")?.addEventListener("click", prune);
 
+  $("btnRefreshRam")?.addEventListener("click", async () => {
+    if (typeof api.getSystemResources !== "function") return;
+    const sysRes = await api.getSystemResources();
+    if (state.data) state.data.systemResources = sysRes;
+    renderCloudVmOverview(state.data?.accounts || [], sysRes);
+    toast("Pembacaan RAM & Smart Memory Guard diperbarui.");
+  });
+
+  $("btnProbeAllVm")?.addEventListener("click", async () => {
+    if (probingAllVm || typeof api.probeAccountVm !== "function") return;
+    const readyList = (state.data?.accounts || []).filter((a) => a.status === "ready");
+    if (!readyList.length) {
+      toast("Belum ada akun Siap Pakai (Live) untuk dicek.");
+      return;
+    }
+    if (!state.data?.proxyOn) {
+      toast("Hubungkan koneksi VPS terlebih dahulu sebelum cek VM akun.");
+      return;
+    }
+    probingAllVm = true;
+    renderCloudVmOverview(state.data?.accounts || [], state.data?.systemResources);
+    let okCount = 0;
+    try {
+      for (let i = 0; i < readyList.length; i += 1) {
+        const acc = readyList[i];
+        probingAccountIds.add(acc.id);
+        renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
+        toast(`Mengecek VM ${acc.label} (${i + 1}/${readyList.length})…`);
+        const r = await api.probeAccountVm(acc.id);
+        probingAccountIds.delete(acc.id);
+        if (r?.ok && r?.vmInfo?.status === "verified") okCount += 1;
+        if (r?.accounts && state.data) state.data.accounts = r.accounts;
+        if (r?.systemResources && state.data) state.data.systemResources = r.systemResources;
+        renderCloudVmOverview(state.data?.accounts || [], state.data?.systemResources);
+        renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
+      }
+      toast(
+        okCount > 0
+          ? `Selesai cek VM: ${okCount} dari ${readyList.length} akun terverifikasi.`
+          : `Selesai cek ${readyList.length} akun — Muse tidak mengekspos info hardware VM.`
+      );
+    } finally {
+      probingAllVm = false;
+      renderCloudVmOverview(state.data?.accounts || [], state.data?.systemResources);
+    }
+  });
+
   $("accSearch").addEventListener("input", (e) => {
     state.search = e.target.value.trim();
     renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
@@ -991,6 +1167,25 @@ document.addEventListener("DOMContentLoaded", async () => {
       await api.updateAccount(id, { email });
       toast("Email akun disimpan.");
       return refresh();
+    }
+    const probeVm = e.target.closest(".btn-probe-vm");
+    if (probeVm) {
+      const id = probeVm.dataset.id;
+      if (!id || probingAccountIds.has(id) || typeof api.probeAccountVm !== "function") return;
+      probingAccountIds.add(id);
+      renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
+      toast("Membaca kapasitas Cloud VM di latar belakang…");
+      try {
+        const r = await api.probeAccountVm(id);
+        toast(r?.message || "Pengecekan VM selesai.");
+        if (r?.accounts && state.data) state.data.accounts = r.accounts;
+        if (r?.systemResources && state.data) state.data.systemResources = r.systemResources;
+      } finally {
+        probingAccountIds.delete(id);
+        renderCloudVmOverview(state.data?.accounts || [], state.data?.systemResources);
+        renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
+      }
+      return;
     }
     const resetSess = e.target.closest(".btn-reset-sess");
     if (resetSess) {
