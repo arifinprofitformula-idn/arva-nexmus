@@ -19,6 +19,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/affiliate.css?v=30" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
@@ -1483,77 +1484,162 @@
           </section>
           <!-- ==================== PAGE: MEMBER AFFILIATE ==================== -->
           <section class="page" data-page="affiliate" id="page-affiliate">
-            <div id="memberAffiliateContent">
-              <div class="card hidden" id="memberAffiliateLockBox" style="max-width:640px;">
-                <h2 style="margin:0 0 8px;">Program Affiliate Arva Nexmus</h2>
-                <p class="muted" id="memberAffiliateLockMsg" style="margin:0 0 14px;"></p>
-                <a href="/checkout" class="btn btn-primary">Aktifkan Lisensi Sekarang &rarr;</a>
+            <div id="memberAffiliateContent" class="aff-page">
+              <!-- Loading State -->
+              <div id="memberAffiliateLoading" class="aff-box aff-pad" aria-busy="true">
+                <div class="aff-skeleton" style="width:38%; height:24px;"></div>
+                <div class="aff-skeleton aff-gap" style="width:72%; height:16px;"></div>
+                <div class="aff-skeleton aff-gap" style="width:100%; height:92px;"></div>
               </div>
 
-              <div id="memberAffiliateMain" style="display:flex; flex-direction:column; gap:18px;">
-                <div class="card">
-                  <div class="card-head" style="margin-bottom:10px;">
-                    <div>
-                      <h2 style="margin:0;">Link Referral Anda</h2>
-                      <p class="muted" id="affRuleSummary" style="margin:4px 0 0; font-size:13px;">Memuat aturan komisi…</p>
-                    </div>
-                    <span class="badge badge-success" id="affRefCodeBadge">—</span>
+              <!-- Error State (Network / Server Failure with Retry) -->
+              <div id="memberAffiliateError" class="aff-box aff-pad aff-state-box hidden" role="alert">
+                <span class="aff-tile aff-tile-lg aff-tone-red" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20ZM12 10v4m0 3v.1"/></svg>
+                </span>
+                <strong>Gagal memuat data affiliate</strong>
+                <p id="memberAffiliateErrorMsg">Periksa koneksi internet Anda lalu coba muat ulang.</p>
+                <button type="button" class="aff-btn aff-btn-primary aff-gap-sm" id="btnRetryAffiliate">Coba lagi</button>
+              </div>
+
+              <!-- Ineligible / Program Disabled State -->
+              <div id="memberAffiliateLockBox" class="aff-box aff-lock-card hidden">
+                <div class="aff-row">
+                  <span class="aff-tile aff-tile-lg aff-tone-blue" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
+                  </span>
+                  <div>
+                    <h2 class="aff-panel-title" id="memberAffiliateLockTitle">Program Affiliate Arva Nexmus</h2>
+                    <span class="aff-small" id="memberAffiliateLockSub">Status kepesertaan</span>
                   </div>
-                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <input type="text" class="input mono" id="affRefLinkInput" readonly style="flex:1; min-width:240px;" />
-                    <button type="button" class="btn btn-primary" id="btnCopyAffLink">Salin Link Referral</button>
+                </div>
+                <p class="aff-sub aff-gap" id="memberAffiliateLockMsg"></p>
+                <div class="aff-row aff-wrap aff-gap">
+                  <a href="/checkout" class="aff-btn aff-btn-primary" id="btnAffLockCta">Aktifkan Lisensi Sekarang</a>
+                  <button type="button" class="aff-btn aff-btn-outline" id="btnAffLockRules">Lihat ketentuan</button>
+                </div>
+              </div>
+
+              <!-- Active Affiliate Dashboard -->
+              <div id="memberAffiliateMain" class="aff-page hidden">
+                <!-- 1. Midnight Navy Hero Panel -->
+                <section class="aff-hero" aria-label="Ringkasan Program Affiliate">
+                  <svg class="aff-hero-orbits" viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <pattern id="affDots" width="18" height="18" patternUnits="userSpaceOnUse">
+                        <circle cx="2" cy="2" r="0.95" fill="#79dbff" opacity="0.21" />
+                      </pattern>
+                      <linearGradient id="affOrbitFade">
+                        <stop stop-color="#071c36" stop-opacity="0" />
+                        <stop offset="1" stop-color="#56e6eb" stop-opacity="0.42" />
+                      </linearGradient>
+                    </defs>
+                    <rect x="520" width="480" height="260" fill="url(#affDots)" />
+                    <g fill="none" stroke="url(#affOrbitFade)" stroke-width="1.3" transform="rotate(-14 830 126)">
+                      <ellipse cx="830" cy="126" rx="315" ry="117" />
+                      <ellipse cx="830" cy="126" rx="332" ry="132" />
+                      <ellipse cx="830" cy="126" rx="355" ry="152" />
+                      <ellipse cx="830" cy="126" rx="385" ry="178" />
+                    </g>
+                  </svg>
+
+                  <svg class="aff-hero-medal" viewBox="0 0 310 255" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="affMetal" x1="0" y1="0" x2="1" y2="1">
+                        <stop stop-color="#8fffe4" />
+                        <stop offset="0.27" stop-color="#08eabd" />
+                        <stop offset="0.54" stop-color="#138bca" />
+                        <stop offset="0.83" stop-color="#4481ff" />
+                        <stop offset="1" stop-color="#88efff" />
+                      </linearGradient>
+                      <linearGradient id="affInner" x2="0.3" y2="1">
+                        <stop stop-color="#156375" />
+                        <stop offset="0.67" stop-color="#101e44" />
+                        <stop offset="1" stop-color="#114581" />
+                      </linearGradient>
+                      <path id="affHex" d="M147 28Q155 24 163 28L229 66Q237 71 237 81V157Q237 166 229 171L163 209Q155 213 147 209L81 171Q73 166 73 157V81Q73 71 81 66Z" />
+                      <path id="affStar" d="M0 -11 2 -2 10 0 2 2 0 11-2 2-10 0-2-2Z" />
+                      <clipPath id="affHexLogoClip">
+                        <use href="#affHex" transform="translate(24.8 19) scale(.84)" />
+                      </clipPath>
+                    </defs>
+                    <g stroke="#47e7d3" stroke-opacity="0.29" fill="none">
+                      <circle cx="155" cy="120" r="111" stroke-dasharray="3 6" />
+                      <circle cx="155" cy="120" r="103" />
+                    </g>
+                    <g fill="url(#affMetal)">
+                      <path d="M100 107 8 75 29 104 103 132ZM100 140 33 116 52 142 105 159ZM210 107 302 75 281 104 207 132ZM210 140 277 116 258 142 205 159Z" />
+                    </g>
+                    <use href="#affHex" fill="#07224e" stroke="#057fad" stroke-width="3" transform="translate(0 10)" />
+                    <use href="#affHex" fill="url(#affMetal)" stroke="#86f9ff" stroke-width="1.5" />
+                    <use href="#affHex" fill="url(#affInner)" stroke="#0b2754" stroke-width="3" transform="translate(15.5 12) scale(.9)" />
+                    <use href="#affHex" fill="none" stroke="#57eddf" stroke-opacity="0.58" transform="translate(24.8 19) scale(.84)" />
+                    <image href="/brand/arva-nexmus-logo-square.png" x="103" y="64" width="104" height="104" clip-path="url(#affHexLogoClip)" preserveAspectRatio="xMidYMid meet" />
+                    <g fill="#8ffff3">
+                      <use href="#affStar" transform="translate(64 46)" />
+                      <use href="#affStar" transform="translate(255 175) scale(.7)" />
+                      <use href="#affStar" transform="translate(240 35) scale(.7)" />
+                    </g>
+                    <path d="M127 161l28 16 28-16-28 24Z" fill="url(#affMetal)" />
+                  </svg>
+
+                  <div class="aff-hero-content">
+                    <div class="aff-hero-top">
+                      <span class="aff-hero-status" id="affHeroStatus">Program Affiliate</span>
+                      <span class="aff-hero-eyebrow">Arva Nexmus</span>
+                      <button type="button" class="aff-code-btn hidden" id="btnCopyAffCode" title="Salin kode referral">
+                        <span id="affRefCodeBadge">—</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h13v13H8ZM3 16V3h13"/></svg>
+                      </button>
+                    </div>
+
+                    <h2 class="aff-hero-title" id="affHeroTitle">Komisi <span>30%</span> per penjualan</h2>
+                    <p class="aff-hero-desc" id="affRuleSummary">Dari harga jual bersih untuk pembelian baru dan upgrade Android.</p>
+
+                    <div class="aff-link-bar">
+                      <span class="aff-link-bar-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M8 9l-3 3a5 5 0 0 0 7 7l3-3M16 15l3-3a5 5 0 0 0-7-7L9 8"/></svg>
+                      </span>
+                      <span class="aff-link-url" id="affRefLinkText">Memuat link referral…</span>
+                      <button type="button" class="aff-btn aff-btn-emerald" id="btnCopyAffLink">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h13v13H8ZM3 16V3h13"/></svg>
+                        <span>Salin link</span>
+                      </button>
+                    </div>
+
+                    <div class="aff-hero-tools">
+                      <button type="button" class="aff-hero-tool" id="btnAffShare">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 11l6-5M9 13l6 5"/></svg>
+                        <span>Bagikan</span>
+                      </button>
+                      <button type="button" class="aff-hero-tool" id="btnAffCalc">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h14v20H5ZM8 6h8M9 11h.1M15 11h.1M9 15h.1M15 15h.1M9 18h.1M15 18h.1"/></svg>
+                        <span>Simulasi komisi</span>
+                      </button>
+                      <button type="button" class="aff-hero-tool" id="btnAffRules">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q6-2 10 1 4-3 10-1V5q-5-2-10 1v14"/></svg>
+                        <span>Ketentuan</span>
+                      </button>
+                    </div>
                   </div>
+                </section>
+
+                <!-- 2. Four Interactive KPI Cards -->
+                <section class="aff-kpi-grid" id="affStatsGrid" aria-label="Statistik affiliate"></section>
+
+                <!-- 3. Two-Column Layout: Left (Calculator & Guide OR Local Bonus Preview) + Right (Smart Wallet) -->
+                <div class="aff-duo">
+                  <section class="aff-box aff-pad aff-panel" id="affLeftPanel" aria-label="Kalkulator komisi dan panduan promosi"></section>
+                  <section class="aff-box aff-pad aff-panel" id="affWalletPanel" aria-label="Saldo dan pencairan komisi"></section>
                 </div>
 
-                <div class="kpi-grid">
-                  <div class="card kpi"><span>Total Klik Link</span><strong id="affStatClicks">0</strong></div>
-                  <div class="card kpi"><span>Penjualan Berhasil</span><strong id="affStatSales">0</strong></div>
-                  <div class="card kpi"><span>Saldo Siap Cair</span><strong id="affStatAvailable">Rp 0</strong></div>
-                  <div class="card kpi"><span>Total Dicairkan</span><strong id="affStatPaid">Rp 0</strong></div>
-                </div>
-
-                <div class="card">
-                  <div class="card-head">
-                    <div>
-                      <h2 style="margin:0;">Ajukan Pencairan Komisi (Withdraw)</h2>
-                      <p class="muted" id="affPendingNote" style="margin:4px 0 0; font-size:12.5px;">Minimal pencairan: Rp 50.000</p>
-                    </div>
-                  </div>
-                  <form id="formMemberAffWithdraw" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
-                    <div class="field">
-                      <label for="affBankName">Bank / E-Wallet</label>
-                      <input id="affBankName" class="input" type="text" placeholder="BCA / Mandiri / GoPay / DANA" required />
-                    </div>
-                    <div class="field">
-                      <label for="affAccountNumber">Nomor Rekening / HP</label>
-                      <input id="affAccountNumber" class="input mono" type="text" placeholder="1234567890" required />
-                    </div>
-                    <div class="field">
-                      <label for="affAccountHolder">Atas Nama</label>
-                      <input id="affAccountHolder" class="input" type="text" placeholder="Nama pemilik rekening" required />
-                    </div>
-                    <div class="field">
-                      <label for="affWithdrawAmount">Nominal Pencairan (Rp)</label>
-                      <input id="affWithdrawAmount" class="input mono" type="number" min="50000" step="1000" placeholder="50000" required />
-                    </div>
-                    <div style="grid-column:1/-1; display:flex; gap:10px; flex-wrap:wrap;">
-                      <button type="submit" class="btn btn-primary">Ajukan Pencairan</button>
-                      <button type="button" class="btn btn-secondary" id="btnSaveAffBank">Simpan Rekening Saja</button>
-                    </div>
-                  </form>
-                </div>
-
-                <div class="card">
-                  <div class="card-head"><h2 style="margin:0;">Riwayat Komisi Masuk</h2></div>
-                  <div id="affCommissionsList" style="display:flex; flex-direction:column; gap:10px;"></div>
-                </div>
-
-                <div class="card">
-                  <div class="card-head"><h2 style="margin:0;">Riwayat Pencairan</h2></div>
-                  <div id="affWithdrawalsList" style="display:flex; flex-direction:column; gap:10px;"></div>
-                </div>
+                <!-- 4. Tabbed History Panel -->
+                <section class="aff-box aff-pad aff-history" id="affHistoryPanel" aria-label="Riwayat affiliate"></section>
               </div>
             </div>
+
+            <!-- Responsive Dialog / Mobile Bottom Sheet -->
+            <dialog id="affDialog" class="aff-dialog" aria-labelledby="affDialogTitle"></dialog>
           </section>
 
           <!-- ==================== PAGE: ADMIN AFFILIATE & PENCAIRAN ==================== -->
@@ -1884,6 +1970,6 @@
     <script src="/app.js?v=28"></script>
     <script src="/portal.js?v=28"></script>
     <script src="/admin-portal.js?v=28"></script>
-    <script src="/affiliate.js?v=28"></script>
+    <script src="/affiliate.js?v=30"></script>
   </body>
 </html>

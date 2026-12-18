@@ -16,6 +16,78 @@ const crypto = require("crypto");
 const DATA_DIR = path.join(__dirname, "..", "data");
 const AFFILIATE_FILE = path.join(DATA_DIR, "affiliate.json");
 
+// Server-side locked promotional bonus catalog (non-cash, distinct from 7 Nexmus Academy modules)
+const AFFILIATE_BONUSES = [
+  {
+    key: "caption_promo",
+    target: 1,
+    icon: "award",
+    shortTitle: "Caption promosi",
+    title: "Caption promosi siap disesuaikan",
+    summary: "Template caption siap pakai untuk WhatsApp, Threads, Instagram, dan Facebook lengkap dengan keterbukaan affiliate.",
+    buildContent: (referralUrl) =>
+      [
+        "Opsi 1 — Singkat (WhatsApp / Story)",
+        "Buat yang sering kelola banyak akun kerja biar tetap rapi, terisolasi, dan tidak bentrok sesi, saya pakai Arva Nexmus di Windows & Android.",
+        `Cek detail paket dan fiturnya di sini: ${referralUrl || "[link referral Anda]"}`,
+        "(Catatan: link di atas adalah link affiliate — saya bisa mendapat komisi jika Anda membeli melalui link tersebut.)",
+        "",
+        "Opsi 2 — Edukatif (Feed / Grup)",
+        "Masalah paling sering saat pegang banyak akun: lupa sesi mana yang aktif, browser berat, atau koneksi tercampur.",
+        "Di Arva Nexmus, tiap akun punya ruang kerja terisolasi dengan profil koneksi tersendiri dan filter status yang rapi.",
+        `Lihat demo & detail lisensi sekali bayar di sini: ${referralUrl || "[link referral Anda]"}`,
+        "(Keterangan: tautan ini merupakan link affiliate.)",
+      ].join("\n"),
+  },
+  {
+    key: "video_script",
+    target: 3,
+    icon: "star",
+    shortTitle: "Naskah video",
+    title: "Naskah video promosi",
+    summary: "Struktur naskah video pendek 30–45 detik (Reels / TikTok / Shorts) yang fokus pada solusi nyata tanpa klaim berlebihan.",
+    buildContent: (referralUrl) =>
+      [
+        "Naskah Video Promosi Arva Nexmus (30–45 Detik)",
+        "",
+        "1. Pembuka / Hook (0–5 detik):",
+        "\"Sering bingung cari akun mana yang siap dipakai, atau takut sesi browser saling tercampur?\"",
+        "",
+        "2. Masalah & Solusi Visual (5–20 detik):",
+        "Tunjukkan tampilan daftar akun Arva Nexmus (pastikan email/data pribadi disamarkan). Perlihatkan fitur pencarian cepat, filter status, dan jendela sesi terisolasi.",
+        "",
+        "3. Nilai Utama (20–35 detik):",
+        "\"Semua akun dan koneksi tertata dalam satu ruang kerja. Sekali bayar, tersedia versi Windows dan opsi akses Android.\"",
+        "",
+        "4. Penutup & CTA (35–45 detik):",
+        `\"Kalau mau lihat detail paketnya, klik link di bio/deskripsi (${referralUrl || "[link referral Anda]"}). Catatan: link tersebut adalah link affiliate.\"`,
+      ].join("\n"),
+  },
+  {
+    key: "content_calendar_7d",
+    target: 5,
+    icon: "trophy",
+    shortTitle: "Kalender konten",
+    title: "Kalender konten tujuh hari",
+    summary: "Rencana publikasi 7 hari berturut-turut untuk membangun kepercayaan audiens sebelum menawarkan link referral.",
+    buildContent: (referralUrl) =>
+      [
+        "Kalender Konten Promosi 7 Hari — Arva Nexmus",
+        "",
+        "Hari 1 · Masalah Nyata: Ceritakan kerepotan saat mengelola banyak akun tanpa isolasi sesi.",
+        "Hari 2 · Demo Pencarian & Filter: Rekam layar singkat cara mencari dan menyaring status akun (samarkan data pribadi).",
+        "Hari 3 · Perbandingan Paket: Jelaskan perbedaan lisensi Windows dan paket Windows + Android secara jujur.",
+        "Hari 4 · Alur Instalasi: Tunjukkan betapa cepatnya unduh dan aktivasi lisensi dari Member Area.",
+        "Hari 5 · Tanya Jawab (FAQ): Jawab 3 pertanyaan paling sering (sekali bayar, pembaruan aplikasi, dukungan perangkat).",
+        "Hari 6 · Pengaturan Koneksi: Tunjukkan kerapian profil koneksi & proteksi anti-bocor.",
+        "Hari 7 · Ajakan Evaluasi: Ajak audiens menilai sendiri apakah Arva Nexmus cocok untuk alur kerja mereka.",
+        "",
+        `Link referral resmi Anda: ${referralUrl || "[link referral Anda]"}`,
+        "Penting: Selalu cantumkan keterangan affiliate pada setiap unggahan promosi.",
+      ].join("\n"),
+  },
+];
+
 function defaultSettings() {
   return {
     enabled: true,
@@ -88,6 +160,13 @@ function maskEmail(email) {
   const domain = s.slice(at);
   const visible = local.slice(0, Math.min(2, local.length));
   return `${visible}***${domain}`;
+}
+
+function maskAccountNumber(num) {
+  const s = String(num || "").trim();
+  if (!s) return "";
+  if (s.length <= 4) return "••••";
+  return `•••• ${s.slice(-4)}`;
 }
 
 function getSettings() {
@@ -336,6 +415,83 @@ function computeBalance(st, userId) {
   return { totalEarned, totalSales, totalPaidOut, pendingWithdraw, availableBalance };
 }
 
+function revokeCommissionForOrder(orderId, reason = "refunded") {
+  if (!orderId) return { ok: false, message: "orderId wajib diisi." };
+  const st = loadState();
+  const target = st.commissions.find((c) => c.orderId === orderId);
+  if (!target) return { ok: false, message: "Komisi untuk order tersebut tidak ditemukan." };
+  if (target.status === "revoked") return { ok: true, alreadyRevoked: true, commission: target };
+  target.status = "revoked";
+  target.revokedAt = new Date().toISOString();
+  target.revokeReason = String(reason || "refunded").slice(0, 120);
+  saveState(st);
+  return { ok: true, alreadyRevoked: false, commission: target };
+}
+
+function buildBonusSummary(verifiedSales) {
+  const count = Math.max(0, Number(verifiedSales) || 0);
+  const items = AFFILIATE_BONUSES.map((b) => ({
+    key: b.key,
+    target: b.target,
+    icon: b.icon,
+    shortTitle: b.shortTitle,
+    title: b.title,
+    summary: b.summary,
+    unlocked: count >= b.target,
+  }));
+  return {
+    enabled: true,
+    verifiedSales: count,
+    unlockedCount: items.filter((i) => i.unlocked).length,
+    totalCount: items.length,
+    items,
+  };
+}
+
+function getMemberBonusContent(user, bonusKey, { licenseStore, baseUrl = "https://nexmus.arvakreasidigital.tech" } = {}) {
+  const st = loadState();
+  const cfg = st.settings;
+  if (!cfg.enabled) {
+    return { ok: false, status: 403, message: "Program affiliate sedang dinonaktifkan." };
+  }
+  if (!isUserEligible(user, licenseStore, cfg)) {
+    return { ok: false, status: 403, message: "Akses materi bonus hanya tersedia untuk peserta affiliate aktif." };
+  }
+  const key = String(bonusKey || "").trim();
+  const bonus = AFFILIATE_BONUSES.find((b) => b.key === key);
+  if (!bonus) {
+    return { ok: false, status: 404, message: "Materi bonus tidak ditemukan." };
+  }
+  const bal = computeBalance(st, user.id);
+  if (bal.totalSales < bonus.target) {
+    const remain = bonus.target - bal.totalSales;
+    return {
+      ok: false,
+      status: 403,
+      message: `Materi ini masih terkunci. Diperlukan ${remain} penjualan terverifikasi lagi untuk membuka "${bonus.title}".`,
+      verifiedSales: bal.totalSales,
+      target: bonus.target,
+    };
+  }
+  const profile = st.profiles[user.id] || ensureProfileForUser(user);
+  const cleanBase = String(baseUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "");
+  const referralUrl = profile?.code ? `${cleanBase}/?ref=${encodeURIComponent(profile.code)}` : "";
+  return {
+    ok: true,
+    status: 200,
+    verifiedSales: bal.totalSales,
+    bonus: {
+      key: bonus.key,
+      target: bonus.target,
+      icon: bonus.icon,
+      shortTitle: bonus.shortTitle,
+      title: bonus.title,
+      summary: bonus.summary,
+      content: bonus.buildContent(referralUrl),
+    },
+  };
+}
+
 function getMemberDashboard(user, { licenseStore, baseUrl = "https://nexmus.arvakreasidigital.tech" } = {}) {
   const st = loadState();
   const cfg = st.settings;
@@ -349,21 +505,58 @@ function getMemberDashboard(user, { licenseStore, baseUrl = "https://nexmus.arva
   const clicks = profile ? Number(fresh.clicksByCode[profile.code]) || 0 : 0;
   const commissions = fresh.commissions
     .filter((c) => c.referrerUserId === user.id)
-    .slice(0, 50);
+    .slice(0, 50)
+    .map((c) => ({
+      id: c.id,
+      orderId: c.orderId,
+      orderCode: c.orderCode || "",
+      orderKind: c.orderKind || "purchase",
+      planName: c.planName || "Lisensi Arva Nexmus",
+      orderAmount: Number(c.orderAmount) || 0,
+      commissionType: c.commissionType || cfg.commissionType,
+      commissionRate: Number(c.commissionRate) || 0,
+      commissionAmount: Number(c.commissionAmount) || 0,
+      status: c.status || "approved",
+      createdAt: c.createdAt || "",
+    }));
   const withdrawals = fresh.withdrawals
     .filter((w) => w.userId === user.id)
-    .slice(0, 30);
+    .slice(0, 30)
+    .map((w) => ({
+      id: w.id,
+      code: w.code || "",
+      amount: Number(w.amount) || 0,
+      bankName: w.bankName || "",
+      accountNumberMasked: maskAccountNumber(w.accountNumber),
+      accountHolder: w.accountHolder || "",
+      status: w.status || "pending",
+      adminNote: w.adminNote || "",
+      transferRef: w.transferRef || "",
+      createdAt: w.createdAt || "",
+      processedAt: w.processedAt || "",
+    }));
 
   const cleanBase = String(baseUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "");
   return {
     settings: cfg,
     eligible,
-    profile,
+    profile: profile
+      ? {
+          code: profile.code || "",
+          bankName: profile.bankName || "",
+          accountNumber: profile.accountNumber || "",
+          accountNumberMasked: maskAccountNumber(profile.accountNumber),
+          accountHolder: profile.accountHolder || "",
+          createdAt: profile.createdAt || "",
+          updatedAt: profile.updatedAt || "",
+        }
+      : null,
     referralUrl: profile ? `${cleanBase}/?ref=${encodeURIComponent(profile.code)}` : "",
     stats: {
       clicks,
       ...bal,
     },
+    bonuses: buildBonusSummary(bal.totalSales),
     commissions,
     withdrawals,
   };
@@ -380,17 +573,34 @@ function requestWithdrawal(user, { amount, bankName, accountNumber, accountHolde
   const fresh = loadState();
   const bal = computeBalance(fresh, user.id);
 
-  const reqAmount = Math.round(Number(amount) || 0);
-  if (!Number.isFinite(reqAmount) || reqAmount < cfg.minWithdrawAmount) {
+  const rawAmount = Number(amount);
+  if (!Number.isSafeInteger(rawAmount) || rawAmount < cfg.minWithdrawAmount) {
     return {
       ok: false,
-      message: `Minimal pencairan adalah Rp ${cfg.minWithdrawAmount.toLocaleString("id-ID")}.`,
+      message: `Minimal pencairan adalah bilangan bulat Rp ${cfg.minWithdrawAmount.toLocaleString("id-ID")}.`,
     };
   }
+  const reqAmount = rawAmount;
   if (reqAmount > bal.availableBalance) {
     return {
       ok: false,
       message: `Saldo tersedia Anda saat ini Rp ${bal.availableBalance.toLocaleString("id-ID")}.`,
+    };
+  }
+
+  // Guard against accidental rapid double-submit (within 10 seconds for same amount)
+  const nowMs = Date.now();
+  const recentDup = fresh.withdrawals.find(
+    (w) =>
+      w.userId === user.id &&
+      w.status === "pending" &&
+      Number(w.amount) === reqAmount &&
+      nowMs - new Date(w.createdAt || 0).getTime() < 10_000
+  );
+  if (recentDup) {
+    return {
+      ok: false,
+      message: `Pengajuan ${recentDup.code} dengan nominal yang sama baru saja dikirim. Mohon tunggu sebentar.`,
     };
   }
 
@@ -513,6 +723,8 @@ module.exports = {
   recordClick,
   isUserEligible,
   recordCommissionForPaidOrder,
+  revokeCommissionForOrder,
+  getMemberBonusContent,
   getMemberDashboard,
   requestWithdrawal,
   processWithdrawal,

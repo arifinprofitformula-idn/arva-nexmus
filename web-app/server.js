@@ -1542,6 +1542,20 @@ app.get("/api/member/affiliate", requireAuth, (req, res) => {
   res.json({ ok: true, ...data });
 });
 
+app.get("/api/member/affiliate/bonuses/:key", requireAuth, (req, res) => {
+  const user = auth.findUserById(req.user.userId) || {
+    id: req.user.userId,
+    email: req.user.email,
+    name: req.user.name,
+    role: req.user.role,
+  };
+  const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+  const baseUrl = process.env.APP_BASE_URL || `${proto}://${req.get("host")}`;
+  const r = affiliateStore.getMemberBonusContent(user, req.params.key, { licenseStore, baseUrl });
+  if (!r.ok) return res.status(r.status || 403).json(r);
+  res.json(r);
+});
+
 app.post("/api/member/affiliate/payout-account", requireAuth, (req, res) => {
   const user = auth.findUserById(req.user.userId) || {
     id: req.user.userId,
