@@ -324,7 +324,10 @@ function recordCommissionForPaidOrder(order, { licenseStore, authStore } = {}) {
   const existing = st.commissions.find((c) => c.orderId === order.id);
   if (existing) return { ok: true, alreadyRecorded: true, commission: existing };
 
-  const isUpgrade = order.orderType === "android_upgrade" || order.kind === "upgrade_android";
+  const isUpgrade =
+    order.orderType === "android_upgrade" ||
+    order.orderType === "academy_vip_upgrade" ||
+    order.kind === "upgrade_android";
   if (isUpgrade && !cfg.includeUpgrades) {
     return { ok: false, reason: "upgrades_excluded" };
   }

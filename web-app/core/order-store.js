@@ -9,7 +9,16 @@ const { TERMS_VERSION } = require("./agreement-pdf");
 const ORDERS_FILE = path.join(APP_DIR, "orders.json");
 const BONUSES_FILE = path.join(APP_DIR, "bonuses.json");
 const LMS_PROGRESS_FILE = path.join(APP_DIR, "lms-progress.json");
+const ACADEMY_SETTINGS_FILE = path.join(APP_DIR, "academy-settings.json");
+const ACADEMY_ENTITLEMENTS_FILE = path.join(APP_DIR, "academy-entitlements.json");
 const PROOFS_DIR = path.join(APP_DIR, "proofs");
+
+const DEFAULT_ACADEMY_SETTINGS = {
+  vipTitle: "Upgrade VIP Premium — NEXMUS Academy",
+  vipPrice: 199000,
+  vipDescription:
+    "Buka akses penuh seluruh modul VIP Premium NEXMUS Academy (multi-video panduan, teks langkah-langkah, dan menu download pelengkap) sekali bayar seumur hidup.",
+};
 
 const DEFAULT_BONUSES = [
   {
@@ -125,16 +134,170 @@ function saveStore(store) {
   fs.writeFileSync(ORDERS_FILE, JSON.stringify(store, null, 2), "utf8");
 }
 
+function loadAcademySettings() {
+  ensureAppDir();
+  if (!fs.existsSync(ACADEMY_SETTINGS_FILE)) return { ...DEFAULT_ACADEMY_SETTINGS };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(ACADEMY_SETTINGS_FILE, "utf8"));
+    return {
+      vipTitle: String(parsed?.vipTitle || DEFAULT_ACADEMY_SETTINGS.vipTitle).trim().slice(0, 120),
+      vipPrice: Math.max(10000, Math.round(Number(parsed?.vipPrice) || DEFAULT_ACADEMY_SETTINGS.vipPrice)),
+      vipDescription: String(parsed?.vipDescription || DEFAULT_ACADEMY_SETTINGS.vipDescription)
+        .trim()
+        .slice(0, 400),
+    };
+  } catch {
+    return { ...DEFAULT_ACADEMY_SETTINGS };
+  }
+}
+
+function updateAcademySettings(patch = {}) {
+  const cur = loadAcademySettings();
+  const next = {
+    vipTitle:
+      typeof patch.vipTitle === "string" && patch.vipTitle.trim()
+        ? patch.vipTitle.trim().slice(0, 120)
+        : cur.vipTitle,
+    vipPrice:
+      patch.vipPrice !== undefined && Number.isFinite(Number(patch.vipPrice))
+        ? Math.max(10000, Math.round(Number(patch.vipPrice)))
+        : cur.vipPrice,
+    vipDescription:
+      typeof patch.vipDescription === "string" && patch.vipDescription.trim()
+        ? patch.vipDescription.trim().slice(0, 400)
+        : cur.vipDescription,
+  };
+  ensureAppDir();
+  fs.writeFileSync(ACADEMY_SETTINGS_FILE, JSON.stringify(next, null, 2), "utf8");
+  return { ok: true, settings: next, message: "Pengaturan VIP Premium Academy disimpan." };
+}
+
+function loadAcademyEntitlements() {
+  ensureAppDir();
+  if (!fs.existsSync(ACADEMY_ENTITLEMENTS_FILE)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(ACADEMY_ENTITLEMENTS_FILE, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAcademyEntitlements(map) {
+  ensureAppDir();
+  fs.writeFileSync(ACADEMY_ENTITLEMENTS_FILE, JSON.stringify(map, null, 2), "utf8");
+}
+
+function getUserAcademyTier(userId) {
+  if (!userId) return "basic";
+  const map = loadAcademyEntitlements();
+  return map[userId]?.tier === "vip" ? "vip" : "basic";
+}
+
+function grantUserAcademyVip(userId, meta = {}) {
+  if (!userId) return { ok: false, message: "User ID tidak valid." };
+  const map = loadAcademyEntitlements();
+  const alreadyVip = map[userId]?.tier === "vip";
+  map[userId] = {
+    tier: "vip",
+    unlockedAt: map[userId]?.unlockedAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    orderId: meta.orderId || map[userId]?.orderId || "",
+    orderCode: meta.orderCode || map[userId]?.orderCode || "",
+    grantedBy: meta.grantedBy || "payment",
+  };
+  saveAcademyEntitlements(map);
+  return { ok: true, alreadyVip, entitlement: map[userId] };
+}
+
+function normalizeLessonItem(raw, idx = 0) {
+  const videoUrl = String(raw?.videoUrl || "").trim().slice(0, 500);
+  const contentText = String(raw?.contentText || "").trim().slice(0, 12000);
+  const rawDownloads = Array.isArray(raw?.downloads) ? raw.downloads : [];
+  const downloads = rawDownloads
+    .map((d) => ({
+      label: String(d?.label || "").trim().slice(0, 100) || "Unduh Materi",
+      url: String(d?.url || "").trim().slice(0, 600),
+      fileType: String(d?.fileType || "").trim().slice(0, 24),
+    }))
+    .filter((d) => d.url);
+  let type = String(raw?.type || "").trim().toLowerCase();
+  if (!["video", "text", "hybrid"].includes(type)) {
+    if (videoUrl && contentText) type = "hybrid";
+    else if (videoUrl) type = "video";
+    else type = "text";
+  }
+  return {
+    id: String(raw?.id || `lsn_${idx + 1}_${crypto.randomBytes(3).toString("hex")}`).trim().slice(0, 48),
+    title: String(raw?.title || "").trim().slice(0, 140) || `Materi ${idx + 1}`,
+    type,
+    duration: String(raw?.duration || "").trim().slice(0, 30),
+    videoUrl,
+    contentText,
+    downloads,
+  };
+}
+
+function normalizeBonusModule(b, idx = 0) {
+  const defaultTier = idx < 2 ? "basic" : "vip";
+  const accessTier = b?.accessTier === "vip" || b?.accessTier === "basic" ? b.accessTier : defaultTier;
+  const status = ["ready", "preparing", "auto"].includes(b?.status) ? b.status : "auto";
+
+  let lessons = [];
+  if (Array.isArray(b?.lessons)) {
+    lessons = b.lessons.map((l, i) => normalizeLessonItem(l, i));
+  } else if (String(b?.videoUrl || "").trim() || String(b?.resourceUrl || "").trim()) {
+    // Seamless migration from legacy 1-video module format
+    lessons = [
+      normalizeLessonItem(
+        {
+          id: `${b.id || "mod"}_l1`,
+          title: b.title || `Materi ${idx + 1}`,
+          type: b.videoUrl && b.summary ? "hybrid" : b.videoUrl ? "video" : "text",
+          duration: b.duration || "",
+          videoUrl: b.videoUrl || "",
+          contentText: b.summary || "",
+          downloads: b.resourceUrl
+            ? [{ label: "Materi Pendukung / Download", url: b.resourceUrl, fileType: "LINK" }]
+            : [],
+        },
+        0
+      ),
+    ];
+  }
+
+  const firstVideo = lessons.find((l) => l.videoUrl)?.videoUrl || String(b?.videoUrl || "").trim();
+  const hasContent = lessons.some((l) => l.videoUrl || l.contentText || (l.downloads && l.downloads.length > 0));
+  const isPreparing = status === "preparing" || (status === "auto" && !hasContent);
+
+  return {
+    id: String(b?.id || `b${idx + 1}`),
+    number: Number(b?.number) || idx + 1,
+    category: String(b?.category || "Materi").trim().slice(0, 40),
+    duration: String(b?.duration || "").trim().slice(0, 30),
+    title: String(b?.title || `Modul ${idx + 1}`).trim().slice(0, 140),
+    desc: String(b?.desc || "").trim().slice(0, 300),
+    summary: String(b?.summary || "").trim().slice(0, 800),
+    videoUrl: firstVideo,
+    thumbnailUrl: String(b?.thumbnailUrl || "").trim().slice(0, 500),
+    resourceUrl: String(b?.resourceUrl || "").trim().slice(0, 500),
+    accessTier,
+    status,
+    isPreparing,
+    lessons,
+  };
+}
+
 function loadBonuses() {
   ensureAppDir();
-  if (!fs.existsSync(BONUSES_FILE)) return DEFAULT_BONUSES.map((b) => ({ ...b }));
+  if (!fs.existsSync(BONUSES_FILE)) return DEFAULT_BONUSES.map((b, i) => normalizeBonusModule(b, i));
   try {
     const parsed = JSON.parse(fs.readFileSync(BONUSES_FILE, "utf8"));
-    if (Array.isArray(parsed) && parsed.length) return parsed;
+    if (Array.isArray(parsed) && parsed.length) return parsed.map((b, i) => normalizeBonusModule(b, i));
   } catch {
     /* fallback */
   }
-  return DEFAULT_BONUSES.map((b) => ({ ...b }));
+  return DEFAULT_BONUSES.map((b, i) => normalizeBonusModule(b, i));
 }
 
 function saveBonuses(list) {
@@ -142,12 +305,50 @@ function saveBonuses(list) {
   fs.writeFileSync(BONUSES_FILE, JSON.stringify(list, null, 2), "utf8");
 }
 
+function createBonusModule(payload = {}) {
+  const list = loadBonuses();
+  const nextNum = list.length + 1;
+  const id = `b_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`;
+  const mod = normalizeBonusModule(
+    {
+      id,
+      number: nextNum,
+      title: String(payload.title || "").trim() || `Modul ${nextNum}`,
+      desc: String(payload.desc || "").trim(),
+      summary: String(payload.summary || "").trim(),
+      category: String(payload.category || "Materi").trim(),
+      duration: String(payload.duration || "").trim(),
+      thumbnailUrl: String(payload.thumbnailUrl || "").trim(),
+      accessTier: payload.accessTier === "vip" ? "vip" : "basic",
+      status: ["ready", "preparing", "auto"].includes(payload.status) ? payload.status : "auto",
+      lessons: Array.isArray(payload.lessons) ? payload.lessons : [],
+    },
+    list.length
+  );
+  list.push(mod);
+  saveBonuses(list);
+  return { ok: true, bonus: mod, bonuses: list, message: "Modul baru berhasil ditambahkan." };
+}
+
+function deleteBonusModule(id) {
+  const list = loadBonuses();
+  const idx = list.findIndex((b) => b.id === id);
+  if (idx === -1) return { ok: false, message: "Modul tidak ditemukan." };
+  list.splice(idx, 1);
+  const reindexed = list.map((b, i) => ({ ...b, number: i + 1 }));
+  saveBonuses(reindexed);
+  return { ok: true, bonuses: reindexed, message: "Modul berhasil dihapus." };
+}
+
 function updateBonusModule(id, patch = {}) {
   const list = loadBonuses();
   const idx = list.findIndex((b) => b.id === id);
   if (idx === -1) return { ok: false, message: "Modul bonus tidak ditemukan." };
   const cur = list[idx];
-  list[idx] = {
+  const nextLessons = Array.isArray(patch.lessons)
+    ? patch.lessons.map((l, i) => normalizeLessonItem(l, i))
+    : cur.lessons || [];
+  const merged = {
     ...cur,
     title: typeof patch.title === "string" && patch.title.trim() ? patch.title.trim().slice(0, 140) : cur.title,
     desc: typeof patch.desc === "string" ? patch.desc.trim().slice(0, 300) : cur.desc,
@@ -157,9 +358,13 @@ function updateBonusModule(id, patch = {}) {
     videoUrl: typeof patch.videoUrl === "string" ? patch.videoUrl.trim().slice(0, 500) : cur.videoUrl || "",
     thumbnailUrl: typeof patch.thumbnailUrl === "string" ? patch.thumbnailUrl.trim().slice(0, 500) : cur.thumbnailUrl || "",
     resourceUrl: typeof patch.resourceUrl === "string" ? patch.resourceUrl.trim().slice(0, 500) : cur.resourceUrl || "",
+    accessTier: patch.accessTier === "vip" || patch.accessTier === "basic" ? patch.accessTier : cur.accessTier,
+    status: ["ready", "preparing", "auto"].includes(patch.status) ? patch.status : cur.status,
+    lessons: nextLessons,
   };
+  list[idx] = normalizeBonusModule(merged, idx);
   saveBonuses(list);
-  return { ok: true, bonus: list[idx], bonuses: list, message: "Video & detail modul berhasil disimpan." };
+  return { ok: true, bonus: list[idx], bonuses: list, message: "Modul & daftar materi berhasil disimpan." };
 }
 
 function loadLmsProgressMap() {
@@ -199,6 +404,7 @@ function toggleUserLmsProgress(userId, moduleId) {
 function getCatalog() {
   return {
     ...CATALOG,
+    academySettings: loadAcademySettings(),
     bonuses: loadBonuses(),
   };
 }
@@ -827,6 +1033,113 @@ function createAndroidUpgradeOrder({
   return { ok: true, existing: false, order };
 }
 
+function createAcademyVipUpgradeOrder({
+  userId,
+  userName,
+  userEmail,
+  userPhone = "",
+  buyerIp = "",
+  buyerUserAgent = "",
+  referralCode = "",
+  paymentDestination = null,
+}) {
+  if (!userId) {
+    return { ok: false, status: 401, message: "Silakan login terlebih dahulu." };
+  }
+  if (getUserAcademyTier(userId) === "vip") {
+    return { ok: false, status: 409, message: "Akun Anda sudah memiliki akses VIP Premium NEXMUS Academy." };
+  }
+
+  const store = loadStore();
+  const existingOpen = store.orders.find((o) => {
+    const n = normalizeOrder(o);
+    return (
+      n.orderType === "academy_vip_upgrade" &&
+      n.userId === userId &&
+      ["unpaid", "submitted", "needs_followup"].includes(n.paymentStatus)
+    );
+  });
+  if (existingOpen) {
+    return { ok: true, existing: true, order: existingOpen };
+  }
+
+  const acCfg = loadAcademySettings();
+  const unitPrice = acCfg.vipPrice;
+  const totalAmount = unitPrice;
+  const uniqueCode = makeUniqueCode();
+  const payableAmount = totalAmount + uniqueCode;
+  const orderCode = makeOrderCode();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+  const destSnapshot =
+    paymentDestination && typeof paymentDestination === "object"
+      ? {
+          bankName: String(paymentDestination.bankName || "").trim(),
+          accountNumber: String(paymentDestination.accountNumber || "").trim(),
+          accountHolder: String(paymentDestination.accountHolder || "").trim(),
+          capturedAt: now.toISOString(),
+        }
+      : null;
+
+  const order = {
+    id: uuidv4(),
+    orderType: "academy_vip_upgrade",
+    targetAcademyTier: "vip",
+    idempotencyKey: "",
+    orderCode,
+    agreementRef: `AGR-${orderCode}`,
+    termsVersion: TERMS_VERSION,
+    agreedAt: now.toISOString(),
+    buyerIp: String(buyerIp || "").slice(0, 64),
+    buyerUserAgent: String(buyerUserAgent || "").slice(0, 240),
+    userId,
+    userName: String(userName || "Pelanggan").trim(),
+    userEmail: String(userEmail || "").trim(),
+    userPhone: String(userPhone || "").trim().slice(0, 30),
+    planName: acCfg.vipTitle,
+    quantity: 1,
+    includeAndroid: false,
+    unitPrice,
+    totalAmount,
+    uniqueCode,
+    payableAmount,
+    receivedAmount: null,
+    expiresAt,
+    status: "pending_payment",
+    paymentStatus: "unpaid",
+    issuanceStatus: "pending",
+    paymentDestination: destSnapshot,
+    paymentBank: "",
+    paymentSender: "",
+    paymentNote: "Upgrade VIP Premium NEXMUS Academy (Lifetime)",
+    referralCode: String(referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24),
+    bankReference: "",
+    proofFile: "",
+    internalNote: "",
+    customerMessage: "",
+    issuedLicenseKeys: [],
+    activityLog: [
+      {
+        at: now.toISOString(),
+        actorId: userId || "customer",
+        actorName: String(userName || "Pelanggan").trim(),
+        action: "order_created",
+        fromStatus: "",
+        toStatus: "unpaid",
+        result: "ok",
+        reason: "Pesanan Upgrade VIP Premium NEXMUS Academy dibuat",
+      },
+    ],
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  };
+
+  store.orders.push(order);
+  saveStore(store);
+  return { ok: true, existing: false, order };
+}
+
 function submitPaymentProof(codeOrId, userId, { bankName = "", senderName = "", paymentNote = "", proofFile = "" }) {
   const store = loadStore();
   const order = store.orders.find((o) => (o.orderCode === codeOrId || o.id === codeOrId) && o.userId === userId);
@@ -892,6 +1205,36 @@ function confirmPayment(orderId, userId, { senderName = "", paymentNote = "" }) 
 }
 
 function issueMissingLicensesForOrder(order, { simulateFailAfter = null } = {}) {
+  // Special idempotent path for NEXMUS Academy VIP Premium Upgrade orders
+  if (order.orderType === "academy_vip_upgrade") {
+    const gr = grantUserAcademyVip(order.userId, {
+      orderId: order.id,
+      orderCode: order.orderCode,
+      grantedBy: "payment",
+    });
+    if (!gr.ok) {
+      order.issuanceStatus = "failed";
+      return {
+        allKeys: [],
+        newlyIssued: 0,
+        issuedCount: 0,
+        quantity: 1,
+        issuanceStatus: "failed",
+        errorMsg: gr.message || "Gagal membuka akses VIP Premium Academy.",
+      };
+    }
+    order.issuedLicenseKeys = ["ACADEMY-VIP-ACTIVE"];
+    order.issuanceStatus = "issued";
+    return {
+      allKeys: ["ACADEMY-VIP-ACTIVE"],
+      newlyIssued: gr.alreadyVip ? 0 : 1,
+      issuedCount: 1,
+      quantity: 1,
+      issuanceStatus: "issued",
+      errorMsg: "",
+    };
+  }
+
   // Special idempotent path for Android Add-on Upgrade orders: upgrade existing license key in place
   if (order.orderType === "android_upgrade" && order.targetLicenseId) {
     const up = licenseStore.upgradeLicenseToAndroid(order.targetLicenseId, {
@@ -1460,7 +1803,13 @@ function attachScalevPaylinkToOrder(orderId, { externalOrderId, paylinkUrl, vari
 module.exports = {
   PROOFS_DIR,
   getCatalog,
+  loadAcademySettings,
+  updateAcademySettings,
+  getUserAcademyTier,
+  grantUserAcademyVip,
   loadBonuses,
+  createBonusModule,
+  deleteBonusModule,
   updateBonusModule,
   getUserLmsProgress,
   toggleUserLmsProgress,
@@ -1473,6 +1822,7 @@ module.exports = {
   listOrdersByUser,
   createOrder,
   createAndroidUpgradeOrder,
+  createAcademyVipUpgradeOrder,
   confirmPayment,
   submitPaymentProof,
   approveOrder,

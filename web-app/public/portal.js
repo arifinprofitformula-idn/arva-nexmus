@@ -18,8 +18,10 @@
     submittingOrder: false,
     // Nexmus Academy
     activeBonusId: null,
+    activeLessonId: null,
     lmsTheater: false,
     academyAdminMode: false,
+    editorLessons: [],
   };
 
   const ACADEMY_THEMES = [
@@ -815,11 +817,11 @@
     updateOrderCalculator();
 
     // Update Academy teaser count on Produk & Lisensi
-    const playableCount = bonuses.filter((b) => Boolean(String(b.videoUrl || "").trim())).length;
+    const readyModCount = bonuses.filter((b) => !b.isPreparing && (b.lessons || []).length > 0).length;
     if ($("memberAcademyTeaserSub")) {
       $("memberAcademyTeaserSub").textContent =
-        playableCount > 0
-          ? `${playableCount} dari ${bonuses.length} materi tersedia · Lanjutkan belajar`
+        readyModCount > 0
+          ? `${readyModCount} dari ${bonuses.length} modul tersedia · ${d.hasAcademyVip ? "VIP Premium Aktif" : "Level Basic"}`
           : `${bonuses.length} modul dalam katalog · Materi sedang disiapkan`;
     }
   }
@@ -895,54 +897,175 @@
       </div>`;
   }
 
+  function formatArticleHtml(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    const lines = text.split(/\r?\n/);
+    const out = [];
+    let inList = false;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        if (inList) {
+          out.push("</ul>");
+          inList = false;
+        }
+        continue;
+      }
+      if (/^#{1,3}\s+/.test(line)) {
+        if (inList) {
+          out.push("</ul>");
+          inList = false;
+        }
+        out.push(`<h4>${esc(line.replace(/^#{1,3}\s+/, ""))}</h4>`);
+      } else if (/^[-*•]\s+/.test(line)) {
+        if (!inList) {
+          out.push("<ul>");
+          inList = true;
+        }
+        out.push(`<li>${esc(line.replace(/^[-*•]\s+/, ""))}</li>`);
+      } else {
+        if (inList) {
+          out.push("</ul>");
+          inList = false;
+        }
+        out.push(`<p>${esc(line)}</p>`);
+      }
+    }
+    if (inList) out.push("</ul>");
+    return out.join("");
+  }
+
+  function lessonProgressKey(modId, lessonId) {
+    return `${modId}::${lessonId}`;
+  }
+
+  function isLessonDone(completedSet, mod, lesson, idx) {
+    if (!lesson) return false;
+    if (completedSet.has(lessonProgressKey(mod.id, lesson.id))) return true;
+    if (idx === 0 && completedSet.has(mod.id)) return true;
+    return false;
+  }
+
+  function summarizeModuleLessons(mod) {
+    const lessons = Array.isArray(mod?.lessons) ? mod.lessons : [];
+    let videoCount = 0;
+    let textCount = 0;
+    let downloadCount = 0;
+    for (const l of lessons) {
+      if (l.hasVideo || l.videoUrl) videoCount += 1;
+      if (l.hasText || l.contentText) textCount += 1;
+      downloadCount += Number(l.downloadCount || (Array.isArray(l.downloads) ? l.downloads.length : 0));
+    }
+    return { total: lessons.length, videoCount, textCount, downloadCount };
+  }
+
   function renderLms(d) {
     const isAdmin = d.user?.role === "admin";
     const hasAccess = Boolean(d.hasActiveLicense || isAdmin);
+    const hasVip = Boolean(d.hasAcademyVip || isAdmin);
     const bonuses = d.catalog?.bonuses || [];
-    const openOrder = getOpenOrder(d.orders || []);
+    const acSettings = d.academySettings || d.catalog?.academySettings || {
+      vipTitle: "Upgrade VIP Premium — NEXMUS Academy",
+      vipPrice: 199000,
+      vipDescription: "Buka akses penuh seluruh modul VIP Premium NEXMUS Academy sekali bayar seumur hidup.",
+    };
+    const orders = d.orders || [];
+    const openOrder = getOpenOrder(orders);
+    const openVipOrder = orders.find(
+      (o) =>
+        o.orderType === "academy_vip_upgrade" &&
+        ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
+    );
     const completedSet = new Set(d.lmsCompletedIds || []);
 
-    const playableList = bonuses.filter((b) => Boolean(String(b.videoUrl || "").trim()));
-    const playableCount = playableList.length;
-    const donePlayable = playableList.filter((b) => completedSet.has(b.id)).length;
-    const pct = playableCount > 0 ? Math.round((donePlayable / playableCount) * 100) : 0;
+    const vipModules = bonuses.filter((b) => b.accessTier === "vip");
+    const readyModules = bonuses.filter((b) => !b.isPreparing && (b.lessons || []).length > 0);
+    const unlockedReadyModules = readyModules.filter((b) => !b.locked || isAdmin);
 
-    // Admin manage toggle button
+    let totalUnlockedLessons = 0;
+    let doneUnlockedLessons = 0;
+    for (const mod of unlockedReadyModules) {
+      const ls = mod.lessons || [];
+      totalUnlockedLessons += ls.length;
+      ls.forEach((l, i) => {
+        if (isLessonDone(completedSet, mod, l, i)) doneUnlockedLessons += 1;
+      });
+    }
+    const pct = totalUnlockedLessons > 0 ? Math.round((doneUnlockedLessons / totalUnlockedLessons) * 100) : 0;
+
+    // Admin manage toggle button & Admin bar
     const adminToggleBtn = $("btnToggleAcademyAdmin");
     if (adminToggleBtn) {
       adminToggleBtn.classList.toggle("hidden", !isAdmin);
       adminToggleBtn.setAttribute("aria-pressed", String(portalState.academyAdminMode));
       adminToggleBtn.textContent = portalState.academyAdminMode ? "Selesai kelola" : "Kelola materi";
     }
+    const adminBar = $("academyAdminBar");
+    if (adminBar) {
+      adminBar.classList.toggle("hidden", !(isAdmin && portalState.academyAdminMode));
+      if (isAdmin && portalState.academyAdminMode) {
+        if ($("adminVipTitle") && document.activeElement !== $("adminVipTitle")) {
+          $("adminVipTitle").value = acSettings.vipTitle || "";
+        }
+        if ($("adminVipPrice") && document.activeElement !== $("adminVipPrice")) {
+          $("adminVipPrice").value = String(acSettings.vipPrice || 199000);
+        }
+        if ($("adminVipDesc") && document.activeElement !== $("adminVipDesc")) {
+          $("adminVipDesc").value = acSettings.vipDescription || "";
+        }
+      }
+    }
 
-    // Header copy & state honesty (6 states: unpublished, locked, available, in progress, completed, error)
+    // VIP Premium Upgrade Banner (for active Basic members when VIP modules exist)
+    const vipBanner = $("academyVipBanner");
+    if (vipBanner) {
+      const showVipBanner = hasAccess && !hasVip && vipModules.length > 0 && !portalState.activeBonusId;
+      vipBanner.classList.toggle("hidden", !showVipBanner);
+      if (showVipBanner) {
+        if ($("academyVipBannerTitle")) $("academyVipBannerTitle").textContent = acSettings.vipTitle || "Upgrade VIP Premium — NEXMUS Academy";
+        if ($("academyVipBannerDesc")) {
+          $("academyVipBannerDesc").textContent =
+            acSettings.vipDescription ||
+            `Buka ${vipModules.length} modul lanjutan VIP Premium berisi multi-video panduan, teks langkah-langkah, dan file download pelengkap.`;
+        }
+        if ($("academyVipPriceText")) $("academyVipPriceText").textContent = formatIdr(acSettings.vipPrice || 199000);
+        const upBtn = $("btnUpgradeAcademyVip");
+        if (upBtn) {
+          upBtn.textContent = openVipOrder
+            ? openVipOrder.status === "pending_payment"
+              ? "Lanjutkan Pembayaran VIP →"
+              : "Lihat Status Upgrade VIP →"
+            : "Upgrade VIP Premium →";
+        }
+      }
+    }
+
+    // Header copy
     if ($("academyEyebrow")) {
-      $("academyEyebrow").textContent = `Nexmus Academy · Bonus Member · ${bonuses.length} modul`;
+      const tierTxt = hasVip ? "Akses VIP Premium Aktif" : hasAccess ? "Akses Basic (Termasuk Lisensi)" : "Belum Aktif";
+      $("academyEyebrow").textContent = `Nexmus Academy · ${bonuses.length} modul · ${tierTxt}`;
     }
 
     const progBox = $("lmsProgressBox");
     const ctaBox = $("academyHeaderCta");
 
-    if (playableCount === 0) {
-      // ALL UNPUBLISHED — hide progress bar, hide play CTA
+    if (readyModules.length === 0) {
       if ($("academyHeading")) $("academyHeading").textContent = "Materi sedang disiapkan";
       if ($("bonusAccessNotice")) {
         $("bonusAccessNotice").textContent =
-          "Daftar topik sudah dapat dilihat di bawah. Video panduan sedang dalam tahap persiapan dan akan segera tersedia.";
+          "Daftar topik modul sudah dapat dilihat di bawah. Video panduan, teks halaman, dan file download sedang dalam tahap persiapan.";
       }
       progBox?.classList.add("hidden");
       if (ctaBox) {
-        ctaBox.innerHTML = !hasAccess
-          ? `<a href="/checkout" class="btn btn-primary btn-sm">Lihat paket</a>`
-          : "";
+        ctaBox.innerHTML = !hasAccess ? `<a href="/checkout" class="btn btn-primary btn-sm">Lihat paket</a>` : "";
       }
     } else if (!hasAccess) {
-      // LOCKED
       if ($("academyHeading")) $("academyHeading").textContent = "Buka materi dengan lisensi aktif";
       if ($("bonusAccessNotice")) {
         $("bonusAccessNotice").textContent = openOrder
-          ? `Tersedia ${playableCount} dari ${bonuses.length} materi. Akses terbuka otomatis setelah pembayaran pesanan ${openOrder.orderCode} lunas.`
-          : `Tersedia ${playableCount} dari ${bonuses.length} materi. Aktifkan lisensi sekali bayar untuk mulai belajar.`;
+          ? `Tersedia ${readyModules.length} modul. Akses level Basic terbuka otomatis setelah pembayaran pesanan ${openOrder.orderCode} lunas.`
+          : `Tersedia ${readyModules.length} modul. Aktifkan lisensi sekali bayar untuk membuka modul Basic.`;
       }
       progBox?.classList.add("hidden");
       if (ctaBox) {
@@ -951,84 +1074,148 @@
           : `<a href="/checkout" class="btn btn-primary btn-sm">Lihat paket</a>`;
       }
     } else {
-      // AVAILABLE / IN PROGRESS / COMPLETED
-      const nextLesson = playableList.find((b) => !completedSet.has(b.id)) || playableList[0];
+      const nextMod =
+        unlockedReadyModules.find((m) => (m.lessons || []).some((l, i) => !isLessonDone(completedSet, m, l, i))) ||
+        unlockedReadyModules[0];
       if ($("academyHeading")) {
         $("academyHeading").textContent =
-          donePlayable === playableCount
-            ? `${donePlayable} dari ${playableCount} materi tersedia selesai`
-            : donePlayable > 0
-              ? `Lanjutkan belajar (${donePlayable}/${playableCount} selesai)`
+          totalUnlockedLessons > 0 && doneUnlockedLessons === totalUnlockedLessons
+            ? `Seluruh ${doneUnlockedLessons} materi tersedia selesai`
+            : doneUnlockedLessons > 0
+              ? `Lanjutkan belajar (${doneUnlockedLessons}/${totalUnlockedLessons} materi selesai)`
               : "Mulai belajar dari modul tersedia";
       }
       if ($("bonusAccessNotice")) {
-        $("bonusAccessNotice").textContent =
-          playableCount < bonuses.length
-            ? `${playableCount} dari ${bonuses.length} modul sudah tersedia dan siap dipelajari.`
-            : `Seluruh ${playableCount} modul siap dipelajari kapan saja.`;
+        $("bonusAccessNotice").textContent = hasVip
+          ? `Akses VIP Premium aktif — ${unlockedReadyModules.length} modul siap dipelajari penuh.`
+          : `${unlockedReadyModules.length} modul Basic terbuka untuk lisensi Anda · ${vipModules.length} modul lanjutan tersedia di VIP Premium.`;
       }
-      progBox?.classList.remove("hidden");
-      if ($("lmsProgressText")) $("lmsProgressText").textContent = `${donePlayable} / ${playableCount} Selesai (${pct}%)`;
+      progBox?.classList.toggle("hidden", totalUnlockedLessons === 0);
+      if ($("lmsProgressText")) $("lmsProgressText").textContent = `${doneUnlockedLessons} / ${totalUnlockedLessons} Selesai (${pct}%)`;
       if ($("lmsProgressFill")) $("lmsProgressFill").style.width = `${pct}%`;
-      if (ctaBox && nextLesson) {
-        ctaBox.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(nextLesson.id)}">${donePlayable > 0 && donePlayable < playableCount ? "Lanjutkan" : "Mulai belajar"}</button>`;
+      if (ctaBox) {
+        ctaBox.innerHTML = nextMod
+          ? `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(nextMod.id)}">${doneUnlockedLessons > 0 ? "Lanjutkan belajar" : "Mulai belajar"}</button>`
+          : "";
       }
     }
 
-    if ($("lmsPlaylistDone")) $("lmsPlaylistDone").textContent = `${donePlayable}/${playableCount}`;
-    if ($("lmsPlaylistHeading")) $("lmsPlaylistHeading").textContent = `Daftar Materi (${playableCount} tersedia)`;
-
-    // 1. Render Catalog Grid
+    // 1. Render Module Catalog Grid (3 distinct visual states: Preparing / Locked VIP / Ready)
     const grid = $("memberBonusesGrid");
     if (grid) {
       grid.innerHTML = bonuses
         .map((b, idx) => {
           const theme = ACADEMY_THEMES[idx % ACADEMY_THEMES.length];
-          const hasVideo = Boolean(String(b.videoUrl || "").trim());
-          const isDone = hasVideo && completedSet.has(b.id);
-          const thumbUrl = hasVideo ? resolveBonusThumbnail(b) : "";
-          const canOpen = hasAccess && hasVideo;
+          const isPreparing = Boolean(b.isPreparing || (b.lessons || []).length === 0);
+          const isVipMod = b.accessTier === "vip";
+          const isLocked = Boolean(b.locked) && !isAdmin;
+          const isLockedVip = !isPreparing && isVipMod && isLocked && hasAccess;
+          const counts = summarizeModuleLessons(b);
+          const lessons = b.lessons || [];
+          const doneInMod = !isLocked && !isPreparing
+            ? lessons.filter((l, i) => isLessonDone(completedSet, b, l, i)).length
+            : 0;
+          const modPct = counts.total > 0 ? Math.round((doneInMod / counts.total) * 100) : 0;
+          const isDone = !isPreparing && !isLocked && counts.total > 0 && doneInMod === counts.total;
+          const thumbUrl = !isPreparing ? resolveBonusThumbnail(b) : "";
+          const canOpen = (hasAccess && !isPreparing && !isLocked) || (isAdmin && !isPreparing);
           const modNum = String(b.number || idx + 1).padStart(2, "0");
 
-          let footAction = "";
-          if (!hasVideo) {
-            footAction = `<span class="badge badge-neutral">Segera hadir</span>`;
-          } else if (!hasAccess) {
-            footAction = `<span class="badge badge-warning">Perlu lisensi</span>`;
-          } else if (isDone) {
-            footAction = `<button type="button" class="btn btn-secondary btn-sm" data-open-bonus-btn="${esc(b.id)}">Tonton ulang</button>`;
-          } else {
-            footAction = `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(b.id)}">Buka materi</button>`;
+          const tierBadge = isVipMod
+            ? `<span class="academy-tier-pill tier-vip">VIP Premium</span>`
+            : `<span class="academy-tier-pill tier-basic">Basic</span>`;
+
+          const countChips = [];
+          if (counts.videoCount > 0) countChips.push(`<span>${counts.videoCount} Video</span>`);
+          if (counts.textCount > 0) countChips.push(`<span>${counts.textCount} Panduan</span>`);
+          if (counts.downloadCount > 0) countChips.push(`<span>${counts.downloadCount} Download</span>`);
+
+          let previewHtml = "";
+          if (!isPreparing && lessons.length > 0) {
+            const topLessons = lessons.slice(0, 2);
+            const moreCount = Math.max(0, lessons.length - 2);
+            previewHtml = `
+              <ul class="academy-card-preview-list">
+                ${topLessons
+                  .map(
+                    (l, i) =>
+                      `<li>${isLocked ? "🔒 " : `${i + 1}. `}${esc(l.title)}</li>`
+                  )
+                  .join("")}
+                ${moreCount > 0 ? `<li style="color:var(--primary); font-weight:600;">+${moreCount} materi lainnya di dalam modul</li>` : ""}
+              </ul>`;
           }
 
+          let footAction = "";
+          if (isPreparing) {
+            footAction = `<span class="badge badge-neutral">⏳ Sedang disiapkan</span>`;
+          } else if (!hasAccess) {
+            footAction = `<span class="badge badge-warning">Perlu lisensi</span>`;
+          } else if (isLockedVip) {
+            footAction = `<button type="button" class="btn btn-primary btn-sm btn-upgrade-academy-vip">🔒 Upgrade VIP</button>`;
+          } else if (isDone) {
+            footAction = `<button type="button" class="btn btn-secondary btn-sm" data-open-bonus-btn="${esc(b.id)}">Tonton ulang</button>`;
+          } else if (doneInMod > 0) {
+            footAction = `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(b.id)}">Lanjutkan (${doneInMod}/${counts.total})</button>`;
+          } else {
+            footAction = `<button type="button" class="btn btn-primary btn-sm" data-open-bonus-btn="${esc(b.id)}">Buka modul</button>`;
+          }
+
+          const cardCls = [
+            "academy-card",
+            canOpen ? "is-clickable" : "",
+            isPreparing ? "is-preparing" : "",
+            isLockedVip ? "is-locked-vip" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+
           return `
-            <article class="academy-card ${canOpen ? "is-clickable" : ""}" ${canOpen ? `data-open-bonus="${esc(b.id)}"` : ""}>
+            <article class="${cardCls}" ${canOpen ? `data-open-bonus="${esc(b.id)}"` : ""}>
               <div class="academy-cover" style="--tone:${theme.tone};">
                 ${thumbUrl ? `<img class="academy-cover-img" src="${esc(thumbUrl)}" alt="" loading="lazy" />` : ""}
                 <div class="academy-cover-top">
-                  <span class="academy-cover-cat">${esc(b.category || theme.cat)}</span>
+                  <div class="academy-cover-badges">
+                    <span class="academy-cover-cat">${esc(b.category || theme.cat)}</span>
+                    ${tierBadge}
+                  </div>
                   ${
-                    isDone
-                      ? `<span class="badge badge-success" style="font-size:11px;">Selesai</span>`
-                      : hasVideo && b.duration
-                        ? `<span style="font-size:11.5px; font-weight:600; color:rgba(255,255,255,0.9);">${esc(b.duration)}</span>`
-                        : ""
+                    isPreparing
+                      ? `<span class="badge badge-neutral" style="font-size:10.5px;">Coming Soon</span>`
+                      : isDone
+                        ? `<span class="badge badge-success" style="font-size:11px;">Selesai</span>`
+                        : isLockedVip
+                          ? `<span class="badge badge-warning" style="font-size:11px;">Terkunci</span>`
+                          : b.duration
+                            ? `<span style="font-size:11.5px; font-weight:600; color:rgba(255,255,255,0.9); z-index:2;">${esc(b.duration)}</span>`
+                            : ""
                   }
                 </div>
                 <div class="academy-cover-num">${modNum}</div>
                 <svg class="academy-cover-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  ${theme.icon}
+                  ${isPreparing ? '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' : isLockedVip ? '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' : theme.icon}
                 </svg>
               </div>
 
               <div class="academy-card-body">
                 <h3>${esc(b.title)}</h3>
                 <p>${esc(b.desc)}</p>
+                ${
+                  !isPreparing && countChips.length
+                    ? `<div class="academy-card-counts">${countChips.join("")}</div>`
+                    : ""
+                }
+                ${previewHtml}
+                ${
+                  !isPreparing && !isLocked && counts.total > 0
+                    ? `<div class="academy-mod-prog"><div class="academy-mod-prog-fill" style="width:${modPct}%;"></div></div>`
+                    : ""
+                }
                 <div class="academy-card-foot">
                   ${footAction}
                   ${
                     isAdmin && portalState.academyAdminMode
-                      ? `<button type="button" class="btn btn-ghost btn-xs btn-admin-edit-bonus" data-id="${esc(b.id)}">Edit</button>`
+                      ? `<button type="button" class="btn btn-ghost btn-xs btn-admin-edit-bonus" data-id="${esc(b.id)}">Kelola (${counts.total})</button>`
                       : ""
                   }
                 </div>
@@ -1038,49 +1225,109 @@
         .join("");
     }
 
-    // 2. Render Active Video Player if open
+    // 2. Render Active Multi-Lesson Course Player if open
     const showingPlayer = Boolean(portalState.activeBonusId && hasAccess);
     $("lmsCatalogView")?.classList.toggle("hidden", showingPlayer);
     $("lmsPlayerView")?.classList.toggle("hidden", !showingPlayer);
 
     if (showingPlayer) {
-      const idx = bonuses.findIndex((b) => b.id === portalState.activeBonusId);
-      const current = bonuses[idx >= 0 ? idx : 0];
-      if (!current) return;
+      const modIdx = bonuses.findIndex((b) => b.id === portalState.activeBonusId);
+      const mod = bonuses[modIdx >= 0 ? modIdx : 0];
+      if (!mod) return;
+      const lessons = Array.isArray(mod.lessons) ? mod.lessons : [];
+      let lIdx = lessons.findIndex((l) => l.id === portalState.activeLessonId);
+      if (lIdx < 0) lIdx = 0;
+      const lesson = lessons[lIdx] || null;
+      if (lesson) portalState.activeLessonId = lesson.id;
 
-      const isDone = completedSet.has(current.id);
-      if ($("lmsPlayerCounter")) $("lmsPlayerCounter").textContent = `Modul ${idx + 1} dari ${bonuses.length}`;
-      if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = buildVideoEmbedHtml(current.videoUrl, current.title);
-      if ($("lmsLessonCategory")) $("lmsLessonCategory").textContent = current.category || "Materi";
-      if ($("lmsLessonDuration")) $("lmsLessonDuration").textContent = current.videoUrl && current.duration ? current.duration : "";
-      if ($("lmsLessonTitle")) $("lmsLessonTitle").textContent = `${current.number || idx + 1}. ${current.title}`;
-      if ($("lmsLessonDesc")) $("lmsLessonDesc").textContent = current.desc || "";
-      if ($("lmsLessonSummary")) {
-        $("lmsLessonSummary").textContent = current.summary || "";
-        $("lmsLessonSummary").classList.toggle("hidden", !current.summary);
+      const doneInMod = lessons.filter((l, i) => isLessonDone(completedSet, mod, l, i)).length;
+      const isCurDone = lesson ? isLessonDone(completedSet, mod, lesson, lIdx) : false;
+
+      if ($("lmsPlayerCounter")) {
+        $("lmsPlayerCounter").textContent = `Modul ${mod.number || modIdx + 1}: ${mod.title} · Materi ${lessons.length ? lIdx + 1 : 0}/${lessons.length}`;
       }
 
-      if ($("btnLmsPrev")) $("btnLmsPrev").disabled = idx <= 0;
-      if ($("btnLmsNext")) $("btnLmsNext").disabled = idx >= bonuses.length - 1;
+      // Video Stage (hide completely when lesson is text-only with no videoUrl)
+      const videoStage = $("lmsVideoStage");
+      if (videoStage) {
+        if (lesson && lesson.videoUrl) {
+          videoStage.classList.remove("hidden");
+          videoStage.innerHTML = buildVideoEmbedHtml(lesson.videoUrl, lesson.title);
+        } else if (!lesson) {
+          videoStage.classList.remove("hidden");
+          videoStage.innerHTML = buildVideoEmbedHtml("", mod.title);
+        } else {
+          videoStage.classList.add("hidden");
+          videoStage.innerHTML = "";
+        }
+      }
+
+      if ($("lmsLessonCategory")) $("lmsLessonCategory").textContent = mod.category || "Materi";
+      const tierEl = $("lmsLessonTierBadge");
+      if (tierEl) {
+        const isVip = mod.accessTier === "vip";
+        tierEl.textContent = isVip ? "VIP Premium" : "Basic";
+        tierEl.className = `academy-tier-pill ${isVip ? "tier-vip" : "tier-basic"}`;
+      }
+      const typeEl = $("lmsLessonTypeBadge");
+      if (typeEl && lesson) {
+        const typeLabel =
+          lesson.videoUrl && lesson.contentText
+            ? "Video + Panduan Teks"
+            : lesson.videoUrl
+              ? "Video Panduan"
+              : "Teks Halaman";
+        typeEl.textContent = typeLabel;
+      }
+      if ($("lmsLessonDuration")) $("lmsLessonDuration").textContent = lesson?.duration || "";
+      if ($("lmsLessonTitle")) $("lmsLessonTitle").textContent = lesson ? `${lIdx + 1}. ${lesson.title}` : mod.title;
+      if ($("lmsLessonDesc")) $("lmsLessonDesc").textContent = mod.desc || "";
+
+      // Article Text Guide
+      const contentBox = $("lmsLessonContent");
+      if (contentBox) {
+        const html = formatArticleHtml(lesson?.contentText || (!lesson ? mod.summary : ""));
+        contentBox.innerHTML = html;
+        contentBox.classList.toggle("hidden", !html);
+      }
+
+      // Download Menu
+      const dlBox = $("lmsDownloadsBox");
+      const dlList = $("lmsDownloadsList");
+      const dlCount = $("lmsDownloadsCount");
+      const downloads = Array.isArray(lesson?.downloads) ? lesson.downloads : [];
+      if (dlBox && dlList) {
+        dlBox.classList.toggle("hidden", downloads.length === 0);
+        if (dlCount) dlCount.textContent = `${downloads.length} file`;
+        dlList.innerHTML = downloads
+          .map(
+            (dl) => `
+              <a class="lms-download-item" href="${esc(dl.url)}" target="_blank" rel="noopener noreferrer">
+                <span class="lms-download-item-left">
+                  <span class="lms-download-type">${esc(dl.fileType || "FILE")}</span>
+                  <span class="lms-download-label">${esc(dl.label || "Unduh Materi")}</span>
+                </span>
+                <span class="btn btn-secondary btn-xs">Download &darr;</span>
+              </a>`
+          )
+          .join("");
+      }
+
+      if ($("btnLmsPrev")) $("btnLmsPrev").disabled = lIdx <= 0;
+      if ($("btnLmsNext")) $("btnLmsNext").disabled = lIdx >= lessons.length - 1;
 
       const compBtn = $("btnLmsToggleComplete");
       if (compBtn) {
-        compBtn.classList.toggle("hidden", !current.videoUrl);
-        compBtn.textContent = isDone ? "✓ Sudah selesai" : "Tandai selesai";
-        compBtn.classList.toggle("btn-secondary", isDone);
-        compBtn.classList.toggle("btn-primary", !isDone);
-      }
-
-      const resBtn = $("btnLmsResource");
-      if (resBtn) {
-        resBtn.classList.toggle("hidden", !current.resourceUrl);
-        if (current.resourceUrl) resBtn.href = current.resourceUrl;
+        compBtn.classList.toggle("hidden", !lesson);
+        compBtn.textContent = isCurDone ? "✓ Sudah selesai" : "Tandai selesai";
+        compBtn.classList.toggle("btn-secondary", isCurDone);
+        compBtn.classList.toggle("btn-primary", !isCurDone);
       }
 
       const editCurrBtn = $("btnLmsAdminEditCurrent");
       if (editCurrBtn) {
         editCurrBtn.classList.toggle("hidden", !isAdmin);
-        editCurrBtn.dataset.id = current.id;
+        editCurrBtn.dataset.id = mod.id;
       }
 
       $("lmsWorkspace")?.classList.toggle("is-theater", Boolean(portalState.lmsTheater));
@@ -1088,28 +1335,37 @@
         $("btnLmsTheaterMode").textContent = portalState.lmsTheater ? "Tampilkan Daftar" : "Mode Penuh";
       }
 
+      if ($("lmsPlaylistHeading")) $("lmsPlaylistHeading").textContent = `Materi dalam Modul (${lessons.length})`;
+      if ($("lmsPlaylistDone")) $("lmsPlaylistDone").textContent = `${doneInMod}/${lessons.length}`;
+
       const pl = $("lmsPlaylistItems");
       if (pl) {
-        pl.innerHTML = bonuses
-          .map((b, i) => {
-            const active = b.id === current.id;
-            const hasVid = Boolean(String(b.videoUrl || "").trim());
-            const done = hasVid && completedSet.has(b.id);
-            return `
-              <button type="button" class="lms-pl-item ${active ? "is-active" : ""} ${done ? "is-done" : ""}" data-select-bonus="${esc(b.id)}" ${!hasVid && !isAdmin ? "disabled" : ""}>
-                <span class="lms-pl-num">${done ? "✓" : String(b.number || i + 1).padStart(2, "0")}</span>
-                <span class="lms-pl-text">
-                  <strong>${esc(b.title)}</strong>
-                  <small>${hasVid ? `${esc(b.category || "Materi")}${b.duration ? ` · ${esc(b.duration)}` : ""}` : "Segera hadir"}</small>
-                </span>
-              </button>`;
-          })
-          .join("");
+        pl.innerHTML = lessons.length
+          ? lessons
+              .map((l, i) => {
+                const active = lesson && l.id === lesson.id;
+                const done = isLessonDone(completedSet, mod, l, i);
+                const tags = [];
+                if (l.videoUrl) tags.push("Video");
+                if (l.contentText) tags.push("Teks");
+                if ((l.downloads || []).length > 0) tags.push(`${l.downloads.length} Download`);
+                if (l.duration) tags.push(l.duration);
+                return `
+                  <button type="button" class="lms-pl-item ${active ? "is-active" : ""} ${done ? "is-done" : ""}" data-select-lesson="${esc(l.id)}">
+                    <span class="lms-pl-num">${done ? "✓" : String(i + 1).padStart(2, "0")}</span>
+                    <span class="lms-pl-text">
+                      <strong>${esc(l.title)}</strong>
+                      <small>${esc(tags.join(" · ") || "Materi")}</small>
+                    </span>
+                  </button>`;
+              })
+              .join("")
+          : `<p class="muted" style="font-size:12.5px; padding:8px;">Belum ada materi di dalam modul ini.</p>`;
       }
     }
   }
 
-  function openBonusLesson(bonusId) {
+  function openBonusLesson(bonusId, lessonId = null) {
     const d = portalState.dashboard;
     if (!d) return;
     const isAdmin = d.user?.role === "admin";
@@ -1119,28 +1375,160 @@
       return;
     }
     const item = (d.catalog?.bonuses || []).find((b) => b.id === bonusId);
-    if (!item || (!String(item.videoUrl || "").trim() && !isAdmin)) {
-      notify("Materi ini sedang disiapkan dan belum tersedia.");
+    if (!item) return;
+    if (item.isPreparing && !isAdmin) {
+      notify("Modul ini sedang disiapkan dan belum tersedia.");
       return;
     }
+    if (item.locked && !isAdmin) {
+      void triggerUpgradeAcademyVip();
+      return;
+    }
+    const lessons = item.lessons || [];
     portalState.activeBonusId = bonusId;
+    portalState.activeLessonId = lessonId || lessons[0]?.id || null;
     renderLms(d);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  async function triggerUpgradeAcademyVip() {
+    const d = portalState.dashboard;
+    const acSettings = d?.academySettings || d?.catalog?.academySettings || {};
+    const openVipOrder = (d?.orders || []).find(
+      (o) =>
+        o.orderType === "academy_vip_upgrade" &&
+        ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
+    );
+    if (openVipOrder) {
+      window.location.href = openVipOrder.paylinkUrl || `/payment/${encodeURIComponent(openVipOrder.orderCode)}`;
+      return;
+    }
+    const priceStr = formatIdr(acSettings.vipPrice || 199000);
+    const ok =
+      typeof window.openConfirmModal === "function"
+        ? await window.openConfirmModal({
+            title: acSettings.vipTitle || "Upgrade VIP Premium — NEXMUS Academy",
+            desc: `Buka akses penuh seluruh modul VIP Premium (${priceStr} · sekali bayar Lifetime). Pembayaran dapat dilakukan langsung di halaman tagihan resmi.`,
+            okLabel: `Lanjut Bayar (${priceStr})`,
+            variant: "primary",
+          })
+        : confirm(`Upgrade ke VIP Premium NEXMUS Academy (${priceStr} · Lifetime)?`);
+    if (!ok) return;
+    try {
+      const res = await apiJson("/api/member/academy/upgrade-vip", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      notify(res.existing ? "Mengarahkan ke tagihan VIP Premium…" : "Tagihan Upgrade VIP Premium dibuat!", "success");
+      window.location.href = res.paymentUrl || `/payment/${encodeURIComponent(res.order.orderCode)}`;
+    } catch (err) {
+      notify(err.message || "Gagal membuat pesanan Upgrade VIP.", "error");
+    }
+  }
+
+  function collectLessonsFromEditorDom() {
+    const cards = Array.from(document.querySelectorAll("#bonusLessonsEditorList .academy-lesson-editor-card"));
+    return cards.map((card, i) => {
+      const dlRows = Array.from(card.querySelectorAll(".academy-dl-row"));
+      const downloads = dlRows
+        .map((row) => ({
+          label: row.querySelector(".dl-label")?.value.trim() || "",
+          url: row.querySelector(".dl-url")?.value.trim() || "",
+          fileType: row.querySelector(".dl-type")?.value.trim() || "LINK",
+        }))
+        .filter((dl) => dl.url);
+      return {
+        id: card.dataset.lessonId || `lsn_${Date.now().toString(36)}_${i}`,
+        title: card.querySelector(".lsn-title")?.value.trim() || `Materi ${i + 1}`,
+        type: card.querySelector(".lsn-type")?.value || "video",
+        duration: card.querySelector(".lsn-duration")?.value.trim() || "",
+        videoUrl: card.querySelector(".lsn-video")?.value.trim() || "",
+        contentText: card.querySelector(".lsn-content")?.value.trim() || "",
+        downloads,
+      };
+    });
+  }
+
+  function renderLessonsEditor() {
+    const box = $("bonusLessonsEditorList");
+    if (!box) return;
+    const list = portalState.editorLessons || [];
+    if (!list.length) {
+      box.innerHTML = `<div style="padding:14px; text-align:center; border:1px dashed var(--border); border-radius:10px; color:var(--text-secondary); font-size:12.5px;">Belum ada materi di modul ini. Klik <strong>+ Tambah Materi</strong> di atas untuk menambah video, teks halaman, atau menu download.</div>`;
+      return;
+    }
+    box.innerHTML = list
+      .map((l, idx) => {
+        const dls = Array.isArray(l.downloads) ? l.downloads : [];
+        return `
+          <div class="academy-lesson-editor-card" data-lesson-idx="${idx}" data-lesson-id="${esc(l.id || "")}">
+            <div class="academy-lesson-editor-head">
+              <strong>Materi #${idx + 1}</strong>
+              <div class="academy-lesson-editor-tools">
+                <button type="button" class="btn btn-ghost btn-xs btn-lsn-up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""} title="Geser naik">&uarr;</button>
+                <button type="button" class="btn btn-ghost btn-xs btn-lsn-down" data-idx="${idx}" ${idx === list.length - 1 ? "disabled" : ""} title="Geser turun">&darr;</button>
+                <button type="button" class="btn btn-ghost btn-xs btn-lsn-del" data-idx="${idx}" style="color:var(--danger-text);" title="Hapus materi">Hapus</button>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1.5fr 1fr 0.8fr; gap:8px;">
+              <input class="input lsn-title" type="text" value="${esc(l.title || "")}" placeholder="Judul materi / video" required />
+              <select class="input select lsn-type">
+                <option value="video" ${l.type === "video" ? "selected" : ""}>Video Panduan</option>
+                <option value="text" ${l.type === "text" ? "selected" : ""}>Teks Halaman</option>
+                <option value="hybrid" ${l.type === "hybrid" ? "selected" : ""}>Video + Teks</option>
+              </select>
+              <input class="input lsn-duration" type="text" value="${esc(l.duration || "")}" placeholder="Durasi" />
+            </div>
+            <input class="input lsn-video" type="url" value="${esc(l.videoUrl || "")}" placeholder="Link Video (YouTube / Google Drive / Vimeo / Loom / MP4) — opsional" />
+            <textarea class="input textarea lsn-content" rows="3" placeholder="Teks halaman panduan (opsional). Gunakan '## Judul' untuk subjudul dan '- poin' untuk daftar.">${esc(l.contentText || "")}</textarea>
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <small style="font-weight:600; color:var(--text-secondary);">Menu Download Pelengkap (Link URL)</small>
+                <button type="button" class="btn btn-ghost btn-xs btn-lsn-add-dl" data-idx="${idx}">+ Tambah Link Download</button>
+              </div>
+              <div class="academy-dl-editor-list">
+                ${dls
+                  .map(
+                    (dl, dIdx) => `
+                      <div class="academy-dl-row">
+                        <input class="input dl-label" type="text" value="${esc(dl.label || "")}" placeholder="Nama tombol (mis. Template PDF)" />
+                        <input class="input dl-url" type="url" value="${esc(dl.url || "")}" placeholder="https://drive.google.com/..." />
+                        <input class="input dl-type" type="text" value="${esc(dl.fileType || "LINK")}" placeholder="PDF/ZIP" />
+                        <button type="button" class="btn btn-ghost btn-xs btn-lsn-del-dl" data-idx="${idx}" data-didx="${dIdx}" style="color:var(--danger-text);">&times;</button>
+                      </div>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
   function openBonusEditDrawer(bonusId) {
+    const isNew = !bonusId || bonusId === "__new__";
     const bonuses = portalState.dashboard?.catalog?.bonuses || [];
-    const item = bonuses.find((b) => b.id === bonusId);
-    if (!item) return;
-    $("bonusEditId").value = item.id;
-    $("bonusEditTitle").value = item.title || "";
-    $("bonusEditVideoUrl").value = item.videoUrl || "";
-    if ($("bonusEditThumbUrl")) $("bonusEditThumbUrl").value = item.thumbnailUrl || "";
-    $("bonusEditCategory").value = item.category || "";
-    $("bonusEditDuration").value = item.duration || "";
-    $("bonusEditDesc").value = item.desc || "";
-    $("bonusEditSummary").value = item.summary || "";
-    $("bonusEditResourceUrl").value = item.resourceUrl || "";
+    const item = isNew ? null : bonuses.find((b) => b.id === bonusId);
+    if (!isNew && !item) return;
+
+    $("adminBonusDrawerTitle").textContent = isNew ? "Tambah Modul Baru" : `Kelola Modul #${item.number || ""}`;
+    $("bonusEditId").value = isNew ? "__new__" : item.id;
+    $("bonusEditTitle").value = item?.title || "";
+    $("bonusEditTier").value = item?.accessTier === "vip" ? "vip" : "basic";
+    $("bonusEditStatus").value = item?.status || "auto";
+    $("bonusEditCategory").value = item?.category || "Materi";
+    $("bonusEditDuration").value = item?.duration || "";
+    if ($("bonusEditThumbUrl")) $("bonusEditThumbUrl").value = item?.thumbnailUrl || "";
+    $("bonusEditDesc").value = item?.desc || "";
+    $("btnDeleteBonusModule")?.classList.toggle("hidden", isNew);
+
+    portalState.editorLessons = Array.isArray(item?.lessons)
+      ? item.lessons.map((l) => ({
+          ...l,
+          downloads: Array.isArray(l.downloads) ? l.downloads.map((d) => ({ ...d })) : [],
+        }))
+      : [];
+    renderLessonsEditor();
     $("adminBonusDrawerBackdrop")?.classList.remove("hidden");
   }
 
@@ -1238,6 +1626,7 @@
     // LMS Player & Admin Video Editor Controls
     $("btnLmsBackToGrid")?.addEventListener("click", () => {
       portalState.activeBonusId = null;
+      portalState.activeLessonId = null;
       if ($("lmsVideoStage")) $("lmsVideoStage").innerHTML = "";
       if (portalState.dashboard) renderLms(portalState.dashboard);
     });
@@ -1248,29 +1637,166 @@
     });
 
     $("btnLmsPrev")?.addEventListener("click", () => {
-      const list = portalState.dashboard?.catalog?.bonuses || [];
-      const idx = list.findIndex((b) => b.id === portalState.activeBonusId);
-      if (idx > 0) openBonusLesson(list[idx - 1].id);
+      const mod = (portalState.dashboard?.catalog?.bonuses || []).find((b) => b.id === portalState.activeBonusId);
+      const lessons = mod?.lessons || [];
+      const idx = lessons.findIndex((l) => l.id === portalState.activeLessonId);
+      if (idx > 0) openBonusLesson(mod.id, lessons[idx - 1].id);
     });
 
     $("btnLmsNext")?.addEventListener("click", () => {
-      const list = portalState.dashboard?.catalog?.bonuses || [];
-      const idx = list.findIndex((b) => b.id === portalState.activeBonusId);
-      if (idx >= 0 && idx < list.length - 1) openBonusLesson(list[idx + 1].id);
+      const mod = (portalState.dashboard?.catalog?.bonuses || []).find((b) => b.id === portalState.activeBonusId);
+      const lessons = mod?.lessons || [];
+      const idx = lessons.findIndex((l) => l.id === portalState.activeLessonId);
+      if (idx >= 0 && idx < lessons.length - 1) openBonusLesson(mod.id, lessons[idx + 1].id);
     });
 
     $("btnLmsToggleComplete")?.addEventListener("click", async () => {
-      if (!portalState.activeBonusId) return;
+      if (!portalState.activeBonusId || !portalState.activeLessonId) return;
+      const key = lessonProgressKey(portalState.activeBonusId, portalState.activeLessonId);
       try {
         const res = await apiJson(
-          `/api/member/bonuses/${encodeURIComponent(portalState.activeBonusId)}/toggle-complete`,
+          `/api/member/bonuses/${encodeURIComponent(key)}/toggle-complete`,
           { method: "POST" }
         );
         if (portalState.dashboard) {
           portalState.dashboard.lmsCompletedIds = res.completedIds || [];
           renderLms(portalState.dashboard);
         }
-        notify(res.completed ? "Modul ditandai selesai." : "Tanda selesai dibatalkan.", "success");
+        notify(res.completed ? "Materi ditandai selesai." : "Tanda selesai dibatalkan.", "success");
+      } catch (err) {
+        notify(err.message, "error");
+      }
+    });
+
+    $("btnUpgradeAcademyVip")?.addEventListener("click", () => {
+      void triggerUpgradeAcademyVip();
+    });
+
+    $("btnAdminAddBonusModule")?.addEventListener("click", () => {
+      openBonusEditDrawer("__new__");
+    });
+
+    $("adminAcademyVipForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSaveAdminVipSettings");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Menyimpan…";
+      }
+      try {
+        const res = await apiJson("/api/admin/academy/settings", {
+          method: "POST",
+          body: JSON.stringify({
+            vipTitle: $("adminVipTitle")?.value.trim() || "",
+            vipPrice: Number($("adminVipPrice")?.value || 199000),
+            vipDescription: $("adminVipDesc")?.value.trim() || "",
+          }),
+        });
+        notify(res.message || "Pengaturan VIP Premium disimpan.", "success");
+        await loadMemberDashboard();
+      } catch (err) {
+        notify(err.message, "error");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Simpan Pengaturan VIP";
+        }
+      }
+    });
+
+    $("btnAddLessonRow")?.addEventListener("click", () => {
+      portalState.editorLessons = collectLessonsFromEditorDom();
+      portalState.editorLessons.push({
+        id: `lsn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        title: `Materi ${portalState.editorLessons.length + 1}`,
+        type: "video",
+        duration: "",
+        videoUrl: "",
+        contentText: "",
+        downloads: [],
+      });
+      renderLessonsEditor();
+    });
+
+    $("bonusLessonsEditorList")?.addEventListener("click", (e) => {
+      const upBtn = e.target.closest(".btn-lsn-up");
+      if (upBtn) {
+        const idx = Number(upBtn.dataset.idx);
+        const list = collectLessonsFromEditorDom();
+        if (idx > 0) {
+          [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+          portalState.editorLessons = list;
+          renderLessonsEditor();
+        }
+        return;
+      }
+      const downBtn = e.target.closest(".btn-lsn-down");
+      if (downBtn) {
+        const idx = Number(downBtn.dataset.idx);
+        const list = collectLessonsFromEditorDom();
+        if (idx >= 0 && idx < list.length - 1) {
+          [list[idx], list[idx + 1]] = [list[idx + 1], list[idx]];
+          portalState.editorLessons = list;
+          renderLessonsEditor();
+        }
+        return;
+      }
+      const delBtn = e.target.closest(".btn-lsn-del");
+      if (delBtn) {
+        const idx = Number(delBtn.dataset.idx);
+        const list = collectLessonsFromEditorDom();
+        list.splice(idx, 1);
+        portalState.editorLessons = list;
+        renderLessonsEditor();
+        return;
+      }
+      const addDl = e.target.closest(".btn-lsn-add-dl");
+      if (addDl) {
+        const idx = Number(addDl.dataset.idx);
+        const list = collectLessonsFromEditorDom();
+        if (list[idx]) {
+          list[idx].downloads = Array.isArray(list[idx].downloads) ? list[idx].downloads : [];
+          list[idx].downloads.push({ label: "", url: "", fileType: "PDF" });
+          portalState.editorLessons = list;
+          renderLessonsEditor();
+        }
+        return;
+      }
+      const delDl = e.target.closest(".btn-lsn-del-dl");
+      if (delDl) {
+        const idx = Number(delDl.dataset.idx);
+        const dIdx = Number(delDl.dataset.didx);
+        const list = collectLessonsFromEditorDom();
+        if (list[idx] && Array.isArray(list[idx].downloads)) {
+          list[idx].downloads.splice(dIdx, 1);
+          portalState.editorLessons = list;
+          renderLessonsEditor();
+        }
+      }
+    });
+
+    $("btnDeleteBonusModule")?.addEventListener("click", async () => {
+      const id = $("bonusEditId").value;
+      if (!id || id === "__new__") return;
+      const ok =
+        typeof window.openConfirmModal === "function"
+          ? await window.openConfirmModal({
+              title: "Hapus Modul Ini?",
+              desc: "Seluruh daftar materi di dalam modul ini akan dihapus permanen dari NEXMUS Academy.",
+              okLabel: "Ya, Hapus Modul",
+              variant: "danger",
+            })
+          : confirm("Hapus modul ini beserta seluruh materinya?");
+      if (!ok) return;
+      try {
+        const res = await apiJson(`/api/admin/bonuses/${encodeURIComponent(id)}`, { method: "DELETE" });
+        notify(res.message || "Modul dihapus.", "success");
+        if (portalState.activeBonusId === id) {
+          portalState.activeBonusId = null;
+          portalState.activeLessonId = null;
+        }
+        closeBonusEditDrawer();
+        await loadMemberDashboard();
       } catch (err) {
         notify(err.message, "error");
       }
@@ -1290,31 +1816,35 @@
     $("adminBonusForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = $("bonusEditId").value;
+      const isNew = !id || id === "__new__";
       const btn = $("btnSaveBonusDrawer");
       btn.disabled = true;
       btn.textContent = "Menyimpan…";
+      const lessons = collectLessonsFromEditorDom();
+      const payload = {
+        title: $("bonusEditTitle").value.trim(),
+        accessTier: $("bonusEditTier")?.value === "vip" ? "vip" : "basic",
+        status: $("bonusEditStatus")?.value || "auto",
+        thumbnailUrl: $("bonusEditThumbUrl")?.value.trim() || "",
+        category: $("bonusEditCategory").value.trim(),
+        duration: $("bonusEditDuration").value.trim(),
+        desc: $("bonusEditDesc").value.trim(),
+        lessons,
+      };
       try {
-        const res = await apiJson(`/api/admin/bonuses/${encodeURIComponent(id)}`, {
+        const url = isNew ? "/api/admin/bonuses" : `/api/admin/bonuses/${encodeURIComponent(id)}`;
+        const res = await apiJson(url, {
           method: "POST",
-          body: JSON.stringify({
-            title: $("bonusEditTitle").value.trim(),
-            videoUrl: $("bonusEditVideoUrl").value.trim(),
-            thumbnailUrl: $("bonusEditThumbUrl")?.value.trim() || "",
-            category: $("bonusEditCategory").value.trim(),
-            duration: $("bonusEditDuration").value.trim(),
-            desc: $("bonusEditDesc").value.trim(),
-            summary: $("bonusEditSummary").value.trim(),
-            resourceUrl: $("bonusEditResourceUrl").value.trim(),
-          }),
+          body: JSON.stringify(payload),
         });
-        notify(res.message || "Materi modul berhasil disimpan.", "success");
+        notify(res.message || "Modul & daftar materi berhasil disimpan.", "success");
         closeBonusEditDrawer();
         await loadMemberDashboard();
       } catch (err) {
         notify(err.message, "error");
       } finally {
         btn.disabled = false;
-        btn.textContent = "Simpan Video";
+        btn.textContent = "Simpan Modul";
       }
     });
 
@@ -1385,6 +1915,19 @@
       const openBonusCard = e.target.closest("[data-open-bonus]");
       if (openBonusCard && !e.target.closest("button, a")) {
         openBonusLesson(openBonusCard.dataset.openBonus);
+        return;
+      }
+
+      const selectLesson = e.target.closest("[data-select-lesson]");
+      if (selectLesson && portalState.activeBonusId) {
+        openBonusLesson(portalState.activeBonusId, selectLesson.dataset.selectLesson);
+        return;
+      }
+
+      const upgradeVipBtn = e.target.closest(".btn-upgrade-academy-vip");
+      if (upgradeVipBtn) {
+        e.stopPropagation();
+        void triggerUpgradeAcademyVip();
         return;
       }
 

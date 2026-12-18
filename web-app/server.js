@@ -1118,6 +1118,43 @@ app.get("/api/member/dashboard", (req, res) => {
   const licenses = licenseStore.listLicensesByUser(uid);
   const orders = orderStore.listOrdersByUser(uid);
   const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
+  const userAcademyTier = isAdmin ? "vip" : orderStore.getUserAcademyTier(uid);
+  const hasAcademyVip = userAcademyTier === "vip";
+  const rawCatalog = orderStore.getCatalog();
+
+  // Strip locked VIP lesson URLs/content for Basic members so VIP content cannot be leaked via API/DevTools
+  const safeBonuses = (rawCatalog.bonuses || []).map((mod) => {
+    const isLockedForUser = !isAdmin && (!hasActiveLicense || (mod.accessTier === "vip" && !hasAcademyVip));
+    const lessons = Array.isArray(mod.lessons) ? mod.lessons : [];
+    const safeLessons = lessons.map((l) =>
+      isLockedForUser
+        ? {
+            id: l.id,
+            title: l.title,
+            type: l.type,
+            duration: l.duration,
+            hasVideo: Boolean(l.videoUrl),
+            hasText: Boolean(l.contentText),
+            downloadCount: Array.isArray(l.downloads) ? l.downloads.length : 0,
+            locked: true,
+          }
+        : {
+            ...l,
+            hasVideo: Boolean(l.videoUrl),
+            hasText: Boolean(l.contentText),
+            downloadCount: Array.isArray(l.downloads) ? l.downloads.length : 0,
+            locked: false,
+          }
+    );
+    return {
+      ...mod,
+      videoUrl: isLockedForUser ? "" : mod.videoUrl,
+      resourceUrl: isLockedForUser ? "" : mod.resourceUrl,
+      locked: isLockedForUser,
+      lessons: safeLessons,
+    };
+  });
+
   res.json({
     ok: true,
     user: {
@@ -1130,12 +1167,64 @@ app.get("/api/member/dashboard", (req, res) => {
       avatarUrl: req.user.avatarUrl || "",
     },
     hasActiveLicense,
+    academyTier: userAcademyTier,
+    hasAcademyVip,
+    academySettings: rawCatalog.academySettings,
     licenses,
     orders,
     lmsCompletedIds: orderStore.getUserLmsProgress(uid),
-    catalog: orderStore.getCatalog(),
+    catalog: {
+      ...rawCatalog,
+      bonuses: safeBonuses,
+    },
     paymentInfo: auth.getPaymentInfo(),
     releases: loadDesktopReleases(),
+  });
+});
+
+app.post("/api/member/academy/upgrade-vip", (req, res) => {
+  const ip = extractClientIp(req);
+  const uid = req.user.userId;
+  const isAdmin = req.user.role === "admin";
+  const userLics = licenseStore.listLicensesByUser(uid);
+  const hasActiveLicense = isAdmin || userLics.some((l) => l.active);
+  if (!hasActiveLicense) {
+    return res.status(403).json({
+      ok: false,
+      message: "Aktifkan minimal 1 lisensi Arva Nexmus terlebih dahulu sebelum upgrade VIP Premium Academy.",
+    });
+  }
+  const existingOrders = orderStore.listOrdersByUser(uid);
+  const upgradeRef =
+    getReferralCodeFromReq(req) ||
+    existingOrders.find((o) => o.referralCode)?.referralCode ||
+    "";
+  const result = orderStore.createAcademyVipUpgradeOrder({
+    userId: uid,
+    userName: req.user.name || req.user.username || "Pelanggan",
+    userEmail: req.user.email || "",
+    userPhone: String(req.body?.phone || existingOrders.find((o) => o.userPhone)?.userPhone || "").trim(),
+    buyerIp: ip,
+    buyerUserAgent: req.get("user-agent") || "",
+    referralCode: upgradeRef,
+    paymentDestination: auth.getPaymentInfo(),
+  });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  const ord = result.order;
+  userData.recordActivity(
+    uid,
+    "system",
+    "Pesanan Upgrade VIP Premium Academy dibuat",
+    `Pesanan ${ord.orderCode} (${ord.planName})`,
+    "info"
+  );
+  res.json({
+    ok: true,
+    existing: Boolean(result.existing),
+    mode: "manual_transfer",
+    order: ord,
+    paymentUrl: `/payment/${encodeURIComponent(ord.orderCode)}`,
+    pdfUrl: `/api/orders/${encodeURIComponent(ord.orderCode)}/agreement.pdf`,
   });
 });
 
@@ -1443,9 +1532,25 @@ app.post("/api/member/bonuses/:id/toggle-complete", (req, res) => {
 
 // ==================== ADMIN ORDERS & PORTAL CONFIG APIs ====================
 
+app.post("/api/admin/bonuses", requireAdmin, (req, res) => {
+  const result = orderStore.createBonusModule(req.body || {});
+  res.json(result);
+});
+
 app.post("/api/admin/bonuses/:id", requireAdmin, (req, res) => {
   const result = orderStore.updateBonusModule(req.params.id, req.body || {});
   if (!result.ok) return res.status(404).json(result);
+  res.json(result);
+});
+
+app.delete("/api/admin/bonuses/:id", requireAdmin, (req, res) => {
+  const result = orderStore.deleteBonusModule(req.params.id);
+  if (!result.ok) return res.status(404).json(result);
+  res.json(result);
+});
+
+app.post("/api/admin/academy/settings", requireAdmin, (req, res) => {
+  const result = orderStore.updateAcademySettings(req.body || {});
   res.json(result);
 });
 
