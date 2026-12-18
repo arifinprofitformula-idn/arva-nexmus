@@ -13,16 +13,17 @@
     {
       "version": "1.0.9",
       "releaseDate": "2026-12-18",
-      "title": "Smart Koneksi VPS, Live Status Akun & NexPool Auto-Reply",
+      "title": "Smart Koneksi VPS, Wizard Masuk/Daftar Muse & Live Status Akun",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.9-portable.exe",
       "fileName": "Arva-Nexmus-1.0.9-portable.exe",
-      "sha256": "808e6430d87cdd27eee1a858fefe1b91b0d7e63f6bfe635e87861db4e70f15d6",
+      "sha256": "8ea398fc09ed23f54854ad4f805d2913cd324488574a650dc0cd2314bea122c8",
       "changes": [
         "Redesign Koneksi VPS dengan Smart Connection Dashboard, visualisasi 3-node, masking IP default dan slide-over pengaturan",
+        "Wizard terpadu Masuk / Daftar Muse native (Email -> OTP -> Identitas otomatis bercabang sesuai status akun) lengkap dengan rekomendasi Gmail",
         "Deteksi otomatis status live akun di Kelola Akun (Siap Pakai Live, Sedang Daftar, Draft, Diblokir) tersinkron real-time ke NexPool",
         "Penyeragaman foto profil akun secara konsisten di Ringkasan, Kelola Akun, dan NexPool",
-        "Peningkatan NexPool auto-send prompt & capture balasan akurat serta klik foto/nama untuk fokus ke browser private"
+        "Peningkatan kecepatan Buka Muse dan NexPool auto-send prompt serta capture balasan akurat"
       ]
     },
     {

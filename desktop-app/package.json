@@ -7,6 +7,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "electron .",
+    "trace": "node scripts/run-trace.js",
     "build:dir": "electron-builder --win dir",
     "build:portable": "electron-builder --win portable",
     "build:release": "node scripts/build-release.js"

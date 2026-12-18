@@ -51,6 +51,23 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     return () => ipcRenderer.removeListener("accounts:changed", handler);
   },
 
+  // Native Guided Signup Wizard APIs
+  signupWizard: {
+    start: (accountId) => ipcRenderer.invoke("signupWizard:start", accountId),
+    submitEmail: (payload) => ipcRenderer.invoke("signupWizard:submitEmail", payload),
+    submitOtp: (payload) => ipcRenderer.invoke("signupWizard:submitOtp", payload),
+    submitIdentity: (payload) => ipcRenderer.invoke("signupWizard:submitIdentity", payload),
+    dismissError: (accountId) => ipcRenderer.invoke("signupWizard:dismissError", accountId),
+    toggleBrowser: (payload) => ipcRenderer.invoke("signupWizard:toggleBrowser", payload),
+    cancel: (accountId) => ipcRenderer.invoke("signupWizard:cancel", accountId),
+    onState: (cb) => {
+      if (typeof cb !== "function") return () => {};
+      const handler = (_event, data) => cb(data);
+      ipcRenderer.on("signupWizard:state", handler);
+      return () => ipcRenderer.removeListener("signupWizard:state", handler);
+    },
+  },
+
   // MusePool Orchestrator & Media Vault APIs
   musepool: {
     getState: () => ipcRenderer.invoke("musepool:getState"),

@@ -407,7 +407,7 @@ function renderAccounts(list, openSet) {
         </div>
         <div class="acc-status-hint">${escapeHtml(liveNote)}</div>
         <div class="acc-email-row">
-          <input class="input acc-email-inp" data-id="${escapeHtml(a.id)}" type="email" value="${escapeHtml(a.email || "")}" placeholder="email@domain.com" />
+          <input class="input acc-email-inp" data-id="${escapeHtml(a.id)}" type="email" value="${escapeHtml(a.email || "")}" placeholder="nama@gmail.com (disarankan Gmail)" />
           <button type="button" class="btn btn-soft-emerald btn-sm btn-save-acc" data-id="${escapeHtml(a.id)}">${icoSave}<span>Simpan</span></button>
         </div>
         <div class="acc-actions">
@@ -936,6 +936,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const openMuse = e.target.closest(".btn-open-muse");
     if (openMuse) {
+      const acc = (state.data?.accounts || []).find((a) => a.id === openMuse.dataset.id);
+      if (acc && acc.status !== "ready" && typeof window.__arvaOpenSignupWizard === "function") {
+        void window.__arvaOpenSignupWizard(acc);
+        return;
+      }
       toast("Membuka jendela Muse terisolasi...");
       const r = await api.openMuseAccount(openMuse.dataset.id);
       toast(r.message);
@@ -943,6 +948,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const openSign = e.target.closest(".btn-open-signup");
     if (openSign) {
+      const acc = (state.data?.accounts || []).find((a) => a.id === openSign.dataset.id);
+      if (acc && typeof window.__arvaOpenSignupWizard === "function") {
+        void window.__arvaOpenSignupWizard(acc);
+        return;
+      }
       toast("Membuka pendaftaran Muse terisolasi...");
       const r = await api.openMuseSignup(openSign.dataset.id);
       toast(r.message);

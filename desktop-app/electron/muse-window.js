@@ -3,6 +3,7 @@ const path = require("path");
 const { BrowserWindow, net } = require("electron");
 const { attachContextMenu } = require("./edit-menu");
 const proxy = require("./proxy-core");
+const flowTracer = require("./flow-tracer");
 
 function resolveMuseIconPath() {
   const candidates = [
@@ -215,42 +216,48 @@ async function probeAnyOpenMuseEgress() {
 }
 
 function loadMainUrl(win, url) {
-  return runExclusiveLoad(
-    () =>
-      new Promise((resolve, reject) => {
-        const wc = win.webContents;
-        if (win.isDestroyed()) return reject(new Error("Jendela sudah ditutup."));
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error("Timeout memuat halaman Muse."));
-        }, 90000);
-        const onFail = (_e, code, desc, failedUrl, isMain) => {
-          if (!isMain) return;
-          // -3 (ERR_ABORTED) sering terjadi saat redirect normal (mis. muse.ai/join -> muse.ai)
-          if (code === -3) return;
-          // Abaikan error data: loading screen
-          if (String(failedUrl || "").startsWith("data:")) return;
-          cleanup();
-          reject(new Error(`${desc || "Gagal memuat halaman"} (${code})`));
-        };
-        const onFinish = () => {
-          const cur = wc.getURL() || "";
-          if (cur.startsWith("data:") || wc.isLoadingMainFrame()) return;
-          cleanup();
-          resolve();
-        };
-        function cleanup() {
-          clearTimeout(timeout);
-          wc.removeListener("did-fail-load", onFail);
-          wc.removeListener("did-finish-load", onFinish);
-          wc.removeListener("did-stop-loading", onFinish);
-        }
-        wc.on("did-fail-load", onFail);
-        wc.on("did-finish-load", onFinish);
-        wc.on("did-stop-loading", onFinish);
-        void wc.loadURL(url);
-      })
-  );
+  return new Promise((resolve, reject) => {
+    const wc = win.webContents;
+    if (win.isDestroyed()) return reject(new Error("Jendela sudah ditutup."));
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error("Timeout memuat halaman Muse."));
+    }, 45000);
+    const onClosed = () => {
+      cleanup();
+      reject(new Error("Jendela ditutup saat memuat halaman."));
+    };
+    const onFail = (_e, code, desc, failedUrl, isMain) => {
+      if (!isMain) return;
+      // -3 (ERR_ABORTED) sering terjadi saat redirect normal (mis. muse.ai/join -> muse.ai)
+      if (code === -3) return;
+      // Abaikan error data: loading screen
+      if (String(failedUrl || "").startsWith("data:")) return;
+      cleanup();
+      reject(new Error(`${desc || "Gagal memuat halaman"} (${code})`));
+    };
+    const onReady = () => {
+      if (win.isDestroyed()) return;
+      const cur = wc.getURL() || "";
+      if (!cur || cur.startsWith("data:") || cur.startsWith("about:")) return;
+      cleanup();
+      resolve();
+    };
+    function cleanup() {
+      clearTimeout(timeout);
+      win.removeListener("closed", onClosed);
+      wc.removeListener("did-fail-load", onFail);
+      wc.removeListener("dom-ready", onReady);
+      wc.removeListener("did-finish-load", onReady);
+      wc.removeListener("did-stop-loading", onReady);
+    }
+    win.once("closed", onClosed);
+    wc.on("did-fail-load", onFail);
+    wc.on("dom-ready", onReady);
+    wc.on("did-finish-load", onReady);
+    wc.on("did-stop-loading", onReady);
+    void wc.loadURL(url);
+  });
 }
 
 function buildLoadingHtml(label, targetUrl, viaProxy) {
@@ -541,17 +548,23 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
   const partition = partitionForAccount(account);
   const existing = openWindows.get(account.id);
   if (existing && !existing.isDestroyed()) {
-    if (!hideWindow) existing.focus();
+    if (!hideWindow) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
+    }
     try {
       await prepareMuseSession(existing.webContents.session);
       const curUrl = existing.webContents.getURL() || "";
       if (reuseWithoutReload && curUrl && isAllowedHttpsUrl(curUrl)) {
         return { ok: true, reused: true, message: `Sesi ${account.label} siap digunakan.` };
       }
-      const egress = await verifyMuseEgress(existing.webContents.session);
-      if (!egress.ok) return { ok: false, message: egress.message };
+      const resolved = await existing.webContents.session.resolveProxy("https://www.muse.ai").catch(() => "");
+      if (!/SOCKS|PROXY/i.test(resolved || "")) {
+        return { ok: false, message: `Jendela Muse diarahkan ${resolved || "DIRECT"}, bukan SOCKS. Putuskan → Hubungkan lagi.` };
+      }
       await loadMainUrl(existing, portalUrl);
-      return { ok: true, museEgress: egress, message: `Muse — ${account.label} dimuat ulang.` };
+      return { ok: true, message: `Muse — ${account.label} dimuat ulang.` };
     } catch {
       if (!existing.isDestroyed()) existing.close();
       openWindows.delete(account.id);
@@ -582,6 +595,7 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
       nodeIntegration: false,
       sandbox: false,
       backgroundThrottling: false,
+      paintWhenInitiallyHidden: true,
       autoplayPolicy: "no-user-gesture-required",
     },
   });
@@ -629,6 +643,7 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
   openWindows.set(account.id, win);
   wireIdleAutoClose(win, account.id);
   wireAccountStatusMonitor(win, account.id);
+  if (flowTracer.isEnabled()) flowTracer.attachToWindow(win, account);
   emitOpenWindowsChange();
 
   try {
@@ -677,6 +692,11 @@ function listOpenAccountIds() {
   return [...openWindows.keys()];
 }
 
+function getOpenWindow(accountId) {
+  const win = openWindows.get(accountId);
+  return win && !win.isDestroyed() ? win : null;
+}
+
 function getRuntimeStats() {
   return {
     openCount: openWindows.size,
@@ -691,6 +711,7 @@ module.exports = {
   closeMuseForAccount,
   closeAllMuseWindows,
   listOpenAccountIds,
+  getOpenWindow,
   getRuntimeStats,
   probeAnyOpenMuseEgress,
   partitionForAccount,

@@ -62,6 +62,7 @@ app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,Media
 
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
+const signupWizard = require("./muse-signup-wizard");
 const musepoolStore = require("./musepool-store");
 const musepoolEngine = require("./musepool-engine");
 const { installEditSupport, attachContextMenu } = require("./edit-menu");
@@ -805,6 +806,31 @@ async function openMuseForAccount(accountId, mode) {
 
 ipcMain.handle("muse:openSignup", async (_e, id) => openMuseForAccount(id, "signup"));
 ipcMain.handle("muse:openAccount", async (_e, id) => openMuseForAccount(id, "home"));
+
+// ==================== NATIVE GUIDED SIGNUP WIZARD IPCs ====================
+signupWizard.setStateEmitter((payload) => {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("signupWizard:state", payload);
+    }
+  } catch {
+    /* ignore */
+  }
+});
+
+ipcMain.handle("signupWizard:start", async (_e, accountId) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  return signupWizard.startWizard(accountId, {
+    onAccountUpdated: (info) => broadcastAccountsChanged(info),
+  });
+});
+ipcMain.handle("signupWizard:submitEmail", async (_e, payload) => signupWizard.submitEmail(payload || {}));
+ipcMain.handle("signupWizard:submitOtp", async (_e, payload) => signupWizard.submitOtp(payload || {}));
+ipcMain.handle("signupWizard:submitIdentity", async (_e, payload) => signupWizard.submitIdentity(payload || {}));
+ipcMain.handle("signupWizard:dismissError", async (_e, accountId) => signupWizard.dismissError(accountId));
+ipcMain.handle("signupWizard:toggleBrowser", async (_e, payload) => signupWizard.toggleBrowser(payload || {}));
+ipcMain.handle("signupWizard:cancel", async (_e, accountId) => signupWizard.cancelWizard(accountId));
 
 ipcMain.handle("muse:closeAll", async () => {
   museWindow.closeAllMuseWindows();
