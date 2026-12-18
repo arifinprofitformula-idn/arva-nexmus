@@ -578,23 +578,32 @@ function loadDesktopReleases() {
     const androidMeta = parsed.android || { version: "1.1.0", fileName: "Arva-Nexmus-Android-1.1.0.apk" };
     const androidAsset = resolveDownloadAsset(androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk", ".apk");
 
+    const extractVer = (fn) => {
+      const m = /(\d+\.\d+\.\d+)/.exec(String(fn || ""));
+      return m ? m[1] : "";
+    };
+    const deskFile = deskAsset.fileName || latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe";
+    const deskVer = (deskAsset.available && extractVer(deskFile)) || latestDeskMeta.version || parsed.latest || "1.0.0";
+    const apkFile = androidAsset.fileName || androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk";
+    const apkVer = (androidAsset.available && extractVer(apkFile)) || androidMeta.version || "1.1.0";
+
     return {
       product: parsed.product || "Arva Nexmus Desktop",
-      latest: parsed.latest || latestDeskMeta.version || "1.0.0",
+      latest: deskVer,
       desktop: {
         ...latestDeskMeta,
-        version: latestDeskMeta.version || parsed.latest || "1.0.0",
-        fileName: deskAsset.fileName || latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe",
-        downloadUrl: deskAsset.url || `/downloads/${encodeURIComponent(latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe")}`,
+        version: deskVer,
+        fileName: deskFile,
+        downloadUrl: deskAsset.url || `/downloads/${encodeURIComponent(deskFile)}`,
         available: deskAsset.available,
         sizeBytes: deskAsset.sizeBytes,
         updatedAt: deskAsset.updatedAt || latestDeskMeta.releaseDate || "",
       },
       android: {
         ...androidMeta,
-        version: androidMeta.version || "1.1.0",
-        fileName: androidAsset.fileName || androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk",
-        downloadUrl: androidAsset.url || `/downloads/${encodeURIComponent(androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk")}`,
+        version: apkVer,
+        fileName: apkFile,
+        downloadUrl: androidAsset.url || `/downloads/${encodeURIComponent(apkFile)}`,
         available: androidAsset.available,
         sizeBytes: androidAsset.sizeBytes,
         updatedAt: androidAsset.updatedAt || androidMeta.releaseDate || "",
