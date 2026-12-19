@@ -1446,20 +1446,30 @@
         android:id="@+id/bottomNavDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/color_border" />
+        android:background="@color/color_border"
+        android:visibility="gone" />
 
-    <!-- Bottom Navigation (Ringkasan, Akun, Koneksi, Lisensi — clean blue/mint indicator, never purple) -->
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottomNav"
+    <!-- Floating Pill Bottom Navigation Dock (Arva Nexmus Midnight Navy + Emerald/Blue) -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/color_surface"
-        app:elevation="0dp"
-        app:itemActiveIndicatorStyle="@style/Widget.ArvaNexmus.BottomNavIndicator"
-        app:itemIconTint="@color/bottom_nav_tint"
-        app:itemTextAppearanceActive="@style/TextAppearance.ArvaNexmus.NavActive"
-        app:itemTextAppearanceInactive="@style/TextAppearance.ArvaNexmus.NavInactive"
-        app:itemTextColor="@color/bottom_nav_tint"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/bottom_nav" />
+        android:paddingHorizontal="14dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="10dp">
+
+        <com.google.android.material.bottomnavigation.BottomNavigationView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_floating_dock"
+            android:elevation="8dp"
+            app:elevation="0dp"
+            app:itemActiveIndicatorStyle="@style/Widget.ArvaNexmus.BottomNavIndicator"
+            app:itemIconTint="@color/bottom_nav_tint"
+            app:itemTextAppearanceActive="@style/TextAppearance.ArvaNexmus.NavActive"
+            app:itemTextAppearanceInactive="@style/TextAppearance.ArvaNexmus.NavInactive"
+            app:itemTextColor="@color/bottom_nav_tint"
+            app:labelVisibilityMode="labeled"
+            app:menu="@menu/bottom_nav" />
+    </FrameLayout>
 </LinearLayout>

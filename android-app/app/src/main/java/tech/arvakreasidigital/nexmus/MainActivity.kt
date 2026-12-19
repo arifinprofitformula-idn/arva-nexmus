@@ -1032,6 +1032,48 @@ class MainActivity : AppCompatActivity() {
         for (acc in filtered) {
             binding.listAllAccounts.addView(buildAccountCardView(acc))
         }
+        binding.listAllAccounts.addView(buildAddAccountPillRow())
+    }
+
+    private fun buildAddAccountPillRow(): View {
+        val dp = resources.displayMetrics.density
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_add_account_row)
+            isClickable = true
+            isFocusable = true
+            setPadding((16 * dp).toInt(), (14 * dp).toInt(), (16 * dp).toInt(), (14 * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (2 * dp).toInt()
+                bottomMargin = (14 * dp).toInt()
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_plus)
+                setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.brand_emerald))
+                layoutParams = LinearLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt()).apply {
+                    marginEnd = (14 * dp).toInt()
+                }
+            })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = "Tambahkan Akun"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_text_primary))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "Ketuk untuk membuat ruang akun Muse baru"
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_text_secondary))
+                })
+            })
+            setOnClickListener { showAccountEditorSheet(editingAccount = null) }
+        }
     }
 
     private fun buildAccountCardView(acc: MuseAccount): View {
@@ -1044,15 +1086,19 @@ class MainActivity : AppCompatActivity() {
 
         cardBinding.tvAccountName.text = acc.label
         val (baseStatus, stColorRes) = when (acc.status) {
-            "ready" -> "● Siap Pakai (Live)" to R.color.brand_emerald
+            "ready" -> "● Aktif" to R.color.brand_emerald
             "registering" -> "● Sedang Daftar" to R.color.color_dot_warn
             "blocked" -> "● Diblokir" to R.color.color_danger_text
             else -> "● Draft" to R.color.color_text_secondary
         }
         val extraTags = buildList {
+            if (acc.lastOpenedAt > 0L) {
+                val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                add("terakhir ${timeFmt.format(java.util.Date(acc.lastOpenedAt))}")
+            }
             if (acc.usagePercent in 0..100) add("${acc.usagePercent}% kuota")
             else if (acc.usageRemainingText.isNotBlank()) add(acc.usageRemainingText)
-            if (acc.autoApprove) add("Auto-Approve")
+            if (acc.autoApprove) add("Auto")
         }
         val stLabel = if (extraTags.isNotEmpty()) "$baseStatus · ${extraTags.joinToString(" · ")}" else baseStatus
         cardBinding.tvAccountStatus.text = stLabel
@@ -1074,6 +1120,7 @@ class MainActivity : AppCompatActivity() {
         cardBinding.btnAccountMore.setOnClickListener { showAccountOptionsSheet(acc) }
 
         cardBinding.btnOpenMuse.setOnClickListener { openMuse(acc, signup = false) }
+        cardBinding.root.setOnClickListener { openMuse(acc, signup = false) }
         return cardBinding.root
     }
 
