@@ -238,6 +238,33 @@
           </div>
         </section>
       </div>
+
+      <!-- INTEGRASI CARDLY.DIGITAL (KARTU VIRTUAL VERIFIKASI MUSE) -->
+      <section class="lic-box" style="margin-top:16px;" aria-labelledby="lpCardCardlyTitle">
+        <div class="lic-pair">
+          <div class="lic-row">
+            <span class="lic-tile is-blue">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
+              </svg>
+            </span>
+            <div>
+              <h2 id="lpCardCardlyTitle" style="margin:0;">Integrasi Cardly.digital (Kartu Virtual)</h2>
+              <div class="lic-sub" style="margin-top:2px;">
+                ${
+                  st.cardlyCfg?.configured
+                    ? `API Key tersimpan terenkripsi (${esc(st.cardlyCfg.maskedKey)})${st.cardlyBalance ? ` · Saldo sewa Rp ${Number(st.cardlyBalance.balance || 0).toLocaleString("id-ID")} · ${st.cardlyBalance.activeCards?.length || 0} kartu aktif` : ""}`
+                    : "Hubungkan API Key Cardly Anda sendiri untuk pengisian otomatis kartu virtual saat verifikasi usia Muse."
+                }
+              </div>
+            </div>
+          </div>
+          <div class="lic-btn-group">
+            <span class="lic-stat ${st.cardlyCfg?.configured ? "is-ok" : "is-warn"}">${st.cardlyCfg?.configured ? "Terhubung" : "Belum diatur"}</span>
+            <button type="button" class="lic-btn" id="lpCardlyConfigBtn">Atur Cardly</button>
+          </div>
+        </div>
+      </section>
     `;
   }
 
@@ -452,6 +479,137 @@
     });
   }
 
+  async function refreshCardlyState() {
+    if (!api?.cardly?.getConfig) return;
+    try {
+      st.cardlyCfg = await api.cardly.getConfig();
+      renderLicensePage();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function openCardlyDrawer(triggerEl) {
+    if (!api?.cardly) return;
+    const cfg = (await api.cardly.getConfig()) || {};
+    st.cardlyCfg = cfg;
+
+    const renderBalanceHtml = (bal) => {
+      if (!bal) return "";
+      if (!bal.ok) {
+        return `<div class="lic-alert is-err" style="margin-top:12px;">${esc(bal.message || "Gagal memeriksa saldo Cardly.")}</div>`;
+      }
+      const cards = Array.isArray(bal.activeCards) ? bal.activeCards : [];
+      return `
+        <div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.28); font-size:12.5px;">
+          <strong style="display:block; margin-bottom:4px;">Terhubung ke Cardly.digital</strong>
+          <div>Saldo Sewa: <strong>Rp ${Number(bal.balance || 0).toLocaleString("id-ID")}</strong> · Biaya terbit: <strong>Rp ${Number(bal.cardPrice || 500).toLocaleString("id-ID")}/kartu</strong></div>
+          <div style="margin-top:4px; opacity:0.85;">Kartu aktif: <strong>${cards.length}</strong>${cards.length ? ` (${cards.slice(0, 3).map((c) => `•••• ${esc(c.last4)}`).join(", ")}${cards.length > 3 ? ", …" : ""})` : ""}</div>
+        </div>`;
+    };
+
+    openDrawer({
+      title: "Integrasi Cardly.digital",
+      triggerEl,
+      focusSelector: "#cardlyApiKeyInp",
+      bodyHtml: `
+        <p style="margin:0 0 14px; font-size:13px; color:var(--text-secondary); line-height:1.55;">
+          Masukkan <strong>API Key</strong> dari <strong>cardly.digital → Dashboard → Developer</strong>. Kunci disimpan terenkripsi lokal di Windows Anda dan tidak pernah dikirim ke server Arva Nexmus.
+        </p>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <label for="cardlyApiKeyInp" style="display:block; font-size:12px; font-weight:600; margin-bottom:5px;">API Key Cardly (${cfg.configured ? `tersimpan: ${esc(cfg.maskedKey)}` : "cdl_live_..."})</label>
+            <input id="cardlyApiKeyInp" type="password" class="input" placeholder="${cfg.configured ? "Kosongkan jika tidak ingin mengganti kunci" : "cdl_live_xxxxxxxxxxxxxxxx"}" autocomplete="off" style="width:100%;" />
+          </div>
+          <div>
+            <label for="cardlyNameInp" style="display:block; font-size:12px; font-weight:600; margin-bottom:5px;">Nama Pemegang Kartu Default</label>
+            <input id="cardlyNameInp" type="text" class="input" placeholder="Contoh: Budi Santoso" value="${esc(cfg.defaultCardholderName || "")}" style="width:100%;" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label for="cardlyZipInp" style="display:block; font-size:12px; font-weight:600; margin-bottom:5px;">Kode Pos (ZIP)</label>
+              <input id="cardlyZipInp" type="text" class="input" placeholder="10001" value="${esc(cfg.defaultZipCode || "10001")}" style="width:100%;" />
+            </div>
+            <div>
+              <label for="cardlyCatInp" style="display:block; font-size:12px; font-weight:600; margin-bottom:5px;">Kategori Kartu</label>
+              <input id="cardlyCatInp" type="text" class="input" placeholder="Advertising & Marketing" value="${esc(cfg.defaultCategory || "Advertising & Marketing")}" style="width:100%;" />
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+            <button type="button" class="lic-btn lic-btn-primary" id="btnCardlySaveTest">Simpan &amp; Cek Saldo</button>
+            ${cfg.configured ? `<button type="button" class="lic-btn" id="btnCardlyCheckOnly">Cek Saldo</button><button type="button" class="lic-btn" id="btnCardlyClearKey" style="color:#dc2626;">Hapus Key</button>` : ""}
+          </div>
+          <div id="cardlyDrawerResult">${renderBalanceHtml(st.cardlyBalance)}</div>
+        </div>
+      `,
+    });
+
+    const dlg = $("licDrawer");
+    const resBox = dlg?.querySelector("#cardlyDrawerResult");
+
+    dlg?.querySelector("#btnCardlySaveTest")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Menyimpan…";
+      try {
+        const apiKey = (dlg.querySelector("#cardlyApiKeyInp")?.value || "").trim();
+        const defaultCardholderName = (dlg.querySelector("#cardlyNameInp")?.value || "").trim();
+        const defaultZipCode = (dlg.querySelector("#cardlyZipInp")?.value || "").trim();
+        const defaultCategory = (dlg.querySelector("#cardlyCatInp")?.value || "").trim();
+
+        const saved = await api.cardly.saveConfig({
+          ...(apiKey ? { apiKey } : {}),
+          defaultCardholderName,
+          defaultZipCode,
+          defaultCategory,
+        });
+        if (!saved?.ok) {
+          if (resBox) resBox.innerHTML = `<div class="lic-alert is-err" style="margin-top:12px;">${esc(saved?.message || "Gagal menyimpan.")}</div>`;
+          return;
+        }
+        st.cardlyCfg = saved.config;
+        if (saved.config?.configured) {
+          btn.textContent = "Mengecek saldo…";
+          const bal = await api.cardly.testAndBalance({});
+          st.cardlyBalance = bal;
+          if (resBox) resBox.innerHTML = renderBalanceHtml(bal);
+          if (bal?.ok) showToast("Cardly berhasil terhubung & saldo terverifikasi!");
+        } else {
+          showToast("Pengaturan Cardly disimpan.");
+        }
+        renderLicensePage();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan & Cek Saldo";
+      }
+    });
+
+    dlg?.querySelector("#btnCardlyCheckOnly")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Mengecek…";
+      try {
+        const bal = await api.cardly.testAndBalance({});
+        st.cardlyBalance = bal;
+        if (resBox) resBox.innerHTML = renderBalanceHtml(bal);
+        renderLicensePage();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Cek Saldo";
+      }
+    });
+
+    dlg?.querySelector("#btnCardlyClearKey")?.addEventListener("click", async () => {
+      if (!confirm("Hapus API Key Cardly dari perangkat ini?")) return;
+      const r = await api.cardly.clearKey();
+      st.cardlyCfg = r?.config || { configured: false };
+      st.cardlyBalance = null;
+      showToast("API Key Cardly dihapus dari perangkat.");
+      dlg.close();
+      renderLicensePage();
+    });
+  }
+
   // ==================== HOOKS FROM APP.JS ====================
   function onAppState(d) {
     st.appState = d;
@@ -496,6 +654,8 @@
 
         if (btn.id === "lpDetailBtn") {
           openLicenseDetailDrawer(btn);
+        } else if (btn.id === "lpCardlyConfigBtn") {
+          void openCardlyDrawer(btn);
         } else if (btn.id === "lpHistoryBtn") {
           openHistoryDrawer(btn);
         } else if (btn.id === "lpWorkspaceMenuBtn") {
@@ -544,11 +704,18 @@
   window.__arvaLicenseOnState = onAppState;
   window.__arvaLicenseOnUpdate = onUpdateState;
   window.__arvaLicenseOnProgress = onUpdateProgress;
-  window.__arvaOnShowLicense = () => renderLicensePage();
+  window.__arvaOnShowLicense = () => {
+    void refreshCardlyState();
+    renderLicensePage();
+  };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bindEvents);
+    document.addEventListener("DOMContentLoaded", () => {
+      bindEvents();
+      void refreshCardlyState();
+    });
   } else {
     bindEvents();
+    void refreshCardlyState();
   }
 })();

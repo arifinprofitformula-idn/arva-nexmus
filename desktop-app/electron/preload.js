@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     submitEmail: (payload) => ipcRenderer.invoke("signupWizard:submitEmail", payload),
     submitOtp: (payload) => ipcRenderer.invoke("signupWizard:submitOtp", payload),
     submitIdentity: (payload) => ipcRenderer.invoke("signupWizard:submitIdentity", payload),
+    chooseMetaAccount: (payload) => ipcRenderer.invoke("signupWizard:chooseMetaAccount", payload),
+    verifyAgeWithCardly: (payload) => ipcRenderer.invoke("signupWizard:verifyAgeWithCardly", payload),
     dismissError: (accountId) => ipcRenderer.invoke("signupWizard:dismissError", accountId),
     toggleBrowser: (payload) => ipcRenderer.invoke("signupWizard:toggleBrowser", payload),
     cancel: (accountId) => ipcRenderer.invoke("signupWizard:cancel", accountId),
@@ -68,6 +70,14 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
       ipcRenderer.on("signupWizard:state", handler);
       return () => ipcRenderer.removeListener("signupWizard:state", handler);
     },
+  },
+
+  // Cardly.digital Virtual Card Integration APIs (Encrypted Locally)
+  cardly: {
+    getConfig: () => ipcRenderer.invoke("cardly:getConfig"),
+    saveConfig: (payload) => ipcRenderer.invoke("cardly:saveConfig", payload),
+    clearKey: () => ipcRenderer.invoke("cardly:clearKey"),
+    testAndBalance: (payload) => ipcRenderer.invoke("cardly:testAndBalance", payload || {}),
   },
 
   // MusePool Orchestrator & Media Vault APIs

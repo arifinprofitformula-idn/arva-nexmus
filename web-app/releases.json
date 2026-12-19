@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.11",
+  "latest": "1.0.13",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,35 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.13",
+      "releaseDate": "2026-12-19",
+      "title": "Integrasi Cardly.digital (Kartu Virtual Otomatis untuk Verifikasi Usia Muse)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.13-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.13-portable.exe",
+      "sha256": "f68e0edd297cc1c8e12074c33cb060d6720f3eabc97c6431dc8a6808990f7166",
+      "changes": [
+        "Integrasi resmi Cardly.digital API v1 per pengguna di menu Lisensi & Pengaturan dengan enkripsi API Key lokal Windows DPAPI (safeStorage)",
+        "Cek Saldo Sewa (Rp), biaya terbit kartu, dan daftar kartu virtual Visa aktif langsung dari aplikasi Desktop",
+        "Verifikasi Otomatis dengan Cardly pada layar Confirm your age Muse: terbitkan kartu baru atau pilih kartu aktif, ambil PAN/Expiry/CVV aman di memori, dan isi otomatis ke formulir kartu Meta (termasuk iframe pembayaran)",
+        "Mencakup dukungan native Akun Meta Ditemukan (Continue / Create new account) & deteksi instan Verifikasi Usia"
+      ]
+    },
+    {
+      "version": "1.0.12",
+      "releaseDate": "2026-12-19",
+      "title": "Dukungan Native Akun Meta Ditemukan & Deteksi Cepat Verifikasi Usia",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.12-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.12-portable.exe",
+      "sha256": "d94bf41aa9ce008b3b5284dfa5fdf1711c370de83a81e4261b83b414063a6c5b",
+      "changes": [
+        "Menampilkan layar native 'Akun Meta Ditemukan' di popup Arva Nexmus (tanpa perlu buka browser) saat Meta mendeteksi akun terkait email, lengkap dengan tombol Lanjutkan dengan Akun Ini & Buat Akun Baru",
+        "Deteksi instan layar 'Confirm your age' (Verifikasi Usia Meta) yang langsung menampilkan panduan jelas dan memunculkan jendela Muse secara otomatis tanpa menunggu 15 detik",
+        "Setelah verifikasi usia selesai dan masuk ke chat Muse, status akun otomatis diperbarui menjadi Siap Pakai (Live)"
+      ]
+    },
     {
       "version": "1.0.11",
       "releaseDate": "2026-12-19",

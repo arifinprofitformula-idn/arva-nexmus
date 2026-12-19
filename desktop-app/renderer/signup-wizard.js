@@ -31,14 +31,24 @@
   const wz = {
     accountId: "",
     accountLabel: "",
-    step: "idle", // loading | email | otp | birthday | identity | submitting | error_modal | captcha | ready | fatal | closed
+    step: "idle", // loading | email | otp | meta_continue | birthday | identity | age_confirm | submitting | error_modal | captcha | ready | fatal | closed
     message: "",
     inlineError: "",
     errorTitle: "",
     errorDetail: "",
+    metaAccountInfo: "",
+    hasCreateNew: true,
     loadingSlow: false,
     browserVisible: false,
     busy: false,
+    cardlyLoaded: false,
+    cardlyConfigured: false,
+    cardlyBalance: null,
+    cardlyCards: [],
+    cardlySelectedId: "", // "" = create new card automatically
+    cardlyStatus: "",
+    cardlyResultMsg: "",
+    cardlyResultOk: false,
     draft: {
       email: "",
       otp: "",
@@ -53,7 +63,7 @@
   function stepIndex(step) {
     if (step === "email" || step === "loading") return 1;
     if (step === "otp") return 2;
-    if (step === "birthday" || step === "identity" || step === "error_modal") return 3;
+    if (step === "meta_continue" || step === "birthday" || step === "identity" || step === "age_confirm" || step === "error_modal") return 3;
     if (step === "ready") return 4;
     return 1;
   }
@@ -84,6 +94,82 @@
                  </div>`
               : ""
           }
+        </div>
+      `;
+    } else if (wz.step === "meta_continue") {
+      const detectedEmail = wz.metaAccountInfo || wz.draft.email || "Akun Meta Anda";
+      bodyHtml = `
+        <h4 class="sw-title">Akun Meta Ditemukan</h4>
+        <p class="sw-desc" style="margin-top:4px; margin-bottom:14px;">Meta menemukan akun yang sudah terhubung dengan informasi Anda. Anda dapat langsung menggunakan Muse dengan akun ini atau membuat akun baru.</p>
+        ${wz.inlineError ? `<div class="sw-alert is-err" style="margin-bottom:12px;">${esc(wz.inlineError)}</div>` : ""}
+        <div class="sw-tip" style="margin-bottom:16px; align-items:center;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <div>
+            <strong>${esc(detectedEmail)}</strong><br/>
+            <span style="opacity:0.85;">Akun Meta terdeteksi · 1 profil akan mendapat akses ke Muse</span>
+          </div>
+        </div>
+        <div class="sw-actions" style="flex-wrap:wrap;">
+          ${
+            wz.hasCreateNew
+              ? `<button type="button" class="sw-btn sw-btn-secondary" id="swMetaCreateNewBtn" ${wz.busy ? "disabled" : ""}>Buat Akun Baru</button>`
+              : `<button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Batal</button>`
+          }
+          <button type="button" class="sw-btn sw-btn-primary" id="swMetaContinueBtn" ${wz.busy ? "disabled" : ""}>${wz.busy ? "Melanjutkan…" : "Lanjutkan dengan Akun Ini"}</button>
+        </div>
+      `;
+    } else if (wz.step === "age_confirm") {
+      const cardlySection = wz.cardlyConfigured
+        ? `
+          <div style="margin:12px 0 14px; padding:12px 14px; border-radius:12px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.28);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <strong style="font-size:13px;">Verifikasi Otomatis via Cardly.digital</strong>
+              ${
+                wz.cardlyBalance
+                  ? `<span style="font-size:11.5px; opacity:0.85;">Saldo: Rp ${Number(wz.cardlyBalance.balance || 0).toLocaleString("id-ID")}</span>`
+                  : ""
+              }
+            </div>
+            <div class="sw-field" style="margin-bottom:10px;">
+              <label for="swCardlySel" style="font-size:12px;">Pilih sumber kartu virtual Visa</label>
+              <select id="swCardlySel" class="sw-select" ${wz.busy ? "disabled" : ""}>
+                <option value="" ${!wz.cardlySelectedId ? "selected" : ""}>Buat kartu baru otomatis${wz.cardlyBalance?.cardPrice ? ` (Rp ${Number(wz.cardlyBalance.cardPrice).toLocaleString("id-ID")})` : ""}</option>
+                ${(wz.cardlyCards || [])
+                  .map(
+                    (c) =>
+                      `<option value="${esc(c.id)}" ${wz.cardlySelectedId === c.id ? "selected" : ""}>Kartu aktif · ${esc(String(c.brand || "Visa").toUpperCase())} •••• ${esc(c.last4)} (${esc(c.title || c.id)})</option>`
+                  )
+                  .join("")}
+              </select>
+            </div>
+            ${wz.cardlyStatus ? `<div style="font-size:12px; color:#047857; margin-bottom:8px;">${esc(wz.cardlyStatus)}</div>` : ""}
+            ${
+              wz.cardlyResultMsg
+                ? `<div class="sw-alert ${wz.cardlyResultOk ? "is-ok" : "is-err"}" style="margin-bottom:8px;">${esc(wz.cardlyResultMsg)}</div>`
+                : ""
+            }
+            <button type="button" class="sw-btn sw-btn-emerald" id="swCardlyVerifyBtn" style="width:100%;" ${wz.busy ? "disabled" : ""}>
+              ${wz.busy ? "Memproses Kartu Cardly…" : "Verifikasi Otomatis dengan Cardly"}
+            </button>
+          </div>
+        `
+        : `
+          <div class="sw-tip" style="margin-bottom:14px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <div><strong>Ingin isi kartu otomatis?</strong> Hubungkan API Key <strong>Cardly.digital</strong> di menu <em>Lisensi &amp; Pengaturan</em>.</div>
+          </div>
+        `;
+
+      bodyHtml = `
+        <h4 class="sw-title">Verifikasi Usia Diperlukan oleh Meta</h4>
+        <div class="sw-alert is-warn" style="margin-bottom:12px;">
+          Meta meminta konfirmasi usia (Video Selfie, Foto ID, Kartu Kredit, atau tautkan Instagram/Facebook). Anda dapat menggunakan <strong>Cardly.digital</strong> otomatis di bawah atau selesaikan langsung di jendela Muse.
+        </div>
+        ${cardlySection}
+        <p class="sw-desc" style="margin-bottom:14px;">Setelah verifikasi selesai dan masuk ke halaman chat Muse, wizard akan otomatis menandai akun ini <strong>Siap Pakai (Live)</strong>.</p>
+        <div class="sw-actions">
+          <button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Tutup Wizard</button>
+          <button type="button" class="sw-btn sw-btn-primary" id="swShowBrowserErr">Fokus ke Jendela Muse</button>
         </div>
       `;
     } else if (wz.step === "birthday") {
@@ -343,6 +429,60 @@
       }
     });
 
+    dlg.querySelector("#swCardlySel")?.addEventListener("change", (ev) => {
+      wz.cardlySelectedId = String(ev.target?.value || "");
+    });
+
+    dlg.querySelector("#swCardlyVerifyBtn")?.addEventListener("click", async () => {
+      if (wz.busy || !api?.signupWizard?.verifyAgeWithCardly) return;
+      wz.busy = true;
+      wz.cardlyResultMsg = "";
+      wz.cardlyStatus = "Menyiapkan kartu virtual Cardly…";
+      renderWizard();
+      try {
+        const r = await api.signupWizard.verifyAgeWithCardly({
+          accountId: wz.accountId,
+          cardId: wz.cardlySelectedId || "",
+        });
+        wz.cardlyResultOk = Boolean(r?.ok);
+        wz.cardlyResultMsg = r?.message || (r?.ok ? "Kartu berhasil diterapkan." : "Gagal memproses kartu Cardly.");
+        wz.cardlyStatus = "";
+      } catch (err) {
+        wz.cardlyResultOk = false;
+        wz.cardlyResultMsg = String(err?.message || err || "Gagal memproses kartu Cardly.");
+        wz.cardlyStatus = "";
+      } finally {
+        wz.busy = false;
+        renderWizard();
+      }
+    });
+
+    dlg.querySelector("#swMetaContinueBtn")?.addEventListener("click", async () => {
+      if (wz.busy) return;
+      wz.busy = true;
+      wz.inlineError = "";
+      renderWizard();
+      const r = await api.signupWizard.chooseMetaAccount({ accountId: wz.accountId, action: "continue" });
+      wz.busy = false;
+      if (!r?.ok) {
+        wz.inlineError = r?.message || "Gagal melanjutkan dengan akun Meta.";
+        renderWizard();
+      }
+    });
+
+    dlg.querySelector("#swMetaCreateNewBtn")?.addEventListener("click", async () => {
+      if (wz.busy) return;
+      wz.busy = true;
+      wz.inlineError = "";
+      renderWizard();
+      const r = await api.signupWizard.chooseMetaAccount({ accountId: wz.accountId, action: "create_new" });
+      wz.busy = false;
+      if (!r?.ok) {
+        wz.inlineError = r?.message || "Gagal memilih buat akun baru.";
+        renderWizard();
+      }
+    });
+
     dlg.querySelector("#swFormBirthday")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (wz.busy) return;
@@ -406,6 +546,11 @@
     wz.errorDetail = "";
     wz.browserVisible = false;
     wz.busy = false;
+    wz.cardlyLoaded = false;
+    wz.cardlyStatus = "";
+    wz.cardlyResultMsg = "";
+    wz.cardlyResultOk = false;
+    wz.cardlySelectedId = "";
     wz.draft = {
       email: account.email || "",
       otp: "",
@@ -445,10 +590,27 @@
         wz.inlineError = payload.inlineError || "";
         wz.errorTitle = payload.errorTitle || "";
         wz.errorDetail = payload.errorDetail || "";
+        wz.metaAccountInfo = payload.metaAccountInfo || "";
+        wz.hasCreateNew = payload.hasCreateNew !== false;
         wz.loadingSlow = Boolean(payload.loadingSlow);
+        if (payload.cardlyStatus !== undefined) wz.cardlyStatus = payload.cardlyStatus || "";
         if (payload.browserVisible !== undefined) wz.browserVisible = Boolean(payload.browserVisible);
         if (payload.email && !wz.draft.email) wz.draft.email = payload.email;
         if (prevStep !== wz.step) wz.busy = false;
+        if (wz.step === "age_confirm" && !wz.cardlyLoaded && api?.cardly?.getConfig) {
+          wz.cardlyLoaded = true;
+          void api.cardly.getConfig().then(async (cfg) => {
+            wz.cardlyConfigured = Boolean(cfg?.configured);
+            if (wz.cardlyConfigured && api.cardly.testAndBalance) {
+              const bal = await api.cardly.testAndBalance({});
+              if (bal?.ok) {
+                wz.cardlyBalance = bal;
+                wz.cardlyCards = bal.activeCards || [];
+              }
+            }
+            renderWizard();
+          });
+        }
         renderWizard();
       });
     }

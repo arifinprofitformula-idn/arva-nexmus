@@ -15,6 +15,7 @@
 const museWindow = require("./muse-window");
 const proxy = require("./proxy-core");
 const accounts = require("./accounts-store");
+const cardly = require("./cardly-client");
 
 const activeSessions = new Map(); // accountId -> { timer, lastJson, email, browserVisible }
 let stateEmitter = () => {};
@@ -161,6 +162,28 @@ async function probeWizardState(win) {
       const hasYearField = dropdownEls.some((el) => /\byear\b/i.test(String(el.getAttribute("aria-label") || el.innerText || "")));
       const hasBirthdayOnly = Boolean(!hasFirstName && !hasLastName && (hasBirthdayHeading || (hasMonthField && hasDayField && hasYearField)));
 
+      // Detect "Continue with your Meta Account" screen
+      const bodyTextSample = clean(document.body?.innerText || "", 600);
+      const hasMetaContinueHeading =
+        headings.some((h) => /continue with your meta account|use muse with your existing account/i.test(h)) ||
+        /we found a meta account associated with your info/i.test(bodyTextSample);
+      const hasContinueBtn = visibleButtons.some((b) => /^continue$/i.test(b.text));
+      const hasCreateNewBtn = Array.from(document.querySelectorAll("button, a, [role='button']"))
+        .filter(isVisible)
+        .some((el) => /create new account/i.test(clean(el.innerText, 60)));
+      const hasMetaContinue = Boolean(hasMetaContinueHeading && hasContinueBtn && !hasEmailInput && !hasOtpInput && !hasFirstName);
+      let metaAccountInfo = "";
+      if (hasMetaContinue) {
+        const emailMatch = bodyTextSample.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+        metaAccountInfo = emailMatch ? emailMatch[0] : "";
+      }
+
+      // Detect "Confirm your age" verification screen (Video selfie / Upload ID / Credit card / IG / FB)
+      const hasAgeConfirm = Boolean(
+        headings.some((h) => /confirm your age|verify your age/i.test(h)) ||
+        /take a video selfie|upload id photos|choose a secure way to confirm your age/i.test(bodyTextSample)
+      );
+
       // Live chat composer detection (same logic as muse-window live status)
       const composerCandidates = Array.from(document.querySelectorAll(
         'textarea, [contenteditable="true"], [role="textbox"], input[type="text"], input:not([type])'
@@ -188,6 +211,10 @@ async function probeWizardState(win) {
         hasFirstName,
         hasLastName,
         hasBirthdayOnly,
+        hasMetaContinue,
+        hasCreateNewBtn,
+        metaAccountInfo,
+        hasAgeConfirm,
         hasChatComposer,
       };
     })()`, true);
@@ -201,7 +228,14 @@ async function probeWizardState(win) {
       };
     }
 
-    if (snap.hasChatComposer && !snap.hasEmailInput && !snap.hasOtpInput && !snap.hasFirstName && !snap.hasBirthdayOnly) {
+    if (snap.hasAgeConfirm) {
+      return {
+        step: "age_confirm",
+        message: "Meta meminta verifikasi usia (Video Selfie, Foto ID, Kartu Kredit, atau tautkan Instagram/Facebook). Selesaikan langsung pada jendela Muse yang ditampilkan.",
+      };
+    }
+
+    if (snap.hasChatComposer && !snap.hasEmailInput && !snap.hasOtpInput && !snap.hasFirstName && !snap.hasBirthdayOnly && !snap.hasMetaContinue) {
       return {
         step: "ready",
         message: "Akun Muse berhasil terdaftar dan sudah live! Siap digunakan di NexPool.",
@@ -213,7 +247,7 @@ async function probeWizardState(win) {
         step: "error_modal",
         errorTitle: snap.errorHeading,
         errorDetail: snap.errorDetail || snap.errorHeading,
-        underlyingStep: snap.hasFirstName ? "identity" : snap.hasBirthdayOnly ? "birthday" : snap.hasOtpInput ? "otp" : "email",
+        underlyingStep: snap.hasFirstName ? "identity" : snap.hasBirthdayOnly ? "birthday" : snap.hasMetaContinue ? "meta_continue" : snap.hasOtpInput ? "otp" : "email",
       };
     }
 
@@ -225,6 +259,16 @@ async function probeWizardState(win) {
           : /creating/i.test(snap.submittingText)
             ? "Membuat akun Muse Anda…"
             : "Memproses ke server Muse…",
+      };
+    }
+
+    if (snap.hasMetaContinue) {
+      return {
+        step: "meta_continue",
+        metaAccountInfo: snap.metaAccountInfo || "",
+        hasCreateNew: Boolean(snap.hasCreateNewBtn),
+        inlineError: snap.inlineError || "",
+        message: "Meta menemukan akun yang terhubung dengan email Anda. Pilih lanjutkan dengan akun tersebut atau buat akun baru.",
       };
     }
 
@@ -342,8 +386,8 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
     } else {
       sess.loadingSince = 0;
     }
-    // If CAPTCHA appears, automatically reveal the browser window so user solves it directly
-    if (st.step === "captcha" && !sess.browserVisible) {
+    // If CAPTCHA or Meta age verification appears, automatically reveal the browser window so user completes it directly
+    if ((st.step === "captcha" || st.step === "age_confirm") && !sess.browserVisible) {
       try {
         win.show();
         win.focus();
@@ -587,6 +631,231 @@ async function submitIdentity({ accountId, firstName, lastName, month, day, year
   }
 }
 
+async function chooseMetaAccount({ accountId, action = "continue" }) {
+  const win = getMuseWindowForAccount(accountId);
+  if (!win || win.isDestroyed()) return { ok: false, message: "Sesi pendaftaran tidak aktif." };
+  try {
+    const isCreateNew = String(action || "").toLowerCase() === "create_new";
+    const clicked = isCreateNew
+      ? await clickButtonByText(win, "create new account", { selector: "button, a, [role='button']" })
+      : await clickButtonByText(win, "^continue$", { selector: 'button[type="submit"], button, [role="button"]' });
+    if (!clicked?.ok) {
+      return {
+        ok: false,
+        message: isCreateNew
+          ? "Tombol 'Create new account' tidak ditemukan di halaman Muse."
+          : "Tombol 'Continue' tidak ditemukan di halaman Muse.",
+      };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: String(e?.message || e) };
+  }
+}
+
+async function fillCreditCardAcrossFrames(win, { pan, expiry, cvv, cardholderName, zipCode }) {
+  if (!win || win.isDestroyed()) throw new Error("Jendela Muse sudah ditutup.");
+  const wc = win.webContents;
+  const frames = (wc.mainFrame && Array.isArray(wc.mainFrame.framesInSubtree))
+    ? wc.mainFrame.framesInSubtree
+    : [wc.mainFrame].filter(Boolean);
+
+  const [expMonthRaw, expYearRaw] = String(expiry || "").split("/");
+  const expMonth = String(expMonthRaw || "").trim().padStart(2, "0");
+  const expYear2 = String(expYearRaw || "").trim().slice(-2);
+  const expYear4 = expYear2 ? `20${expYear2}` : "";
+  const expMmYy = expMonth && expYear2 ? `${expMonth}/${expYear2}` : String(expiry || "");
+  const cleanPan = String(pan || "").replace(/\s+/g, "");
+  const cleanCvv = String(cvv || "").trim();
+  const cleanName = String(cardholderName || "").trim();
+  const cleanZip = String(zipCode || "").trim();
+
+  const filled = { pan: false, expiry: false, cvv: false, name: false, zip: false };
+
+  for (const frame of frames) {
+    if (!frame || frame.isDestroyed()) continue;
+    try {
+      const res = await frame.executeJavaScript(`(() => {
+        const isVisible = (el) => {
+          if (!el) return false;
+          const st = window.getComputedStyle(el);
+          if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 4 && r.height > 4;
+        };
+        const setInput = (el, val) => {
+          if (!el || !val) return false;
+          el.scrollIntoView({ block: "center" });
+          el.focus();
+          el.click();
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+          if (setter) setter.call(el, val);
+          else el.value = val;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          el.dispatchEvent(new Event("blur", { bubbles: true }));
+          return true;
+        };
+        const metaOf = (el) => [
+          el.getAttribute("autocomplete"),
+          el.getAttribute("name"),
+          el.getAttribute("id"),
+          el.getAttribute("placeholder"),
+          el.getAttribute("aria-label"),
+          el.closest("label")?.innerText,
+        ].filter(Boolean).join(" ").toLowerCase();
+
+        const inputs = Array.from(document.querySelectorAll("input")).filter((el) => {
+          const t = String(el.type || "text").toLowerCase();
+          return isVisible(el) && !el.disabled && !el.readOnly && ["text", "tel", "number", "password", ""].includes(t);
+        });
+        if (!inputs.length) return { pan: false, expiry: false, cvv: false, name: false, zip: false };
+
+        const out = { pan: false, expiry: false, cvv: false, name: false, zip: false };
+
+        const panEl = inputs.find((el) => /cc-number|card.?number|nomor kartu|cardnumber|pan|1234/.test(metaOf(el)));
+        if (panEl && ${JSON.stringify(cleanPan)}) {
+          out.pan = setInput(panEl, ${JSON.stringify(cleanPan)});
+        }
+
+        const expCombinedEl = inputs.find((el) => /cc-exp(?!-)|expir|mm\s*\/\s*yy|valid thru|masa berlaku/.test(metaOf(el)));
+        if (expCombinedEl && ${JSON.stringify(expMmYy)}) {
+          out.expiry = setInput(expCombinedEl, ${JSON.stringify(expMmYy)});
+        } else {
+          const expMEl = inputs.find((el) => /cc-exp-month|exp.?month|bulan/.test(metaOf(el)));
+          const expYEl = inputs.find((el) => /cc-exp-year|exp.?year|tahun/.test(metaOf(el)));
+          let okM = false, okY = false;
+          if (expMEl && ${JSON.stringify(expMonth)}) okM = setInput(expMEl, ${JSON.stringify(expMonth)});
+          if (expYEl && ${JSON.stringify(expYear2)}) {
+            const maxLen = Number(expYEl.getAttribute("maxlength") || 0);
+            okY = setInput(expYEl, maxLen === 4 ? ${JSON.stringify(expYear4)} : ${JSON.stringify(expYear2)});
+          }
+          if (okM && okY) out.expiry = true;
+        }
+
+        const cvvEl = inputs.find((el) => /cc-csc|cvv|cvc|security.?code|kode keamanan/.test(metaOf(el)));
+        if (cvvEl && ${JSON.stringify(cleanCvv)}) {
+          out.cvv = setInput(cvvEl, ${JSON.stringify(cleanCvv)});
+        }
+
+        const nameEl = inputs.find((el) => /cc-name|cardholder|name on card|nama di kartu/.test(metaOf(el)));
+        if (nameEl && ${JSON.stringify(cleanName)}) {
+          out.name = setInput(nameEl, ${JSON.stringify(cleanName)});
+        }
+
+        const zipEl = inputs.find((el) => /postal|zip|kode pos/.test(metaOf(el)));
+        if (zipEl && ${JSON.stringify(cleanZip)}) {
+          out.zip = setInput(zipEl, ${JSON.stringify(cleanZip)});
+        }
+
+        return out;
+      })()`, true);
+
+      if (res) {
+        if (res.pan) filled.pan = true;
+        if (res.expiry) filled.expiry = true;
+        if (res.cvv) filled.cvv = true;
+        if (res.name) filled.name = true;
+        if (res.zip) filled.zip = true;
+      }
+    } catch {
+      /* ignore cross-origin destroyed frame */
+    }
+  }
+  return filled;
+}
+
+async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = "", zipCode = "" } = {}) {
+  const win = getMuseWindowForAccount(accountId);
+  if (!win || win.isDestroyed()) return { ok: false, message: "Sesi pendaftaran Muse tidak aktif." };
+  const account = accounts.listAccounts().find((a) => a.id === accountId);
+  const cfg = cardly.getPublicConfig();
+  if (!cfg.configured) {
+    return { ok: false, message: "API Key Cardly belum diatur. Simpan API Key di menu Lisensi & Pengaturan." };
+  }
+
+  const sess = activeSessions.get(accountId);
+  const emitProgress = (msg) => {
+    stateEmitter({
+      accountId,
+      accountLabel: account?.label || "Akun Muse",
+      email: sess?.email || account?.email || "",
+      browserVisible: Boolean(sess?.browserVisible),
+      step: "age_confirm",
+      cardlyStatus: msg,
+    });
+  };
+
+  // Step 1: Provision or reuse Cardly virtual Visa card & reveal details in memory
+  const provisioned = await cardly.provisionAndRevealCard({
+    accountLabel: account?.label || accountId,
+    cardId,
+    onProgress: emitProgress,
+  });
+  if (!provisioned.ok) {
+    return { ok: false, message: provisioned.message || "Gagal menyiapkan kartu virtual Cardly." };
+  }
+
+  // Record non-sensitive card reference on account profile (never PAN/CVV!)
+  accounts.updateAccount(accountId, {
+    cardlyCardId: provisioned.cardId,
+    cardlyLast4: provisioned.last4,
+    cardlyAssignedAt: new Date().toISOString(),
+  });
+
+  // Step 2: Click "Use a credit card" on Muse if still on Confirm your age screen
+  emitProgress(`Kartu Visa •••• ${provisioned.last4} siap. Membuka formulir kartu di Muse…`);
+  await clickButtonByText(win, "use a credit card|credit card", { selector: "button, [role='button'], a, div" });
+
+  // Wait up to 12 seconds for credit card inputs to render (main frame or payment iframe)
+  let filled = { pan: false, expiry: false, cvv: false, name: false, zip: false };
+  const waitStart = Date.now();
+  while (Date.now() - waitStart < 12000) {
+    await sleep(900);
+    filled = await fillCreditCardAcrossFrames(win, {
+      pan: provisioned.pan,
+      expiry: provisioned.expiry,
+      cvv: provisioned.cvv,
+      cardholderName: cardholderName || cfg.defaultCardholderName || account?.label || "Arva Member",
+      zipCode: zipCode || cfg.defaultZipCode || "10001",
+    });
+    if (filled.pan || filled.cvv || filled.expiry) break;
+  }
+
+  // Reveal browser window so user can see verification result / complete 3DS if Meta requests it
+  try {
+    win.show();
+    win.focus();
+    if (sess) sess.browserVisible = true;
+  } catch {}
+
+  let submitted = false;
+  if (filled.pan && filled.expiry && filled.cvv) {
+    emitProgress(`Data kartu Visa •••• ${provisioned.last4} terisi otomatis. Mengirim verifikasi…`);
+    await sleep(450);
+    const clk = await clickButtonByText(win, "^(confirm|save|submit|continue|verify|add card|next)$", {
+      selector: 'button[type="submit"], button, [role="button"]',
+      requireEnabled: true,
+    });
+    submitted = Boolean(clk?.ok);
+  }
+
+  const filledCount = [filled.pan, filled.expiry, filled.cvv].filter(Boolean).length;
+  return {
+    ok: true,
+    cardId: provisioned.cardId,
+    last4: provisioned.last4,
+    filledFields: filled,
+    submitted,
+    message:
+      filledCount === 3
+        ? submitted
+          ? `Kartu Cardly Visa •••• ${provisioned.last4} berhasil diisi & dikirim otomatis! Jika Meta meminta 3DS, selesaikan di jendela Muse.`
+          : `Kartu Cardly Visa •••• ${provisioned.last4} berhasil diisi otomatis. Klik tombol Konfirmasi/Simpan di jendela Muse untuk menyelesaikan.`
+        : `Kartu Cardly Visa •••• ${provisioned.last4} berhasil diterbitkan, namun sebagian kolom kartu Meta berada di iframe terproteksi (${filledCount}/3 terisi). Periksa jendela Muse untuk melengkapi.`,
+  };
+}
+
 async function dismissError(accountId) {
   const win = getMuseWindowForAccount(accountId);
   if (!win || win.isDestroyed()) return { ok: false };
@@ -620,6 +889,8 @@ module.exports = {
   submitEmail,
   submitOtp,
   submitIdentity,
+  chooseMetaAccount,
+  verifyAgeWithCardly,
   dismissError,
   toggleBrowser,
   cancelWizard,

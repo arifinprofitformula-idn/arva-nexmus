@@ -5,6 +5,28 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.13] — 2026-12-19
+
+### Pembaruan Arva Nexmus Desktop v1.0.13
+- fix(desktop): dukung layar native Tanggal Lahir terpisah pada wizard pendaftaran Muse (v1.0.11)
+- fix(checkout): gunakan auth.getSession & try/catch pada check-discount
+- fix(scalev): izinkan headless checkout_context_unavailable saat validasi kupon
+- fix(scalev): kirim discount_code & discount_code_discount agar kuota kupon Scalev ikut berkurang
+- feat(android-trust): hapus REQUEST_INSTALL_PACKAGES & tambah panel verifikasi Play Protect di /app#install
+
+- **File:** `Arva-Nexmus-1.0.13-portable.exe`
+- **SHA-256:** `f68e0edd297cc1c8e12074c33cb060d6720f3eabc97c6431dc8a6808990f7166`
+## [1.0.12] — 2026-12-19
+
+### Pembaruan Arva Nexmus Desktop v1.0.12
+- fix(desktop): dukung layar native Tanggal Lahir terpisah pada wizard pendaftaran Muse (v1.0.11)
+- fix(checkout): gunakan auth.getSession & try/catch pada check-discount
+- fix(scalev): izinkan headless checkout_context_unavailable saat validasi kupon
+- fix(scalev): kirim discount_code & discount_code_discount agar kuota kupon Scalev ikut berkurang
+- feat(android-trust): hapus REQUEST_INSTALL_PACKAGES & tambah panel verifikasi Play Protect di /app#install
+
+- **File:** `Arva-Nexmus-1.0.12-portable.exe`
+- **SHA-256:** `d94bf41aa9ce008b3b5284dfa5fdf1711c370de83a81e4261b83b414063a6c5b`
 ## [1.0.11] — 2026-12-19
 
 ### Pembaruan Arva Nexmus Desktop v1.0.11

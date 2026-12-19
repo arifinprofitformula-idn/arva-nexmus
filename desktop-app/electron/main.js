@@ -71,6 +71,7 @@ app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384");
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
 const signupWizard = require("./muse-signup-wizard");
+const cardly = require("./cardly-client");
 const musepoolStore = require("./musepool-store");
 const musepoolEngine = require("./musepool-engine");
 const { installEditSupport, attachContextMenu } = require("./edit-menu");
@@ -853,7 +854,26 @@ ipcMain.handle("signupWizard:start", async (_e, accountId) => {
 ipcMain.handle("signupWizard:submitEmail", async (_e, payload) => signupWizard.submitEmail(payload || {}));
 ipcMain.handle("signupWizard:submitOtp", async (_e, payload) => signupWizard.submitOtp(payload || {}));
 ipcMain.handle("signupWizard:submitIdentity", async (_e, payload) => signupWizard.submitIdentity(payload || {}));
+ipcMain.handle("signupWizard:chooseMetaAccount", async (_e, payload) => signupWizard.chooseMetaAccount(payload || {}));
+ipcMain.handle("signupWizard:verifyAgeWithCardly", async (_e, payload) => signupWizard.verifyAgeWithCardly(payload || {}));
 ipcMain.handle("signupWizard:dismissError", async (_e, accountId) => signupWizard.dismissError(accountId));
+
+ipcMain.handle("cardly:getConfig", () => cardly.getPublicConfig());
+ipcMain.handle("cardly:saveConfig", (_e, payload) => cardly.saveConfig(payload || {}));
+ipcMain.handle("cardly:clearKey", () => cardly.clearApiKey());
+ipcMain.handle("cardly:testAndBalance", async (_e, payload) => {
+  const overrideKey = String(payload?.apiKey || "").trim();
+  const bal = await cardly.getBalance(overrideKey);
+  if (!bal.ok) return bal;
+  const cards = await cardly.listActiveCards(overrideKey);
+  return {
+    ok: true,
+    balance: bal.balance,
+    currency: bal.currency,
+    cardPrice: bal.cardPrice,
+    activeCards: cards.ok ? cards.items : [],
+  };
+});
 ipcMain.handle("signupWizard:toggleBrowser", async (_e, payload) => signupWizard.toggleBrowser(payload || {}));
 ipcMain.handle("signupWizard:cancel", async (_e, accountId) => signupWizard.cancelWizard(accountId));
 
