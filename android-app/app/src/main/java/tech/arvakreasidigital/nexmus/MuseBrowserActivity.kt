@@ -202,12 +202,23 @@ class MuseBrowserActivity : AppCompatActivity() {
     private var wizardOverlayVisible: Boolean = false
     private var lastWizardStep: String = ""
     private var lastDetectedAccountStatus: String = ""
+    private var blankConsecutiveTicks: Int = 0
+    private var blankRecoveryRetries: Int = 0
+    private var lastBlankReloadAt: Long = 0L
+    private var lastAutoApproveAt: Long = 0L
+    private var lastUsageSavedAt: Long = 0L
     private val probeHandler = Handler(Looper.getMainLooper())
     private val probeRunnable = object : Runnable {
         override fun run() {
             if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
                 probeLivePageState()
-                val nextDelay = if (!guidedWizardMode && lastDetectedAccountStatus == "ready") 10000L else 1500L
+                val autoOn = appStore.listAccounts().find { it.id == currentAccountId }?.autoApprove == true
+                val nextDelay = when {
+                    guidedWizardMode -> 1500L
+                    autoOn -> 3000L
+                    lastDetectedAccountStatus == "ready" -> 10000L
+                    else -> 2000L
+                }
                 probeHandler.postDelayed(this, nextDelay)
             }
         }
@@ -758,11 +769,26 @@ class MuseBrowserActivity : AppCompatActivity() {
     private fun probeLivePageState() {
         val url = binding.museWebView.url.orEmpty()
         if (url.isBlank() || url.startsWith("about:")) return
+        val accObj = appStore.listAccounts().find { it.id == currentAccountId }
+        val autoApproveOn = accObj?.autoApprove == true
+        val canAutoApproveNow = autoApproveOn && (System.currentTimeMillis() - lastAutoApproveAt > 2500L)
         val probeJs = """
             (function() {
               try {
+                var isVis = function(el) {
+                  if (!el) return false;
+                  var r = el.getBoundingClientRect();
+                  var s = getComputedStyle(el);
+                  return r.width > 12 && r.height > 12 && s.display !== 'none' && s.visibility !== 'hidden';
+                };
                 var body = String(document.body && document.body.innerText || '').slice(0, 3000);
                 var lower = body.toLowerCase();
+                var interactiveCount = Array.from(document.querySelectorAll('input,textarea,button,a,[contenteditable="true"]')).filter(isVis).length;
+                var mediaCount = Array.from(document.querySelectorAll('img,svg,canvas,video')).filter(isVis).length;
+                var isBlank = body.trim().length < 8 && interactiveCount === 0 && mediaCount === 0;
+                if (isBlank) {
+                  return JSON.stringify({ accountStatus: '', step: 'blank', detail: '', isBlank: true });
+                }
                 if (/(account\s+(has\s+been\s+)?(suspended|disabled|banned|locked)|akun\s+(anda\s+)?(ditangguhkan|diblokir))/i.test(lower)) {
                   return JSON.stringify({ accountStatus: 'blocked', step: 'error_modal', detail: 'Akun terdeteksi dibatasi atau diblokir.' });
                 }
@@ -778,15 +804,56 @@ class MuseBrowserActivity : AppCompatActivity() {
                   var ph = String(el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').toLowerCase();
                   return !/email|mobile|security code|first name|last name|password|search/i.test(ph);
                 });
+
+                // Auto-advance "Get started with Muse" welcome screen
+                var isWelcome = headings.some(function(h){ return /get started with muse|welcome to muse/i.test(h); });
+                if (isWelcome && !hasEmail && !hasOtp && !hasFirst) {
+                  var contBtn = Array.from(document.querySelectorAll('button,[role="button"]')).filter(isVis).find(function(b){ return /^continue$/i.test((b.innerText||'').trim()); });
+                  if (contBtn && !contBtn.disabled) contBtn.click();
+                  return JSON.stringify({ accountStatus: '', step: 'loading', detail: '' });
+                }
+
+                // Passive Usage/Token reader when Settings/Usage dialog is open
+                var usagePct = -1;
+                var usageText = '';
+                var dialogs = Array.from(document.querySelectorAll('[role="dialog"],[aria-modal="true"],aside,section')).filter(isVis);
+                for (var i = 0; i < dialogs.length; i++) {
+                  var dt = String(dialogs[i].innerText || '').replace(/\s+/g, ' ').trim();
+                  if (/\b(usage|penggunaan|token|credits?|kuota|quota)\b/i.test(dt)) {
+                    var remM = /(\d{1,3})\s*%\s*(?:left|remaining|tersisa|sisa)/i.exec(dt);
+                    var usedM = /(\d{1,3})\s*%\s*(?:used|terpakai|digunakan)/i.exec(dt);
+                    if (remM) { usagePct = Math.max(0, Math.min(100, Number(remM[1]))); usageText = usagePct + '% tersisa'; break; }
+                    if (usedM) { usagePct = Math.max(0, Math.min(100, 100 - Number(usedM[1]))); usageText = usagePct + '% tersisa'; break; }
+                  }
+                }
+
+                // Safe Auto-Approve when enabled & chat composer active
+                var autoClicked = '';
+                if (${if (canAutoApproveNow) "true" else "false"} && hasComposer) {
+                  var dangerRe = /delete|hapus|remove|logout|sign\s*out|keluar|pay|bayar|purchase|beli|cancel|batal|reset|disconnect/i;
+                  var approveRe = /^(approve|allow|allow\s+once|allow\s+always|confirm\s+action|run\s+tool|setujui|izinkan)$/i;
+                  var btns = Array.from(document.querySelectorAll('button,[role="button"]')).filter(isVis);
+                  for (var j = 0; j < btns.length; j++) {
+                    if (btns[j].disabled) continue;
+                    var bt = String(btns[j].innerText || btns[j].textContent || '').replace(/\s+/g, ' ').trim();
+                    if (!approveRe.test(bt)) continue;
+                    var ctxTxt = String((btns[j].closest('[role="dialog"],article,section,div') || {}).innerText || '').slice(0, 240);
+                    if (dangerRe.test(ctxTxt)) continue;
+                    btns[j].click();
+                    autoClicked = bt;
+                    break;
+                  }
+                }
+
                 if (hasComposer && !hasEmail && !hasOtp && !hasFirst) {
-                  return JSON.stringify({ accountStatus: 'ready', step: 'ready', detail: '' });
+                  return JSON.stringify({ accountStatus: 'ready', step: 'ready', detail: '', usagePct: usagePct, usageText: usageText, autoClicked: autoClicked });
                 }
                 if (errH) return JSON.stringify({ accountStatus: 'registering', step: 'error_modal', detail: errH });
                 if (subBtn) return JSON.stringify({ accountStatus: 'registering', step: 'submitting', detail: (subBtn.innerText||'').trim() });
                 if (hasFirst) return JSON.stringify({ accountStatus: 'registering', step: 'identity', detail: '' });
                 if (hasOtp) return JSON.stringify({ accountStatus: 'registering', step: 'otp', detail: '' });
                 if (hasEmail) return JSON.stringify({ accountStatus: 'registering', step: 'email', detail: '' });
-                return JSON.stringify({ accountStatus: '', step: 'loading', detail: '' });
+                return JSON.stringify({ accountStatus: '', step: 'loading', detail: '', usagePct: usagePct, usageText: usageText });
               } catch (e) {
                 return '';
               }
@@ -798,6 +865,36 @@ class MuseBrowserActivity : AppCompatActivity() {
                 val unquoted = JSONObject("{\"v\":$raw}").optString("v", "")
                 if (unquoted.isBlank()) return@runCatching
                 val obj = JSONObject(unquoted)
+
+                // #3 Blank Page Auto-Recovery (max 2 auto-reloads per session)
+                if (obj.optBoolean("isBlank", false)) {
+                    blankConsecutiveTicks += 1
+                    val now = System.currentTimeMillis()
+                    if (blankConsecutiveTicks >= 2 && blankRecoveryRetries < 2 && now - lastBlankReloadAt > 8000L) {
+                        blankRecoveryRetries += 1
+                        blankConsecutiveTicks = 0
+                        lastBlankReloadAt = now
+                        Toast.makeText(this, "Halaman kosong terdeteksi, memuat ulang otomatis…", Toast.LENGTH_SHORT).show()
+                        binding.museWebView.reload()
+                    }
+                    return@runCatching
+                } else {
+                    blankConsecutiveTicks = 0
+                }
+
+                // #2 Track Auto-Approve click throttle
+                if (obj.optString("autoClicked", "").isNotBlank()) {
+                    lastAutoApproveAt = System.currentTimeMillis()
+                }
+
+                // #1 Save captured Usage/Token snapshot (throttled to avoid noisy disk writes)
+                val usagePct = obj.optInt("usagePct", -1)
+                val usageText = obj.optString("usageText", "")
+                if (usagePct in 0..100 && System.currentTimeMillis() - lastUsageSavedAt > 30000L) {
+                    lastUsageSavedAt = System.currentTimeMillis()
+                    appStore.updateAccountUsage(currentAccountId, usagePct, usageText)
+                }
+
                 val accStatus = obj.optString("accountStatus", "")
                 val step = obj.optString("step", "")
                 val detail = obj.optString("detail", "")

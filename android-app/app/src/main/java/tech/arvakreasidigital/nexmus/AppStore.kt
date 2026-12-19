@@ -13,7 +13,11 @@ data class MuseAccount(
     val status: String = "draft",
     val createdAt: Long = System.currentTimeMillis(),
     val lastOpenedAt: Long = 0L,
-    val avatar: String = AvatarManager.DEFAULT_AVATAR
+    val avatar: String = AvatarManager.DEFAULT_AVATAR,
+    val autoApprove: Boolean = false,
+    val usagePercent: Int = -1,
+    val usageRemainingText: String = "",
+    val usageCheckedAt: Long = 0L
 ) {
     fun recencyTimestamp(): Long = maxOf(lastOpenedAt, createdAt)
 }
@@ -69,7 +73,11 @@ class AppStore(context: Context) {
                             status = o.optString("status", "draft"),
                             createdAt = o.optLong("createdAt", 0L),
                             lastOpenedAt = o.optLong("lastOpenedAt", 0L),
-                            avatar = savedAvatar.ifEmpty { AvatarManager.DEFAULT_AVATAR }
+                            avatar = savedAvatar.ifEmpty { AvatarManager.DEFAULT_AVATAR },
+                            autoApprove = o.optBoolean("autoApprove", false),
+                            usagePercent = o.optInt("usagePercent", -1),
+                            usageRemainingText = o.optString("usageRemainingText", ""),
+                            usageCheckedAt = o.optLong("usageCheckedAt", 0L)
                         )
                     )
                 }
@@ -108,6 +116,10 @@ class AppStore(context: Context) {
                     put("createdAt", a.createdAt)
                     put("lastOpenedAt", a.lastOpenedAt)
                     put("avatar", a.avatar.ifBlank { AvatarManager.DEFAULT_AVATAR })
+                    put("autoApprove", a.autoApprove)
+                    put("usagePercent", a.usagePercent)
+                    put("usageRemainingText", a.usageRemainingText)
+                    put("usageCheckedAt", a.usageCheckedAt)
                 }
             )
         }
@@ -161,6 +173,24 @@ class AppStore(context: Context) {
         val clean = avatar.trim().ifEmpty { AvatarManager.DEFAULT_AVATAR }
         val updated = listAccounts().map {
             if (it.id == id) it.copy(avatar = clean) else it
+        }
+        saveAccounts(updated)
+    }
+
+    fun updateAccountAutoApprove(id: String, enabled: Boolean) {
+        val updated = listAccounts().map {
+            if (it.id == id) it.copy(autoApprove = enabled) else it
+        }
+        saveAccounts(updated)
+    }
+
+    fun updateAccountUsage(id: String, percent: Int, remainingText: String) {
+        val updated = listAccounts().map {
+            if (it.id == id) it.copy(
+                usagePercent = percent,
+                usageRemainingText = remainingText.trim(),
+                usageCheckedAt = System.currentTimeMillis()
+            ) else it
         }
         saveAccounts(updated)
     }

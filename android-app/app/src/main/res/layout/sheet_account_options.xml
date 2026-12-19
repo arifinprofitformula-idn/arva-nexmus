@@ -102,6 +102,40 @@
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
 
+    <!-- Option 2b: Mode Auto-Approve -->
+    <LinearLayout
+        android:id="@+id/optAutoApprove"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="54dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingVertical="10dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_check"
+            app:tint="@color/brand_emerald"
+            android:contentDescription="@null" />
+
+        <TextView
+            android:id="@+id/tvOptAutoApprove"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="14dp"
+            android:text="Aktifkan Mode Auto-Approve"
+            android:textColor="@color/color_text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
     <!-- Option 3: Daftar di Muse (with clear explanation of actual flow) -->
     <LinearLayout
         android:id="@+id/optSignupMuse"

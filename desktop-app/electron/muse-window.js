@@ -334,6 +334,8 @@ const statusListeners = new Set();
 const windowChangeListeners = new Set();
 const statusPollTimers = new Map();
 const lastDetectedStatus = new Map();
+const blankRecoveryState = new Map(); // accountId -> { consecutiveBlank, retries, lastRetryAt }
+const lastAutoApproveAt = new Map(); // accountId -> timestamp
 
 function onAccountStatusDetected(listener) {
   if (typeof listener === "function") statusListeners.add(listener);
@@ -442,10 +444,75 @@ async function probeMuseWindowStatus(win, accountId) {
         return /^(log\\s*in|sign\\s*in|sign\\s*up|create\\s+account|continue\\s+with|masuk|daftar|get\\s+started)$/.test(t);
       });
 
-      return { kind: "ok", hasComposer, hasPasswordInput, authBtns };
+      const bodyTextLen = String(document.body?.innerText || "").trim().length;
+      const interactiveCount = Array.from(document.querySelectorAll("input, textarea, button, a, [contenteditable='true']")).filter(isVisible).length;
+      const mediaCount = Array.from(document.querySelectorAll("img, svg, canvas, video")).filter(isVisible).length;
+      const isBlankPage = bodyTextLen < 8 && interactiveCount === 0 && mediaCount === 0;
+
+      return { kind: "ok", hasComposer, hasPasswordInput, authBtns, isBlankPage };
     })()`, true);
 
     if (!res) return;
+
+    // #3 Auto-Recovery Blank Page (max 2 retries per window session)
+    if (res.isBlankPage) {
+      const rec = blankRecoveryState.get(accountId) || { consecutiveBlank: 0, retries: 0, lastRetryAt: 0 };
+      rec.consecutiveBlank += 1;
+      const now = Date.now();
+      if (rec.consecutiveBlank >= 2 && rec.retries < 2 && now - rec.lastRetryAt > 8000) {
+        rec.retries += 1;
+        rec.consecutiveBlank = 0;
+        rec.lastRetryAt = now;
+        blankRecoveryState.set(accountId, rec);
+        try {
+          win.webContents.reloadIgnoringCache();
+        } catch {}
+        return;
+      }
+      blankRecoveryState.set(accountId, rec);
+      return;
+    } else if (blankRecoveryState.has(accountId)) {
+      const rec = blankRecoveryState.get(accountId);
+      rec.consecutiveBlank = 0;
+      blankRecoveryState.set(accountId, rec);
+    }
+
+    // #2 Mode Auto-Approve (only when enabled per account, strictly safe non-destructive prompts)
+    try {
+      const accStore = require("./accounts-store");
+      const accObj = accStore.listAccounts().find((a) => a.id === accountId);
+      if (accObj?.autoApprove && res.hasComposer) {
+        const lastAt = lastAutoApproveAt.get(accountId) || 0;
+        if (Date.now() - lastAt > 2500) {
+          const clicked = await win.webContents.executeJavaScript(`(() => {
+            const isVisible = (el) => {
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              const s = getComputedStyle(el);
+              return r.width > 24 && r.height > 18 && s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0";
+            };
+            const dangerRe = /delete|hapus|remove|logout|log\\s*out|sign\\s*out|keluar|pay|bayar|purchase|beli|cancel|batal|reset|disconnect/i;
+            const approveRe = /^(approve|allow|allow\\s+once|allow\\s+always|confirm\\s+action|run\\s+tool|setujui|izinkan)$/i;
+            const btns = Array.from(document.querySelectorAll("button, [role='button']")).filter(isVisible);
+            for (const btn of btns) {
+              if (btn.disabled) continue;
+              const t = String(btn.innerText || btn.textContent || "").replace(/\\s+/g, " ").trim();
+              if (!approveRe.test(t)) continue;
+              const containerTxt = String(btn.closest("[role='dialog'], article, section, div")?.innerText || "").slice(0, 260);
+              if (dangerRe.test(containerTxt)) continue;
+              btn.click();
+              return t;
+            }
+            return "";
+          })()`, true);
+          if (clicked) {
+            lastAutoApproveAt.set(accountId, Date.now());
+          }
+        }
+      }
+    } catch {
+      /* ignore auto-approve race */
+    }
     if (res.kind === "blocked") {
       emitAccountStatus(accountId, {
         status: "blocked",
@@ -494,7 +561,12 @@ function wireAccountStatusMonitor(win, accountId) {
       return;
     }
     const isAlreadyReady = lastDetectedStatus.get(accountId)?.status === "ready";
-    const intervalMs = isAlreadyReady ? 15000 : 4500;
+    let autoApproveOn = false;
+    try {
+      const accStore = require("./accounts-store");
+      autoApproveOn = Boolean(accStore.listAccounts().find((a) => a.id === accountId)?.autoApprove);
+    } catch {}
+    const intervalMs = autoApproveOn ? 3500 : isAlreadyReady ? 15000 : 4500;
     const t = setTimeout(async () => {
       if (win.isDestroyed()) {
         clearStatusMonitor(accountId);
@@ -660,6 +732,8 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
     openWindows.delete(account.id);
     clearIdleTimer(account.id);
     clearStatusMonitor(account.id);
+    blankRecoveryState.delete(account.id);
+    lastAutoApproveAt.delete(account.id);
     lastActivity.delete(account.id);
     emitOpenWindowsChange();
   });

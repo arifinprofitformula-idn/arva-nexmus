@@ -1563,12 +1563,221 @@ async function probeAccountVmCapacity(accountId) {
   }
 }
 
+const USAGE_CACHE_MS = 60 * 60 * 1000;
+
+function getBusyAccountIds() {
+  return [...activeWorkers.keys()];
+}
+
+function parseUsageSnapshot(rawText) {
+  const txt = String(rawText || "").replace(/\s+/g, " ").trim();
+  const checkedAt = new Date().toISOString();
+  if (!txt) {
+    return {
+      status: "unavailable",
+      percentRemaining: null,
+      remainingText: "",
+      resetText: "",
+      reason: "Panel Usage/Penggunaan tidak ditemukan di sesi Muse ini.",
+      checkedAt,
+    };
+  }
+
+  let percentRemaining = null;
+  let remainingText = "";
+  let resetText = "";
+
+  // Match percentage like "85% left", "85% remaining", "85% tersisa", or "15% used" / "15% terpakai"
+  const remPct = /(\d{1,3})\s*%\s*(?:left|remaining|tersisa|sisa)/i.exec(txt);
+  const usedPct = /(\d{1,3})\s*%\s*(?:used|terpakai|digunakan)/i.exec(txt);
+  const anyPct = /(\d{1,3})\s*%/.exec(txt);
+
+  if (remPct) {
+    percentRemaining = Math.max(0, Math.min(100, Number(remPct[1])));
+    remainingText = `${percentRemaining}% tersisa`;
+  } else if (usedPct) {
+    const used = Math.max(0, Math.min(100, Number(usedPct[1])));
+    percentRemaining = 100 - used;
+    remainingText = `${percentRemaining}% tersisa (${used}% terpakai)`;
+  } else if (anyPct) {
+    const p = Math.max(0, Math.min(100, Number(anyPct[1])));
+    percentRemaining = /used|terpakai|digunakan/i.test(txt) ? 100 - p : p;
+    remainingText = `${percentRemaining}% tersisa`;
+  }
+
+  // Match fraction like "420 / 500", "1.2K / 5K tokens", "120 of 200"
+  const frac = /([\d.,]+\s*[kKmM]?)\s*(?:\/|of|dari)\s*([\d.,]+\s*[kKmM]?)(?:\s*(?:tokens?|credits?|messages?|pesan|kredit))?/i.exec(txt);
+  if (frac) {
+    const numStr = `${frac[1].trim()} / ${frac[2].trim()}`;
+    remainingText = remainingText ? `${remainingText} (${numStr})` : numStr;
+  }
+
+  const resetMatch = /(?:resets?|renews?|diperbarui|reset)\s*(?:in|on|at|dalam|pada)?\s*([a-z0-9:,.\- ]{3,32})/i.exec(txt);
+  if (resetMatch) {
+    resetText = resetMatch[0].trim();
+  }
+
+  if (percentRemaining !== null || remainingText) {
+    return {
+      status: percentRemaining !== null ? "verified" : "partial",
+      percentRemaining,
+      remainingText: remainingText || "Terbaca",
+      resetText,
+      reason: "",
+      checkedAt,
+    };
+  }
+
+  return {
+    status: "unavailable",
+    percentRemaining: null,
+    remainingText: "",
+    resetText: "",
+    reason: "Muse tidak menampilkan angka kuota/token pada sesi ini.",
+    checkedAt,
+  };
+}
+
+async function probeAccountUsage(accountId, { force = false } = {}) {
+  const all = accounts.listAccounts();
+  const account = all.find((a) => a.id === accountId);
+  if (!account) {
+    return { ok: false, message: "Akun tidak ditemukan." };
+  }
+  if (!proxy.isConnected()) {
+    return { ok: false, message: "Hubungkan koneksi VPS terlebih dahulu sebelum cek kuota/token." };
+  }
+  if (account.status !== "ready") {
+    return {
+      ok: false,
+      message: `Akun ${account.label} belum Siap Pakai (Live).`,
+    };
+  }
+  if (!force && account.usageInfo?.checkedAt && account.usageInfo.status === "verified") {
+    const ageMs = Date.now() - new Date(account.usageInfo.checkedAt).getTime();
+    if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < USAGE_CACHE_MS) {
+      return {
+        ok: true,
+        cached: true,
+        usageInfo: account.usageInfo,
+        message: `Menggunakan hasil kuota terakhir ${account.label} (< 1 jam).`,
+      };
+    }
+  }
+  if (activeWorkers.has(account.id)) {
+    return { ok: false, message: `Akun ${account.label} sedang sibuk memproses tugas lain.` };
+  }
+
+  const wasAlreadyOpen = Boolean(museWindow.getOpenWindow(account.id));
+  cancelWorkerHibernate(account.id);
+  activeWorkers.set(account.id, {
+    jobId: "usage_probe",
+    accountLabel: account.label,
+    prompt: "Cek sisa kuota / token Muse",
+    startedAt: Date.now(),
+  });
+  emit({ type: "workers_changed", busyAccountIds: getBusyAccountIds() });
+
+  try {
+    const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const openRes = await museWindow.openMuseWindow({
+      account,
+      portalUrl,
+      hideWindow: true,
+      reuseWithoutReload: true,
+    });
+    if (!openRes?.ok) {
+      return { ok: false, message: openRes?.message || "Gagal membuka sesi akun Muse." };
+    }
+    if (!wasAlreadyOpen) {
+      hiddenByPool.add(account.id);
+    }
+
+    const ses = electronSession.fromPartition(museWindow.partitionForAccount(account));
+    const targetWin = BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.webContents?.session === ses
+    );
+    if (!targetWin) {
+      return { ok: false, message: "Jendela sesi Muse tidak ditemukan." };
+    }
+
+    const rawUsage = await targetWin.webContents.executeJavaScript(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const isVisible = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+      };
+      const clean = (s) => String(s || "").replace(/\\s+/g, " ").trim();
+
+      const findUsageBox = () => {
+        const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"], aside, section, main')).filter(isVisible);
+        for (const box of dialogs) {
+          const t = clean(box.innerText);
+          if (/\\b(usage|penggunaan|token|credits?|kuota|quota|limit|batas)\\b/i.test(t) && (/\\d+\\s*%/.test(t) || /\\d+\\s*(?:\\/|of|dari)\\s*\\d+/i.test(t))) {
+            return t.slice(0, 800);
+          }
+        }
+        return "";
+      };
+
+      let found = findUsageBox();
+      let openedSettings = false;
+      if (!found) {
+        const settingsBtn = Array.from(document.querySelectorAll('button, [role="button"], a')).filter(isVisible).find((el) => {
+          const lbl = clean(el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText);
+          return /^(settings|pengaturan|account|akun|profile|profil|usage|penggunaan)$/i.test(lbl) || /settings|pengaturan/i.test(lbl);
+        });
+        if (settingsBtn) {
+          settingsBtn.click();
+          openedSettings = true;
+          await wait(700);
+          const usageTab = Array.from(document.querySelectorAll('button, [role="tab"], [role="menuitem"], a')).filter(isVisible).find((el) => {
+            return /\\b(usage|penggunaan|billing|plan|quota|kuota|token)\\b/i.test(clean(el.innerText || el.getAttribute("aria-label")));
+          });
+          if (usageTab) {
+            usageTab.click();
+            await wait(700);
+          }
+          found = findUsageBox();
+        }
+      }
+
+      if (openedSettings) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
+      return found;
+    })()`, true);
+
+    const usageInfo = parseUsageSnapshot(rawUsage);
+    accounts.updateAccount(account.id, { usageInfo });
+    return {
+      ok: true,
+      usageInfo,
+      message:
+        usageInfo.status === "verified" || usageInfo.status === "partial"
+          ? `Kuota ${account.label}: ${usageInfo.remainingText}`
+          : `${account.label}: ${usageInfo.reason}`,
+    };
+  } catch (err) {
+    return { ok: false, message: `Gagal cek kuota ${account.label}: ${String(err?.message || err)}` };
+  } finally {
+    activeWorkers.delete(account.id);
+    lastAccountFinish.set(account.id, Date.now());
+    emit({ type: "workers_changed", busyAccountIds: getBusyAccountIds() });
+    scheduleWorkerHibernate(account.id);
+  }
+}
+
 module.exports = {
   setEventSink,
   attachVaultCapture,
   getActiveWorkerStatus,
+  getBusyAccountIds,
   getSystemResourceStats,
   probeAccountVmCapacity,
+  probeAccountUsage,
   extractMentionTokens,
   resolveMentionedTargets,
   stripMentionsFromPrompt,

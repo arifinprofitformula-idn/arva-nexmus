@@ -42,6 +42,7 @@
     statusBlocked: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6.5 6.5 11 11"/></svg>`,
     sweep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>`,
     closeWin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10 6 6M15 10l-6 6"/></svg>`,
+    bolt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
   };
 
   const STATUS_META = {
@@ -55,6 +56,7 @@
     initialized: false,
     accounts: [],
     openSet: new Set(),
+    workingSet: new Set(),
     proxyOn: false,
     search: "",
     filter: "all",
@@ -62,6 +64,8 @@
     busyIds: new Set(),
     vmProbingIds: new Set(),
     vmErrorsById: new Map(), // accountId -> error message
+    usageProbingIds: new Set(),
+    usageErrorsById: new Map(), // accountId -> error message
     activePopover: null, // { type: 'account'|'global', accountId?, anchorEl }
     drawer: null, // { mode: 'edit'|'create'|'vm'|'confirm', accountId?, dirty, confirmDiscard, ... }
     lastFocusEl: null,
@@ -453,8 +457,18 @@
     }
   }
 
+  function renderUsageBadge(acc) {
+    const u = acc?.usageInfo;
+    if (!u || (u.status !== "verified" && u.status !== "partial")) return "";
+    const pct = typeof u.percentRemaining === "number" ? u.percentRemaining : null;
+    const toneCls = pct !== null ? (pct <= 15 ? "is-low" : pct <= 40 ? "is-warn" : "") : "";
+    const label = pct !== null ? `${pct}% kuota` : (u.remainingText || "Kuota");
+    return `<span class="ka-usage-mini ${toneCls}" title="Sisa kuota Muse: ${esc(u.remainingText || label)}">${esc(label)}</span>`;
+  }
+
   function renderAccountItem(acc) {
     const isOpen = ui.openSet.has(acc.id);
+    const isWorking = ui.workingSet.has(acc.id) || ui.vmProbingIds.has(acc.id) || ui.usageProbingIds.has(acc.id);
     const stKey = normalizeStatus(acc.status);
     const stMeta = STATUS_META[stKey];
     const primary = getPrimaryAction(acc, isOpen);
@@ -473,6 +487,8 @@
             <button type="button" class="ka-name-btn" data-ka-edit-id="${esc(acc.id)}" title="${esc(acc.label)}">
               <span class="ka-name-text">${esc(acc.label)}</span>
               ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
+              ${acc.autoApprove ? `<span class="ka-auto-tag" title="Mode Auto-Approve aktif">Auto</span>` : ""}
+              ${renderUsageBadge(acc)}
             </button>
             <span class="ka-email" title="${esc(emailDisplay)}">${esc(emailDisplay)}</span>
           </div>
@@ -485,8 +501,11 @@
         </div>
 
         <div class="ka-win ${isOpen ? "is-open" : ""}">
-          ${isOpen ? ICONS.winOpen : ICONS.winClosed}
-          <span>${isOpen ? "Terbuka" : "Tidak terbuka"}</span>
+          ${
+            isWorking
+              ? `<span class="ka-working-pill" title="Akun sedang memproses tugas"><span class="ka-working-dot" aria-hidden="true"></span><span>Sedang bekerja</span></span>`
+              : `${isOpen ? ICONS.winOpen : ICONS.winClosed}<span>${isOpen ? "Terbuka" : "Tidak terbuka"}</span>`
+          }
         </div>
 
         <div class="ka-actions">
@@ -617,7 +636,8 @@
     pop.innerHTML = `
       <button type="button" class="ka-btn" data-pop-act="edit">${ICONS.edit}<span>Edit akun</span></button>
       <button type="button" class="ka-btn" data-pop-act="pin">${ICONS.pinOutline}<span>${acc.pinned ? "Lepas sematan" : "Sematkan di atas"}</span></button>
-      <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail &amp; cek VM</span></button>
+      <button type="button" class="ka-btn" data-pop-act="toggle-auto">${ICONS.bolt}<span>${acc.autoApprove ? "Matikan Auto-Approve" : "Aktifkan Auto-Approve"}</span></button>
+      <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail, kuota &amp; VM</span></button>
       <button type="button" class="ka-btn" data-pop-act="${altSignup ? "open-signup" : "open-muse"}">
         ${altSignup ? ICONS.signup : ICONS.launch}
         <span>${altSignup ? "Buka pendaftaran" : "Buka Muse"}</span>
@@ -718,6 +738,19 @@
         await triggerRefresh();
       } catch (err) {
         showToast(String(err?.message || "Gagal memperbarui sematan akun."));
+      }
+    } else if (action === "toggle-auto") {
+      try {
+        const nextAuto = !acc.autoApprove;
+        const res = await api.updateAccount(accountId, { autoApprove: nextAuto });
+        if (res?.ok === false) {
+          showToast(res.message || "Gagal memperbarui Auto-Approve.");
+          return;
+        }
+        showToast(nextAuto ? `Auto-Approve aktif untuk "${acc.label}".` : `Auto-Approve dimatikan untuk "${acc.label}".`);
+        await triggerRefresh();
+      } catch (err) {
+        showToast(String(err?.message || "Gagal memperbarui Auto-Approve."));
       }
     } else if (action === "vm") {
       openVmDrawer(accountId, anchorEl);
@@ -1174,6 +1207,49 @@
     const isProbing = ui.vmProbingIds.has(acc.id);
     const probeErr = ui.vmErrorsById.get(acc.id) || "";
     const vm = acc.vmInfo || null;
+    const isUsageProbing = ui.usageProbingIds.has(acc.id);
+    const usageErr = ui.usageErrorsById.get(acc.id) || "";
+    const usage = acc.usageInfo || null;
+
+    let usageSectionHtml = "";
+    if (isUsageProbing) {
+      usageSectionHtml = `
+        <div class="ka-vm-status is-checking" role="status" aria-live="polite">
+          Sedang membaca sisa kuota / token dari sesi Muse <strong>${esc(acc.label)}</strong>…
+        </div>
+      `;
+    } else if (usageErr) {
+      usageSectionHtml = `
+        <div class="ka-vm-status is-err" role="alert">
+          <div>${esc(usageErr)}</div>
+          <button type="button" class="ka-btn ka-btn-border" id="kaRetryUsageBtn" style="margin-top:10px; min-height:34px;">Coba lagi</button>
+        </div>
+      `;
+    } else if (usage && (usage.status === "verified" || usage.status === "partial")) {
+      const pct = typeof usage.percentRemaining === "number" ? usage.percentRemaining : null;
+      const barCls = pct !== null ? (pct <= 15 ? "is-low" : pct <= 40 ? "is-warn" : "") : "";
+      const checkedStr = formatDateTime(usage.checkedAt);
+      usageSectionHtml = `
+        <div class="ka-vmrow"><span>Sisa kuota</span><strong>${esc(usage.remainingText || "Terbaca")}</strong></div>
+        ${pct !== null ? `<div class="ka-usage-bar-track"><div class="ka-usage-bar-fill ${barCls}" style="width:${pct}%"></div></div>` : ""}
+        ${usage.resetText ? `<div class="ka-vmrow"><span>Pembaruan</span><strong>${esc(usage.resetText)}</strong></div>` : ""}
+        ${checkedStr ? `<div class="ka-vmrow" style="border-bottom:0;"><span>Terakhir diperiksa</span><strong>${esc(checkedStr)}</strong></div>` : ""}
+      `;
+    } else if (usage && usage.status === "unavailable") {
+      const checkedStr = formatDateTime(usage.checkedAt);
+      usageSectionHtml = `
+        <div class="ka-vm-status is-idle">
+          <div>${esc(usage.reason || "Muse belum menampilkan info kuota pada sesi ini.")}</div>
+          ${checkedStr ? `<div style="margin-top:6px; font-size:12px;">Terakhir diperiksa: ${esc(checkedStr)}</div>` : ""}
+        </div>
+      `;
+    } else {
+      usageSectionHtml = `
+        <div class="ka-vm-status is-idle">
+          Belum diperiksa. Klik <strong>Cek kuota</strong> untuk membaca sisa token/kuota dari panel Usage Muse.
+        </div>
+      `;
+    }
 
     let vmSectionHtml = "";
     if (isProbing) {
@@ -1222,7 +1298,7 @@
 
     dlg.innerHTML = `
       <div class="ka-dtop">
-        <h2 id="kaDrawerTitle">Detail &amp; cek VM</h2>
+        <h2 id="kaDrawerTitle">Detail, kuota &amp; cek VM</h2>
         <button type="button" class="ka-btn ka-btn-square" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
       </div>
       <div class="ka-dmain">
@@ -1233,6 +1309,14 @@
             <span class="ka-email">${esc(acc.email || "Email belum diisi")}</span>
           </div>
         </div>
+
+        <label class="ka-toggle-row" for="kaDrawerAutoApprove">
+          <div>
+            <strong>Mode Auto-Approve</strong>
+            <small>Setujui konfirmasi aksi rutin agen Muse secara otomatis agar tugas berjalan tuntas.</small>
+          </div>
+          <input type="checkbox" id="kaDrawerAutoApprove" class="ka-switch-chk" ${acc.autoApprove ? "checked" : ""} />
+        </label>
 
         <div class="ka-vmrow">
           <span>Status akun</span>
@@ -1249,6 +1333,16 @@
         <div class="ka-vmrow" style="border-bottom:0;">
           <span>Koneksi VPS</span>
           <strong>${ui.proxyOn ? "Terhubung" : "Belum terhubung"}</strong>
+        </div>
+
+        <div class="ka-vm-box">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <h3 style="margin:0;">Sisa Kuota / Token</h3>
+            <button type="button" class="ka-btn ka-btn-border" id="kaProbeUsageBtn" style="min-height:32px; font-size:12px;" ${ui.proxyOn && !isUsageProbing ? "" : "disabled"}>
+              ${isUsageProbing ? "Memeriksa…" : usage ? "Cek ulang" : "Cek kuota"}
+            </button>
+          </div>
+          ${usageSectionHtml}
         </div>
 
         <div class="ka-vm-box">
@@ -1269,6 +1363,21 @@
     dlg.querySelector("#kaVmCloseFooter")?.addEventListener("click", () => forceCloseDrawer());
     dlg.querySelector("#kaProbeVmBtn")?.addEventListener("click", () => void runVmProbe(accountId));
     dlg.querySelector("#kaRetryVmBtn")?.addEventListener("click", () => void runVmProbe(accountId));
+    dlg.querySelector("#kaProbeUsageBtn")?.addEventListener("click", () => void runUsageProbe(accountId));
+    dlg.querySelector("#kaRetryUsageBtn")?.addEventListener("click", () => void runUsageProbe(accountId));
+    dlg.querySelector("#kaDrawerAutoApprove")?.addEventListener("change", async (e) => {
+      const api = getApi();
+      if (!api) return;
+      const next = Boolean(e.target.checked);
+      const res = await api.updateAccount(accountId, { autoApprove: next });
+      if (res?.ok === false) {
+        e.target.checked = !next;
+        showToast(res.message || "Gagal memperbarui Auto-Approve.");
+        return;
+      }
+      showToast(next ? `Auto-Approve aktif untuk "${acc.label}".` : `Auto-Approve dimatikan untuk "${acc.label}".`);
+      await triggerRefresh();
+    });
     dlg.querySelector("#kaVmGoVps")?.addEventListener("click", () => {
       forceCloseDrawer();
       if (typeof window.__arvaNavigate === "function") {
@@ -1308,6 +1417,45 @@
     } finally {
       ui.vmProbingIds.delete(accountId);
       // Only re-render drawer if it is still open on this exact accountId
+      if (ui.drawer?.mode === "vm" && ui.drawer.accountId === accountId) {
+        renderVmDrawerContent();
+      }
+    }
+  }
+
+  async function runUsageProbe(accountId) {
+    const api = getApi();
+    if (!api || typeof api.probeAccountUsage !== "function") return;
+    if (ui.usageProbingIds.has(accountId)) return;
+    if (!ui.proxyOn) {
+      showToast("Hubungkan koneksi VPS terlebih dahulu sebelum cek kuota.");
+      return;
+    }
+
+    ui.usageProbingIds.add(accountId);
+    ui.usageErrorsById.delete(accountId);
+    renderBody();
+    if (ui.drawer?.mode === "vm" && ui.drawer.accountId === accountId) {
+      renderVmDrawerContent();
+    }
+
+    try {
+      const res = await api.probeAccountUsage(accountId, { force: true });
+      if (res?.ok === false) {
+        ui.usageErrorsById.set(accountId, res.message || "Gagal membaca sisa kuota akun ini.");
+      } else {
+        ui.usageErrorsById.delete(accountId);
+        if (Array.isArray(res?.accounts)) {
+          ui.accounts = res.accounts;
+        }
+        if (res?.message) showToast(res.message);
+        await triggerRefresh();
+      }
+    } catch (err) {
+      ui.usageErrorsById.set(accountId, String(err?.message || "Gagal membaca sisa kuota akun ini."));
+    } finally {
+      ui.usageProbingIds.delete(accountId);
+      renderBody();
       if (ui.drawer?.mode === "vm" && ui.drawer.accountId === accountId) {
         renderVmDrawerContent();
       }
@@ -1434,6 +1582,7 @@
     if (!d) return;
     ui.accounts = Array.isArray(d.accounts) ? d.accounts : [];
     ui.openSet = new Set(Array.isArray(d.museWindowsOpen) ? d.museWindowsOpen : []);
+    ui.workingSet = new Set(Array.isArray(d.busyAccountIds) ? d.busyAccountIds : []);
     ui.proxyOn = Boolean(d.proxyOn);
 
     if (!ensureShell()) return;

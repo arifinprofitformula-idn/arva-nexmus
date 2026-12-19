@@ -785,6 +785,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         ...state.data,
         accounts: ev?.accounts || state.data.accounts,
         museWindowsOpen: ev?.museWindowsOpen || state.data.museWindowsOpen,
+        busyAccountIds: ev?.busyAccountIds || state.data.busyAccountIds || [],
         museRuntime: ev?.museRuntime || state.data.museRuntime,
       };
       renderState(next);

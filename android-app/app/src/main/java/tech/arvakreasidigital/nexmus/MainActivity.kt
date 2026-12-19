@@ -1043,12 +1043,18 @@ class MainActivity : AppCompatActivity() {
         cardBinding.btnPickAvatar.setOnClickListener { showAvatarPickerSheet(acc) }
 
         cardBinding.tvAccountName.text = acc.label
-        val (stLabel, stColorRes) = when (acc.status) {
+        val (baseStatus, stColorRes) = when (acc.status) {
             "ready" -> "● Siap Pakai (Live)" to R.color.brand_emerald
             "registering" -> "● Sedang Daftar" to R.color.color_dot_warn
             "blocked" -> "● Diblokir" to R.color.color_danger_text
             else -> "● Draft" to R.color.color_text_secondary
         }
+        val extraTags = buildList {
+            if (acc.usagePercent in 0..100) add("${acc.usagePercent}% kuota")
+            else if (acc.usageRemainingText.isNotBlank()) add(acc.usageRemainingText)
+            if (acc.autoApprove) add("Auto-Approve")
+        }
+        val stLabel = if (extraTags.isNotEmpty()) "$baseStatus · ${extraTags.joinToString(" · ")}" else baseStatus
         cardBinding.tvAccountStatus.text = stLabel
         cardBinding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, stColorRes))
         if (acc.email.isNotBlank()) {
@@ -1198,6 +1204,14 @@ class MainActivity : AppCompatActivity() {
         sb.optEditAccount.setOnClickListener {
             sheet.dismiss()
             showAccountEditorSheet(editingAccount = acc)
+        }
+        sb.tvOptAutoApprove.text = if (acc.autoApprove) "Matikan Mode Auto-Approve" else "Aktifkan Mode Auto-Approve"
+        sb.optAutoApprove.setOnClickListener {
+            val next = !acc.autoApprove
+            store.updateAccountAutoApprove(acc.id, next)
+            sheet.dismiss()
+            showToast(if (next) "Auto-Approve aktif untuk \"${acc.label}\"." else "Auto-Approve dimatikan untuk \"${acc.label}\".")
+            refreshUi()
         }
         sb.optSignupMuse.setOnClickListener {
             sheet.dismiss()

@@ -577,6 +577,7 @@ ipcMain.handle("app:getState", async () => {
     proxyError: proxy.getLastError(),
     accounts: accounts.listAccounts(),
     museWindowsOpen: museWindow.listOpenAccountIds(),
+    busyAccountIds: musepoolEngine.getBusyAccountIds(),
     museRuntime: museWindow.getRuntimeStats(),
     systemResources: musepoolEngine.getSystemResourceStats(),
     vpsProfiles: proxy.listVpsProfiles(),
@@ -747,6 +748,19 @@ ipcMain.handle("accounts:probeVm", async (_e, accountId) => {
   };
 });
 
+ipcMain.handle("accounts:probeUsage", async (_e, accountId, opts = {}) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const res = await musepoolEngine.probeAccountUsage(accountId, opts);
+  if (res?.ok) {
+    broadcastAccountsChanged({ accountId, usageProbed: true });
+  }
+  return {
+    ...res,
+    accounts: accounts.listAccounts(),
+  };
+});
+
 ipcMain.handle("system:getResources", () => musepoolEngine.getSystemResourceStats());
 
 function broadcastAccountsChanged(extra = {}) {
@@ -756,6 +770,7 @@ function broadcastAccountsChanged(extra = {}) {
         ...extra,
         accounts: accounts.listAccounts(),
         museWindowsOpen: museWindow.listOpenAccountIds(),
+        busyAccountIds: musepoolEngine.getBusyAccountIds(),
         museRuntime: museWindow.getRuntimeStats(),
       });
       mainWindow.webContents.send("musepool:event", {
