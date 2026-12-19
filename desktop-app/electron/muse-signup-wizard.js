@@ -184,6 +184,22 @@ async function probeWizardState(win) {
         /take a video selfie|upload id photos|choose a secure way to confirm your age/i.test(bodyTextSample)
       );
 
+      // Detect "Get started with Muse" onboarding/terms welcome screen (single Continue button before live chat)
+      const hasMuseWelcomeHeading =
+        headings.some((h) => /get started with muse|welcome to muse/i.test(h)) ||
+        (/your personal ai agent/i.test(bodyTextSample) && /you['’]re in control|agree to the muse terms/i.test(bodyTextSample));
+      const hasMuseWelcome = Boolean(
+        hasMuseWelcomeHeading &&
+        hasContinueBtn &&
+        !hasEmailInput &&
+        !hasOtpInput &&
+        !hasFirstName &&
+        !hasLastName &&
+        !hasBirthdayOnly &&
+        !hasMetaContinue &&
+        !hasAgeConfirm
+      );
+
       // Live chat composer detection (same logic as muse-window live status)
       const composerCandidates = Array.from(document.querySelectorAll(
         'textarea, [contenteditable="true"], [role="textbox"], input[type="text"], input:not([type])'
@@ -215,6 +231,7 @@ async function probeWizardState(win) {
         hasCreateNewBtn,
         metaAccountInfo,
         hasAgeConfirm,
+        hasMuseWelcome,
         hasChatComposer,
       };
     })()`, true);
@@ -232,6 +249,13 @@ async function probeWizardState(win) {
       return {
         step: "age_confirm",
         message: "Meta meminta verifikasi usia (Video Selfie, Foto ID, Kartu Kredit, atau tautkan Instagram/Facebook). Selesaikan langsung pada jendela Muse yang ditampilkan.",
+      };
+    }
+
+    if (snap.hasMuseWelcome) {
+      return {
+        step: "muse_welcome",
+        message: "Menyelesaikan layar sambutan Muse secara otomatis…",
       };
     }
 
@@ -378,6 +402,33 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
     const win = getMuseWindowForAccount(accountId);
     if (!win || win.isDestroyed()) return;
     const st = await probeWizardState(win);
+    if (st.step === "muse_welcome") {
+      sess.loadingSince = Date.now();
+      const now = Date.now();
+      if (!sess.lastWelcomeClickAt || now - sess.lastWelcomeClickAt > 2500) {
+        sess.lastWelcomeClickAt = now;
+        try {
+          await win.webContents.executeJavaScript(`(() => {
+            const isVisible = (el) => {
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              const s = getComputedStyle(el);
+              return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+            };
+            const btn = Array.from(document.querySelectorAll("button, [role='button']"))
+              .filter(isVisible)
+              .find((el) => /^continue$/i.test(String(el.innerText || el.textContent || "").trim()));
+            if (btn && !btn.disabled) {
+              btn.click();
+              return true;
+            }
+            return false;
+          })()`, true);
+        } catch {}
+      }
+      emit({ step: "loading", message: "Menyelesaikan layar sambutan Muse secara otomatis…" });
+      return;
+    }
     if (st.step === "loading") {
       if (!sess.loadingSince) sess.loadingSince = Date.now();
       if (Date.now() - sess.loadingSince > 15000) {

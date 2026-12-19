@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.14",
+  "latest": "1.0.15",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,19 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.15",
+      "releaseDate": "2026-12-19",
+      "title": "Penyempurnaan Proses Aktivasi Akun Muse",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.15-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.15-portable.exe",
+      "sha256": "9616c18a9661cc97798bfcbc5477eac41a141d406849d1fbdf381a3f413f2b09",
+      "changes": [
+        "Penyempurnaan proses aktivasi akun Muse agar langsung berlanjut otomatis tanpa hambatan di layar sambutan.",
+        "Peningkatan kelancaran dan kestabilan alur pendaftaran akun baru."
+      ]
+    },
     {
       "version": "1.0.14",
       "releaseDate": "2026-12-19",
