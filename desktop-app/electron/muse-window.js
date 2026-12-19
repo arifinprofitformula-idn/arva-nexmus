@@ -616,6 +616,17 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
   const ses = win.webContents.session;
   win.webContents.setUserAgent(CHROME_UA);
   try { win.webContents.setAudioMuted(false); } catch {}
+  // Safeguard: never let non-visual <head>/<title>/<script>/<style> tags leak as visible text if Muse CSS glitches
+  const injectHeadGuardCss = () => {
+    if (win.isDestroyed()) return;
+    const u = String(win.webContents.getURL() || "");
+    if (!/^https:\/\//i.test(u)) return;
+    void win.webContents
+      .insertCSS("head, title, style, script, noscript, meta, link { display: none !important; }")
+      .catch(() => {});
+  };
+  win.webContents.on("dom-ready", injectHeadGuardCss);
+  win.webContents.on("did-finish-load", injectHeadGuardCss);
   attachContextMenu(win.webContents);
   wireMuseNavigation(win);
   try {

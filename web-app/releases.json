@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.13",
+  "latest": "1.0.14",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,22 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.14",
+      "releaseDate": "2026-12-19",
+      "title": "Redesign Kelola Akun Modern (Daftar, Kartu & Panel VM) + Perbaikan Tampilan Jendela Muse",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.14-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.14-portable.exe",
+      "sha256": "64a37d1d3ebd8399d5d536c99f79bb9d2f645ecb0ec50b0cc14291f8e67d486b",
+      "changes": [
+        "Redesign halaman Kelola Akun dengan tampilan Daftar (default, 7 baris nyaman di 1366x768) dan Kartu yang tersimpan otomatis per perangkat",
+        "Satu tindakan utama per akun (Ke jendela / Buka Muse / Lanjut daftar / Mulai daftar) dengan proteksi double-click serta menu tindakan sekunder yang rapi",
+        "Panel kanan Edit Akun (nama, email, avatar preset/inisial/unggah PC 1:1) dengan konfirmasi buang perubahan & panel Detail & Cek VM terisolasi per akun",
+        "Modal konfirmasi aman untuk Atur ulang sesi, Hapus akun, Tutup semua Muse, dan Bersihkan cache dengan fokus awal di Batal",
+        "Perbaikan pengaman CSS jendela browser Muse agar tag head/script tidak bocor sebagai teks saat halaman muse.ai bermasalah"
+      ]
+    },
     {
       "version": "1.0.13",
       "releaseDate": "2026-12-19",

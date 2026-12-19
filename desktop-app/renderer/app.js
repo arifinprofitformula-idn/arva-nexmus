@@ -179,8 +179,12 @@ function navigate(page) {
   document.body.classList.toggle("is-nexpool-page", page === "musepool");
   document.body.classList.toggle("is-vps-page", page === "connection");
   document.body.classList.toggle("is-license-page", page === "license");
+  document.body.classList.toggle("is-accounts-page", page === "accounts");
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.dataset.page === page));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
+  if (page === "accounts" && typeof window.__arvaOnShowAccounts === "function") {
+    window.__arvaOnShowAccounts();
+  }
   if (page === "musepool" && typeof window.__arvaOnShowMusePool === "function") {
     void window.__arvaOnShowMusePool();
   }
@@ -436,6 +440,16 @@ function renderCloudVmOverview(list, sysRes) {
 }
 
 function renderAccounts(list, openSet) {
+  if (typeof window.__arvaAccountsRender === "function") {
+    window.__arvaAccountsRender(
+      state.data
+        ? { ...state.data, accounts: list, museWindowsOpen: Array.from(openSet || []) }
+        : { accounts: list, museWindowsOpen: Array.from(openSet || []), proxyOn: false }
+    );
+    return;
+  }
+  const legacyList = $("accountsList");
+  if (!legacyList) return;
   const q = state.search.toLowerCase();
   const filtered = list.filter((a) => {
     if (state.filter !== "all" && a.status !== state.filter) return false;
@@ -970,8 +984,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     toast(r.ok ? `Akun "${r.account.label}" dibuat.` : r.message);
     await refresh();
   };
-  $("btnNewAccount").addEventListener("click", addAcc);
-  $("btnQuickAdd").addEventListener("click", addAcc);
+  $("btnNewAccount")?.addEventListener("click", addAcc);
+  $("btnQuickAdd")?.addEventListener("click", addAcc);
 
   $("btnCloseAllMuse").addEventListener("click", async () => {
     const r = await api.closeAllMuseWindows();
@@ -1033,11 +1047,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  $("accSearch").addEventListener("input", (e) => {
+  $("accSearch")?.addEventListener("input", (e) => {
     state.search = e.target.value.trim();
     renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
   });
-  $("accFilter").addEventListener("change", (e) => {
+  $("accFilter")?.addEventListener("change", (e) => {
     state.filter = e.target.value;
     renderAccounts(state.data?.accounts || [], new Set(state.data?.museWindowsOpen || []));
   });
@@ -1101,6 +1115,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       reader.readAsDataURL(file);
     });
   }
+  window.__arvaCropImage = cropImageFileToDataUrl;
 
   $("avatarModalClose")?.addEventListener("click", closeAvatarModal);
   $("avatarModalCancel")?.addEventListener("click", closeAvatarModal);

@@ -5,6 +5,17 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.14] — 2026-12-19
+
+### Pembaruan Arva Nexmus Desktop v1.0.14
+- fix(desktop): mode senyap Cardly, buka form Meta sebelum terbit kartu & anti dobel potong (v1.0.13)
+- feat(desktop): integrasi Cardly.digital kartu virtual otomatis untuk verifikasi usia Muse (v1.0.13)
+- fix(desktop): dukung layar native Tanggal Lahir terpisah pada wizard pendaftaran Muse (v1.0.11)
+- fix(checkout): gunakan auth.getSession & try/catch pada check-discount
+- fix(scalev): izinkan headless checkout_context_unavailable saat validasi kupon
+
+- **File:** `Arva-Nexmus-1.0.14-portable.exe`
+- **SHA-256:** `64a37d1d3ebd8399d5d536c99f79bb9d2f645ecb0ec50b0cc14291f8e67d486b`
 ## [1.0.13] — 2026-12-19
 
 ### Pembaruan Arva Nexmus Desktop v1.0.13

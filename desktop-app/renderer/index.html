@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="vps-connection.css" />
     <link rel="stylesheet" href="signup-wizard.css" />
     <link rel="stylesheet" href="license-page.css" />
+    <link rel="stylesheet" href="accounts-page.css" />
   </head>
   <body>
     <!-- ==================== CUSTOM BRANDED TITLE BAR ==================== -->
@@ -216,6 +217,23 @@
           <div class="topbar-actions">
             <button type="button" class="btn btn-secondary btn-sm" id="btnCloseAllMuse">Tutup Semua Muse</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btnThemeToggle">Tema: Terang</button>
+            <div class="ka-top-tools" aria-label="Tindakan global Kelola Akun">
+              <button
+                type="button"
+                class="ka-btn ka-btn-border ka-btn-square ka-btn-more"
+                id="kaGlobalMoreBtn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-label="Opsi semua akun"
+                title="Opsi semua akun (Tutup semua Muse, Bersihkan cache)"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+              </button>
+              <button type="button" class="ka-btn ka-btn-primary" id="kaAddAccountBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Tambah akun</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -369,24 +387,7 @@
 
           <!-- PAGE 2: KELOLA AKUN -->
           <section class="page" id="page-accounts" data-page="accounts">
-            <div class="card">
-              <div class="toolbar">
-                <input id="accSearch" class="input" type="search" placeholder="Cari label atau email..." style="max-width:260px;" />
-                <select id="accFilter" class="input" style="max-width:160px;">
-                  <option value="all">Semua Status</option>
-                  <option value="ready">Siap Pakai</option>
-                  <option value="registering">Sedang Daftar</option>
-                  <option value="draft">Draft</option>
-                  <option value="blocked">Diblokir</option>
-                </select>
-                <div style="margin-left:auto; display:flex; gap:8px;">
-                  <button type="button" class="btn btn-secondary btn-sm" id="btnPruneCache">Bersihkan Cache</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="btnNewAccount">+ Tambah Akun</button>
-                </div>
-              </div>
-
-              <div id="accountsList" class="accounts-grid"></div>
-            </div>
+            <div id="accountsPageRoot" class="ka-root"></div>
           </section>
 
           <!-- PAGE 3: KONEKSI VPS (SMART CONNECTION DASHBOARD) -->
@@ -472,8 +473,11 @@
     <dialog id="vpsModal" class="vps-modal"></dialog>
     <dialog id="signupWizardModal" class="sw-modal" aria-modal="true"></dialog>
     <dialog id="licDrawer" class="lic-drawer" aria-labelledby="licDrawerTitle"></dialog>
+    <div id="kaPop" role="menu" aria-label="Tindakan" hidden></div>
+    <dialog id="kaDrawer" aria-labelledby="kaDrawerTitle"></dialog>
     <div id="toastBox" class="toast-box"></div>
     <script src="app.js"></script>
+    <script src="accounts-page.js"></script>
     <script src="musepool.js"></script>
     <script src="vps-connection.js"></script>
     <script src="signup-wizard.js"></script>

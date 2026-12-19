@@ -1,0 +1,1459 @@
+/* =====================================================================
+   ARVA NEXMUS DESKTOP — KELOLA AKUN CONTROLLER
+   Wired strictly to window.arvaDesktop IPC. Zero demo/simulation data.
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  const VIEW_STORAGE_KEY = "arva_accounts_view_mode";
+
+  const AVATAR_PRESETS = [
+    { key: "muse", label: "Muse 3D", src: "assets/muse-mascot.png", isMascot: true },
+    { key: "siera", label: "Siera", src: "assets/avatar_siera.webp", isMascot: false },
+    { key: "arka", label: "Arka", src: "assets/avatar_arka.webp", isMascot: false },
+    { key: "lyra", label: "Lyra", src: "assets/avatar_lyra.webp", isMascot: false },
+    { key: "nova", label: "Nova", src: "assets/avatar_nova.webp", isMascot: false },
+  ];
+  const PRESET_MAP = Object.fromEntries(AVATAR_PRESETS.map((p) => [p.key, p]));
+
+  const ICONS = {
+    search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+    list: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>`,
+    grid: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+    more: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`,
+    plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
+    launch: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>`,
+    arrowRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
+    winOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/></svg>`,
+    winClosed: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 12h6"/></svg>`,
+    pin: `<svg class="ka-pin-ico" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg>`,
+    pinOutline: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg>`,
+    edit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+    cpu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>`,
+    signup: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></svg>`,
+    reset: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+    trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`,
+    close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+    upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+    warn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+    statusReady: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
+    statusRegistering: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    statusDraft: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/></svg>`,
+    statusBlocked: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6.5 6.5 11 11"/></svg>`,
+    sweep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>`,
+    closeWin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10 6 6M15 10l-6 6"/></svg>`,
+  };
+
+  const STATUS_META = {
+    ready: { label: "Siap pakai", cls: "is-ready", icon: ICONS.statusReady },
+    registering: { label: "Sedang daftar", cls: "is-registering", icon: ICONS.statusRegistering },
+    draft: { label: "Draft", cls: "is-draft", icon: ICONS.statusDraft },
+    blocked: { label: "Diblokir", cls: "is-blocked", icon: ICONS.statusBlocked },
+  };
+
+  const ui = {
+    initialized: false,
+    accounts: [],
+    openSet: new Set(),
+    proxyOn: false,
+    search: "",
+    filter: "all",
+    view: loadSavedView(),
+    busyIds: new Set(),
+    vmProbingIds: new Set(),
+    vmErrorsById: new Map(), // accountId -> error message
+    activePopover: null, // { type: 'account'|'global', accountId?, anchorEl }
+    drawer: null, // { mode: 'edit'|'create'|'vm'|'confirm', accountId?, dirty, confirmDiscard, ... }
+    lastFocusEl: null,
+  };
+
+  function loadSavedView() {
+    try {
+      const saved = localStorage.getItem(VIEW_STORAGE_KEY);
+      if (saved === "cards" || saved === "list") return saved;
+    } catch {
+      /* ignore */
+    }
+    return "list";
+  }
+
+  function saveView(mode) {
+    ui.view = mode === "cards" ? "cards" : "list";
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, ui.view);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function getApi() {
+    return window.arvaDesktop;
+  }
+
+  function showToast(msg) {
+    if (typeof window.__arvaToast === "function") {
+      window.__arvaToast(msg);
+    }
+  }
+
+  async function triggerRefresh() {
+    if (typeof window.__arvaRefresh === "function") {
+      await window.__arvaRefresh();
+    }
+  }
+
+  function esc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getInitials(label) {
+    const clean = String(label || "").trim();
+    if (!clean) return "MU";
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return clean.slice(0, 2).toUpperCase();
+  }
+
+  function avatarToneFor(acc) {
+    const st = acc?.status || "draft";
+    if (st === "ready") return "tone-green";
+    if (st === "registering") return "tone-amber";
+    return "tone-blue";
+  }
+
+  function renderAvatarHtml(acc, overrideAvatar) {
+    const raw = overrideAvatar !== undefined ? overrideAvatar : acc?.avatar;
+    const val = String(raw ?? "").trim();
+    const tone = avatarToneFor(acc);
+
+    if (val === "initials" || val === "") {
+      return `<span class="ka-avatar ${tone}" aria-hidden="true">${esc(getInitials(acc?.label))}</span>`;
+    }
+    if (val.startsWith("data:image/")) {
+      return `<span class="ka-avatar ${tone}" aria-hidden="true"><img src="${esc(val)}" alt="" /></span>`;
+    }
+    const preset = PRESET_MAP[val];
+    if (preset) {
+      return `<span class="ka-avatar ${tone} ${preset.isMascot ? "is-mascot" : ""}" aria-hidden="true"><img src="${esc(preset.src)}" alt="" /></span>`;
+    }
+    return `<span class="ka-avatar ${tone}" aria-hidden="true">${esc(getInitials(acc?.label))}</span>`;
+  }
+
+  function formatGb(gb) {
+    const n = Number(gb);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    return n >= 10 ? `${Math.round(n)} GB` : `${n.toFixed(1)} GB`;
+  }
+
+  function formatDateTime(ts) {
+    if (!ts) return "";
+    try {
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function normalizeStatus(st) {
+    return ["ready", "registering", "draft", "blocked"].includes(st) ? st : "draft";
+  }
+
+  function getSortedFilteredAccounts() {
+    const q = ui.search.trim().toLowerCase();
+    const indexed = ui.accounts.map((acc, idx) => ({ acc, idx }));
+    // Stable sort: pinned first, unpinned second, preserving original order within each group
+    indexed.sort((a, b) => {
+      const pa = a.acc.pinned ? 1 : 0;
+      const pb = b.acc.pinned ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      return a.idx - b.idx;
+    });
+
+    return indexed
+      .map((x) => x.acc)
+      .filter((acc) => {
+        const st = normalizeStatus(acc.status);
+        if (ui.filter !== "all" && st !== ui.filter) return false;
+        if (q) {
+          const hay = `${acc.label || ""} ${acc.email || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }
+
+  function getPrimaryAction(acc, isOpen) {
+    const st = normalizeStatus(acc.status);
+    if (isOpen) {
+      return { action: "focus-window", label: "Ke jendela", cls: "is-open", icon: ICONS.arrowRight };
+    }
+    if (st === "ready") {
+      return { action: "open-muse", label: "Buka Muse", cls: "", icon: ICONS.launch };
+    }
+    if (st === "registering") {
+      return { action: "open-signup", label: "Lanjut daftar", cls: "is-pending", icon: ICONS.arrowRight };
+    }
+    if (st === "draft") {
+      return { action: "open-signup", label: "Mulai daftar", cls: "is-pending", icon: ICONS.arrowRight };
+    }
+    return { action: "open-muse", label: "Buka Muse", cls: "", icon: ICONS.launch };
+  }
+
+  function ensureShell() {
+    const root = document.getElementById("accountsPageRoot");
+    if (!root) return false;
+    if (ui.initialized && root.querySelector("#kaListMount")) return true;
+
+    root.innerHTML = `
+      <div id="kaVpsBanner" class="ka-vps-banner" hidden role="status">
+        <div class="ka-vps-banner-copy">
+          ${ICONS.warn}
+          <span>Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu untuk membuka Muse, mendaftar, atau cek VM.</span>
+        </div>
+        <button type="button" class="ka-btn ka-btn-link" id="kaGoVpsBtn">Buka Koneksi VPS</button>
+      </div>
+
+      <div class="ka-toolbar" role="region" aria-label="Filter dan tampilan akun">
+        <label class="ka-search" for="kaSearchInput">
+          ${ICONS.search}
+          <input id="kaSearchInput" type="search" placeholder="Cari nama atau email" autocomplete="off" spellcheck="false" />
+        </label>
+
+        <div class="ka-filters" id="kaFiltersGroup" role="group" aria-label="Filter status akun">
+          <button type="button" class="ka-btn ka-filter-btn" data-ka-filter="all" aria-pressed="true">
+            Semua <b id="kaCntAll">0</b>
+          </button>
+          <button type="button" class="ka-btn ka-filter-btn" data-ka-filter="ready" aria-pressed="false">
+            Siap pakai <b id="kaCntReady">0</b>
+          </button>
+          <button type="button" class="ka-btn ka-filter-btn" data-ka-filter="registering" aria-pressed="false">
+            Sedang daftar <b id="kaCntReg">0</b>
+          </button>
+          <select id="kaFilterMore" class="ka-filter-more" aria-label="Filter status lainnya">
+            <option value="">Lainnya</option>
+            <option value="draft" id="kaOptDraft">Draft (0)</option>
+            <option value="blocked" id="kaOptBlocked">Diblokir (0)</option>
+          </select>
+        </div>
+
+        <div class="ka-switch" role="group" aria-label="Mode tampilan">
+          <button type="button" class="ka-btn" data-ka-view="list" aria-pressed="true" title="Tampilan Daftar">
+            ${ICONS.list}<span>Daftar</span>
+          </button>
+          <button type="button" class="ka-btn" data-ka-view="cards" aria-pressed="false" title="Tampilan Kartu">
+            ${ICONS.grid}<span>Kartu</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="kaListMount"></div>
+    `;
+
+    bindShellEvents(root);
+    ui.initialized = true;
+    return true;
+  }
+
+  function bindShellEvents(root) {
+    const searchInput = root.querySelector("#kaSearchInput");
+    searchInput?.addEventListener("input", (e) => {
+      ui.search = e.target.value;
+      renderBody();
+    });
+
+    root.querySelector("#kaGoVpsBtn")?.addEventListener("click", () => {
+      if (typeof window.__arvaNavigate === "function") {
+        window.__arvaNavigate("connection");
+      }
+    });
+
+    root.querySelector("#kaFiltersGroup")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ka-filter]");
+      if (!btn) return;
+      ui.filter = btn.dataset.kaFilter || "all";
+      const moreSel = root.querySelector("#kaFilterMore");
+      if (moreSel) moreSel.value = "";
+      syncToolbarState();
+      renderBody();
+    });
+
+    const moreSel = root.querySelector("#kaFilterMore");
+    moreSel?.addEventListener("change", (e) => {
+      const val = e.target.value;
+      ui.filter = val || "all";
+      syncToolbarState();
+      renderBody();
+    });
+
+    root.querySelector(".ka-switch")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ka-view]");
+      if (!btn) return;
+      saveView(btn.dataset.kaView);
+      syncToolbarState();
+      renderBody();
+    });
+
+    root.querySelector("#kaListMount")?.addEventListener("click", (e) => {
+      const clearBtn = e.target.closest("[data-ka-clear-filter]");
+      if (clearBtn) {
+        ui.search = "";
+        ui.filter = "all";
+        const inp = root.querySelector("#kaSearchInput");
+        if (inp) inp.value = "";
+        const sel = root.querySelector("#kaFilterMore");
+        if (sel) sel.value = "";
+        syncToolbarState();
+        renderBody();
+        inp?.focus();
+        return;
+      }
+
+      const emptyAdd = e.target.closest("[data-ka-empty-add]");
+      if (emptyAdd) {
+        openCreateDrawer(emptyAdd);
+        return;
+      }
+
+      const editTrigger = e.target.closest("[data-ka-edit-id]");
+      if (editTrigger) {
+        const id = editTrigger.dataset.kaEditId;
+        openEditDrawer(id, editTrigger);
+        return;
+      }
+
+      const primaryBtn = e.target.closest("[data-ka-primary]");
+      if (primaryBtn) {
+        const id = primaryBtn.dataset.kaId;
+        const act = primaryBtn.dataset.kaPrimary;
+        void runPrimaryAction(id, act, primaryBtn);
+        return;
+      }
+
+      const moreBtn = e.target.closest("[data-ka-more-id]");
+      if (moreBtn) {
+        e.stopPropagation();
+        const id = moreBtn.dataset.kaMoreId;
+        if (ui.activePopover && ui.activePopover.type === "account" && ui.activePopover.accountId === id) {
+          closePopover(false);
+        } else {
+          openAccountPopover(id, moreBtn);
+        }
+      }
+    });
+  }
+
+  function syncToolbarState() {
+    const root = document.getElementById("accountsPageRoot");
+    if (!root) return;
+
+    const counts = { all: ui.accounts.length, ready: 0, registering: 0, draft: 0, blocked: 0 };
+    for (const acc of ui.accounts) {
+      const st = normalizeStatus(acc.status);
+      counts[st] = (counts[st] || 0) + 1;
+    }
+
+    const setTxt = (id, v) => {
+      const el = root.querySelector(`#${id}`);
+      if (el) el.textContent = String(v);
+    };
+    setTxt("kaCntAll", counts.all);
+    setTxt("kaCntReady", counts.ready);
+    setTxt("kaCntReg", counts.registering);
+
+    const optDraft = root.querySelector("#kaOptDraft");
+    const optBlocked = root.querySelector("#kaOptBlocked");
+    if (optDraft) optDraft.textContent = `Draft (${counts.draft})`;
+    if (optBlocked) optBlocked.textContent = `Diblokir (${counts.blocked})`;
+
+    const moreSel = root.querySelector("#kaFilterMore");
+    if (moreSel) {
+      const isMoreActive = ui.filter === "draft" || ui.filter === "blocked";
+      moreSel.value = isMoreActive ? ui.filter : "";
+      moreSel.classList.toggle("is-active", isMoreActive);
+    }
+
+    root.querySelectorAll("[data-ka-filter]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.kaFilter === ui.filter));
+    });
+
+    root.querySelectorAll("[data-ka-view]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.kaView === ui.view));
+    });
+
+    const banner = root.querySelector("#kaVpsBanner");
+    if (banner) {
+      banner.hidden = Boolean(ui.proxyOn);
+    }
+  }
+
+  function renderBody() {
+    const mount = document.getElementById("kaListMount");
+    if (!mount) return;
+
+    const filtered = getSortedFilteredAccounts();
+
+    if (ui.accounts.length === 0) {
+      mount.innerHTML = `
+        <div class="ka-empty">
+          <h3>Belum ada akun Muse</h3>
+          <p>Tambahkan akun pertama Anda untuk memulai sesi browser Muse terisolasi.</p>
+          <button type="button" class="ka-btn ka-btn-primary" data-ka-empty-add="1">
+            ${ICONS.plus}<span>Tambah akun pertama</span>
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    if (filtered.length === 0) {
+      mount.innerHTML = `
+        <div class="ka-empty">
+          <h3>Tidak ada akun yang cocok</h3>
+          <p>Ubah kata kunci pencarian atau pilih filter status lain.</p>
+          <button type="button" class="ka-btn ka-btn-border" data-ka-clear-filter="1">Reset filter</button>
+        </div>
+      `;
+      return;
+    }
+
+    const itemsHtml = filtered.map((acc) => renderAccountItem(acc)).join("");
+
+    if (ui.view === "list") {
+      mount.innerHTML = `
+        <div class="ka-list" role="list" aria-label="Daftar akun Muse">
+          <div class="ka-list-head" aria-hidden="true">
+            <span>Akun</span>
+            <span>Status</span>
+            <span>Jendela</span>
+            <span>Tindakan</span>
+          </div>
+          ${itemsHtml}
+        </div>
+      `;
+    } else {
+      mount.innerHTML = `
+        <div class="ka-cards" role="list" aria-label="Kartu akun Muse">
+          ${itemsHtml}
+        </div>
+      `;
+    }
+  }
+
+  function renderAccountItem(acc) {
+    const isOpen = ui.openSet.has(acc.id);
+    const stKey = normalizeStatus(acc.status);
+    const stMeta = STATUS_META[stKey];
+    const primary = getPrimaryAction(acc, isOpen);
+    const isBusy = ui.busyIds.has(acc.id);
+    const emailDisplay = acc.email ? acc.email : "Email belum diisi";
+    const popExpanded =
+      ui.activePopover && ui.activePopover.type === "account" && ui.activePopover.accountId === acc.id;
+
+    return `
+      <article class="ka-item" role="listitem" data-account-id="${esc(acc.id)}">
+        <div class="ka-identity">
+          <button type="button" class="ka-av-btn" data-ka-edit-id="${esc(acc.id)}" aria-label="Edit akun ${esc(acc.label)}" title="Edit akun & avatar">
+            ${renderAvatarHtml(acc)}
+          </button>
+          <div class="ka-name-wrap">
+            <button type="button" class="ka-name-btn" data-ka-edit-id="${esc(acc.id)}" title="${esc(acc.label)}">
+              <span class="ka-name-text">${esc(acc.label)}</span>
+              ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
+            </button>
+            <span class="ka-email" title="${esc(emailDisplay)}">${esc(emailDisplay)}</span>
+          </div>
+        </div>
+
+        <div class="ka-status-cell">
+          <span class="ka-stat ${stMeta.cls}" title="${esc(acc.statusReason || stMeta.label)}">
+            ${stMeta.icon}<span>${esc(stMeta.label)}</span>
+          </span>
+        </div>
+
+        <div class="ka-win ${isOpen ? "is-open" : ""}">
+          ${isOpen ? ICONS.winOpen : ICONS.winClosed}
+          <span>${isOpen ? "Terbuka" : "Tidak terbuka"}</span>
+        </div>
+
+        <div class="ka-actions">
+          <button type="button" class="ka-btn ka-act ${primary.cls}" data-ka-primary="${esc(primary.action)}" data-ka-id="${esc(acc.id)}" ${isBusy ? "disabled" : ""}>
+            <span>${isBusy ? "Membuka…" : esc(primary.label)}</span>${isBusy ? "" : primary.icon}
+          </button>
+          <button type="button" class="ka-btn ka-btn-square ka-btn-more" data-ka-more-id="${esc(acc.id)}" aria-haspopup="menu" aria-expanded="${popExpanded ? "true" : "false"}" aria-label="Tindakan lainnya untuk ${esc(acc.label)}" title="Tindakan lainnya">
+            ${ICONS.more}
+          </button>
+        </div>
+      </article>
+    `;
+  }
+
+  /* ==================== PRIMARY ACTION EXECUTION ==================== */
+  async function runPrimaryAction(accountId, action, triggerEl) {
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    if (!acc || ui.busyIds.has(accountId)) return;
+
+    const api = getApi();
+    if (!api) return;
+
+    if (action !== "focus-window" && !ui.proxyOn) {
+      showToast("Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu.");
+      const banner = document.getElementById("kaVpsBanner");
+      if (banner) {
+        banner.hidden = false;
+        banner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        banner.querySelector("#kaGoVpsBtn")?.focus();
+      }
+      return;
+    }
+
+    if (action === "open-signup") {
+      if (typeof window.__arvaOpenSignupWizard === "function") {
+        void window.__arvaOpenSignupWizard(acc);
+        return;
+      }
+      ui.busyIds.add(accountId);
+      renderBody();
+      try {
+        const res = await api.openMuseSignup(accountId);
+        if (res?.message) showToast(res.message);
+        await triggerRefresh();
+      } catch (err) {
+        showToast(String(err?.message || "Gagal membuka pendaftaran Muse."));
+      } finally {
+        ui.busyIds.delete(accountId);
+        renderBody();
+      }
+      return;
+    }
+
+    // open-muse or focus-window
+    ui.busyIds.add(accountId);
+    renderBody();
+    try {
+      const res = await api.openMuseAccount(accountId);
+      if (res?.message) showToast(res.message);
+      await triggerRefresh();
+    } catch (err) {
+      showToast(String(err?.message || "Gagal membuka jendela Muse."));
+    } finally {
+      ui.busyIds.delete(accountId);
+      renderBody();
+      if (triggerEl && triggerEl.isConnected) {
+        triggerEl.focus();
+      }
+    }
+  }
+
+  /* ==================== POPOVER MENU (#kaPop) ==================== */
+  function getPopEl() {
+    return document.getElementById("kaPop");
+  }
+
+  function closePopover(restoreFocus = false) {
+    const pop = getPopEl();
+    const prevAnchor = ui.activePopover?.anchorEl || null;
+    if (prevAnchor) {
+      prevAnchor.setAttribute("aria-expanded", "false");
+    }
+    ui.activePopover = null;
+    if (pop) {
+      pop.hidden = true;
+      pop.innerHTML = "";
+    }
+    if (restoreFocus && prevAnchor && prevAnchor.isConnected) {
+      prevAnchor.focus();
+    }
+  }
+
+  function positionPopover(pop, anchorEl) {
+    pop.hidden = false;
+    pop.style.left = "0px";
+    pop.style.top = "0px";
+
+    const rect = anchorEl.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const pad = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = rect.right - popRect.width;
+    if (left < pad) left = pad;
+    if (left + popRect.width > vw - pad) left = Math.max(pad, vw - popRect.width - pad);
+
+    let top = rect.bottom + 6;
+    if (top + popRect.height > vh - pad) {
+      // Open upward if not enough room below (last row safety)
+      const upTop = rect.top - popRect.height - 6;
+      top = upTop >= pad ? upTop : Math.max(pad, vh - popRect.height - pad);
+    }
+
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function openAccountPopover(accountId, anchorEl) {
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    const pop = getPopEl();
+    if (!acc || !pop) return;
+
+    closePopover(false);
+    const st = normalizeStatus(acc.status);
+    const altSignup = st === "ready" || st === "blocked";
+
+    pop.innerHTML = `
+      <button type="button" class="ka-btn" data-pop-act="edit">${ICONS.edit}<span>Edit akun</span></button>
+      <button type="button" class="ka-btn" data-pop-act="pin">${ICONS.pinOutline}<span>${acc.pinned ? "Lepas sematan" : "Sematkan di atas"}</span></button>
+      <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail &amp; cek VM</span></button>
+      <button type="button" class="ka-btn" data-pop-act="${altSignup ? "open-signup" : "open-muse"}">
+        ${altSignup ? ICONS.signup : ICONS.launch}
+        <span>${altSignup ? "Buka pendaftaran" : "Buka Muse"}</span>
+      </button>
+      <hr />
+      <button type="button" class="ka-btn ka-danger" data-pop-act="reset-session">${ICONS.reset}<span>Atur ulang sesi</span></button>
+      <button type="button" class="ka-btn ka-danger" data-pop-act="delete">${ICONS.trash}<span>Hapus akun</span></button>
+    `;
+
+    ui.activePopover = { type: "account", accountId, anchorEl };
+    anchorEl.setAttribute("aria-expanded", "true");
+    positionPopover(pop, anchorEl);
+    pop.querySelector("button")?.focus();
+  }
+
+  function openGlobalPopover(anchorEl) {
+    const pop = getPopEl();
+    if (!pop) return;
+
+    closePopover(false);
+    const openCount = ui.openSet.size;
+
+    pop.innerHTML = `
+      <button type="button" class="ka-btn" data-pop-act="global-close-all">
+        ${ICONS.closeWin}<span>Tutup semua Muse${openCount > 0 ? ` (${openCount})` : ""}</span>
+      </button>
+      <button type="button" class="ka-btn" data-pop-act="global-prune">
+        ${ICONS.sweep}<span>Bersihkan cache</span>
+      </button>
+    `;
+
+    ui.activePopover = { type: "global", anchorEl };
+    anchorEl.setAttribute("aria-expanded", "true");
+    positionPopover(pop, anchorEl);
+    pop.querySelector("button")?.focus();
+  }
+
+  async function handlePopoverAction(action) {
+    const ctx = ui.activePopover;
+    if (!ctx) return;
+    const anchorEl = ctx.anchorEl;
+    const accountId = ctx.accountId;
+    closePopover(false);
+
+    const api = getApi();
+    if (!api) return;
+
+    if (ctx.type === "global") {
+      if (action === "global-close-all") {
+        if (ui.openSet.size === 0) {
+          showToast("Tidak ada jendela Muse yang sedang terbuka.");
+          anchorEl?.focus();
+          return;
+        }
+        openConfirmModal({
+          title: "Tutup semua jendela Muse?",
+          desc: `Tindakan ini akan menutup ${ui.openSet.size} jendela Muse yang sedang terbuka di perangkat ini.`,
+          impact: "Sesi login tiap akun tetap tersimpan. Anda dapat membuka kembali jendela Muse kapan saja.",
+          confirmLabel: "Tutup semua",
+          danger: false,
+          triggerEl: anchorEl,
+          onConfirm: async () => {
+            const res = await api.closeAllMuseWindows();
+            showToast(res?.message || "Semua jendela Muse ditutup.");
+            await triggerRefresh();
+          },
+        });
+      } else if (action === "global-prune") {
+        openConfirmModal({
+          title: "Bersihkan cache aplikasi?",
+          desc: "Menghapus file sementara dan cache browser untuk menjaga aplikasi tetap ringan.",
+          impact: "Data akun, sesi login Muse, dan lisensi tidak akan dihapus.",
+          confirmLabel: "Bersihkan cache",
+          danger: false,
+          triggerEl: anchorEl,
+          onConfirm: async () => {
+            const res = await api.pruneJunk();
+            showToast(res?.message || "Cache berhasil dibersihkan.");
+          },
+        });
+      }
+      return;
+    }
+
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    if (!acc) return;
+
+    if (action === "edit") {
+      openEditDrawer(accountId, anchorEl);
+    } else if (action === "pin") {
+      try {
+        const res = await api.updateAccount(accountId, { pinned: !acc.pinned });
+        if (res?.ok === false) {
+          showToast(res.message || "Gagal memperbarui sematan akun.");
+          return;
+        }
+        showToast(!acc.pinned ? `"${acc.label}" disematkan di atas.` : `Sematan "${acc.label}" dilepas.`);
+        await triggerRefresh();
+      } catch (err) {
+        showToast(String(err?.message || "Gagal memperbarui sematan akun."));
+      }
+    } else if (action === "vm") {
+      openVmDrawer(accountId, anchorEl);
+    } else if (action === "open-signup") {
+      void runPrimaryAction(accountId, "open-signup", anchorEl);
+    } else if (action === "open-muse") {
+      void runPrimaryAction(accountId, "open-muse", anchorEl);
+    } else if (action === "reset-session") {
+      openConfirmModal({
+        title: "Atur ulang sesi akun?",
+        desc: `Akun: ${acc.label} (${acc.email || "Email belum diisi"})`,
+        impact:
+          "Cookie dan sesi login Muse pada akun ini akan dihapus. Anda perlu masuk ulang melalui jendela Muse atau pendaftaran untuk menggunakan akun ini di NexPool.",
+        confirmLabel: "Atur ulang sesi",
+        danger: true,
+        triggerEl: anchorEl,
+        onConfirm: async () => {
+          const res = await api.resetMuseSession(accountId);
+          showToast(res?.message || `Sesi "${acc.label}" berhasil diatur ulang.`);
+          await triggerRefresh();
+        },
+      });
+    } else if (action === "delete") {
+      openConfirmModal({
+        title: "Hapus akun dari daftar?",
+        desc: `Akun: ${acc.label} (${acc.email || "Email belum diisi"})`,
+        impact:
+          "Akun dan seluruh data sesi lokalnya di perangkat ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.",
+        confirmLabel: "Hapus akun",
+        danger: true,
+        triggerEl: anchorEl,
+        onConfirm: async () => {
+          const res = await api.deleteAccount(accountId);
+          showToast(res?.message || `Akun "${acc.label}" dihapus.`);
+          await triggerRefresh();
+        },
+      });
+    }
+  }
+
+  /* ==================== DRAWER & CONFIRM MODAL (#kaDrawer) ==================== */
+  function getDrawerEl() {
+    return document.getElementById("kaDrawer");
+  }
+
+  function forceCloseDrawer() {
+    const dlg = getDrawerEl();
+    const restore = ui.lastFocusEl;
+    ui.drawer = null;
+    ui.lastFocusEl = null;
+    if (dlg) {
+      if (dlg.open) dlg.close();
+      dlg.innerHTML = "";
+      dlg.classList.remove("is-drawer", "is-modal");
+    }
+    if (restore && restore.isConnected) {
+      restore.focus();
+    }
+  }
+
+  function requestCloseDrawer() {
+    if (!ui.drawer) {
+      forceCloseDrawer();
+      return;
+    }
+    if ((ui.drawer.mode === "edit" || ui.drawer.mode === "create") && ui.drawer.dirty) {
+      ui.drawer.confirmDiscard = true;
+      renderDrawerDiscardBar();
+      return;
+    }
+    forceCloseDrawer();
+  }
+
+  function renderDrawerDiscardBar() {
+    const dlg = getDrawerEl();
+    if (!dlg || !ui.drawer) return;
+    const foot = dlg.querySelector("#kaDrawerFoot");
+    if (!foot) return;
+
+    if (ui.drawer.confirmDiscard) {
+      foot.innerHTML = `
+        <span style="margin-right:auto; font-size:12.5px; color:var(--ka-gold); font-weight:600;">Buang perubahan yang belum disimpan?</span>
+        <button type="button" class="ka-btn ka-btn-border" id="kaKeepEditingBtn">Lanjut edit</button>
+        <button type="button" class="ka-btn ka-btn-danger-solid" id="kaDiscardBtn">Buang perubahan</button>
+      `;
+      foot.querySelector("#kaKeepEditingBtn")?.addEventListener("click", () => {
+        if (!ui.drawer) return;
+        ui.drawer.confirmDiscard = false;
+        restoreEditFooter();
+      });
+      foot.querySelector("#kaDiscardBtn")?.addEventListener("click", () => {
+        forceCloseDrawer();
+      });
+      foot.querySelector("#kaKeepEditingBtn")?.focus();
+    } else {
+      restoreEditFooter();
+    }
+  }
+
+  function restoreEditFooter() {
+    const dlg = getDrawerEl();
+    if (!dlg || !ui.drawer) return;
+    const foot = dlg.querySelector("#kaDrawerFoot");
+    if (!foot) return;
+    const isCreate = ui.drawer.mode === "create";
+    foot.innerHTML = `
+      <button type="button" class="ka-btn ka-btn-border" id="kaCancelBtn">Batal</button>
+      <button type="submit" form="kaAccountForm" class="ka-btn ka-btn-primary" id="kaSaveBtn">
+        ${isCreate ? "Tambah akun" : "Simpan perubahan"}
+      </button>
+    `;
+    foot.querySelector("#kaCancelBtn")?.addEventListener("click", () => requestCloseDrawer());
+    syncEditFormValidity();
+  }
+
+  function validateAccountForm(mode, label, email) {
+    const cleanLabel = label.trim();
+    const cleanEmail = email.trim();
+    if (mode === "edit" && !cleanLabel) {
+      return "Nama akun tidak boleh kosong.";
+    }
+    if (cleanLabel.length > 60) {
+      return "Nama akun maksimal 60 karakter.";
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return "Format email tidak valid.";
+    }
+    return "";
+  }
+
+  function syncEditFormValidity() {
+    const dlg = getDrawerEl();
+    if (!dlg || !ui.drawer || (ui.drawer.mode !== "edit" && ui.drawer.mode !== "create")) return;
+
+    const nameInp = dlg.querySelector("#kaInputLabel");
+    const emailInp = dlg.querySelector("#kaInputEmail");
+    const errEl = dlg.querySelector("#kaFormErr");
+    const saveBtn = dlg.querySelector("#kaSaveBtn");
+
+    const label = nameInp ? nameInp.value : "";
+    const email = emailInp ? emailInp.value : "";
+    const av = ui.drawer.selectedAvatar;
+
+    const orig = ui.drawer.original;
+    const dirty =
+      label.trim() !== orig.label ||
+      email.trim() !== orig.email ||
+      av !== orig.avatar;
+    ui.drawer.dirty = dirty;
+
+    const validationErr = validateAccountForm(ui.drawer.mode, label, email);
+    if (errEl && !ui.drawer.serverError) {
+      errEl.textContent = validationErr;
+    }
+
+    if (saveBtn) {
+      if (ui.drawer.saving) {
+        saveBtn.disabled = true;
+      } else if (ui.drawer.mode === "edit") {
+        saveBtn.disabled = !dirty || Boolean(validationErr);
+      } else {
+        saveBtn.disabled = Boolean(validationErr);
+      }
+    }
+  }
+
+  function openEditDrawer(accountId, triggerEl) {
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    if (!acc) return;
+    openAccountFormDrawer("edit", acc, triggerEl);
+  }
+
+  function openCreateDrawer(triggerEl) {
+    openAccountFormDrawer(
+      "create",
+      { id: null, label: "", email: "", avatar: "muse", status: "draft" },
+      triggerEl
+    );
+  }
+
+  function openAccountFormDrawer(mode, acc, triggerEl) {
+    const dlg = getDrawerEl();
+    if (!dlg) return;
+    closePopover(false);
+
+    const isCreate = mode === "create";
+    const initialAvatar = String(acc.avatar ?? "muse").trim();
+
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = {
+      mode,
+      accountId: acc.id,
+      original: {
+        label: String(acc.label || "").trim(),
+        email: String(acc.email || "").trim(),
+        avatar: initialAvatar,
+      },
+      selectedAvatar: initialAvatar,
+      dirty: false,
+      confirmDiscard: false,
+      saving: false,
+      serverError: "",
+    };
+
+    const presetButtonsHtml = [
+      ...AVATAR_PRESETS.map(
+        (p) => `
+        <button type="button" class="ka-pic" data-ka-pick="${esc(p.key)}" aria-pressed="${initialAvatar === p.key ? "true" : "false"}" title="${esc(p.label)}">
+          <span class="ka-avatar ${avatarToneFor(acc)} ${p.isMascot ? "is-mascot" : ""}"><img src="${esc(p.src)}" alt="${esc(p.label)}" /></span>
+        </button>`
+      ),
+      `<button type="button" class="ka-pic" data-ka-pick="initials" aria-pressed="${initialAvatar === "initials" || initialAvatar === "" ? "true" : "false"}" title="Inisial nama">
+        <span class="ka-avatar ${avatarToneFor(acc)}" id="kaInitialsPickPreview">${esc(getInitials(acc.label || "MU"))}</span>
+      </button>`,
+    ].join("");
+
+    dlg.className = "is-drawer";
+    dlg.innerHTML = `
+      <div class="ka-dtop">
+        <h2 id="kaDrawerTitle">${isCreate ? "Tambah akun baru" : "Edit akun"}</h2>
+        <button type="button" class="ka-btn ka-btn-square" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain">
+        <form id="kaAccountForm" novalidate autocomplete="off">
+          <div style="display:flex; align-items:center; gap:14px; margin-bottom:20px;">
+            <div id="kaPreviewAvatar">${renderAvatarHtml(acc, initialAvatar)}</div>
+            <div style="min-width:0;">
+              <strong id="kaPreviewName" style="display:block; font-size:15px;">${esc(acc.label || "Akun baru")}</strong>
+              <span style="font-size:12.5px; color:var(--ka-sub);">${isCreate ? "Sesi browser terisolasi otomatis dibuat" : "Perubahan langsung tersimpan ke profil akun"}</span>
+            </div>
+          </div>
+
+          <label class="ka-field">
+            Nama akun
+            <input id="kaInputLabel" class="ka-input" type="text" maxlength="60" value="${esc(acc.label || "")}" placeholder="${isCreate ? "Kosongkan untuk otomatis (Muse 01, dst.)" : "Contoh: Muse 01"}" />
+          </label>
+
+          <label class="ka-field">
+            Email Muse
+            <input id="kaInputEmail" class="ka-input" type="email" value="${esc(acc.email || "")}" placeholder="nama@gmail.com (disarankan Gmail)" />
+          </label>
+
+          <div class="ka-field" style="margin-bottom:8px;">
+            <span>Avatar akun</span>
+            <div class="ka-picks" id="kaAvatarPicks" role="group" aria-label="Pilihan avatar">
+              ${presetButtonsHtml}
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button type="button" class="ka-btn ka-btn-border" id="kaUploadAvatarBtn" style="min-height:34px; font-size:12.5px;">
+                ${ICONS.upload}<span>Unggah dari PC</span>
+              </button>
+              <input type="file" id="kaAvatarFileInput" accept="image/png,image/jpeg,image/webp" hidden />
+            </div>
+          </div>
+
+          <div id="kaFormErr" class="ka-err" role="alert" aria-live="polite"></div>
+        </form>
+      </div>
+      <div class="ka-dfoot" id="kaDrawerFoot"></div>
+    `;
+
+    restoreEditFooter();
+
+    dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => requestCloseDrawer());
+
+    const labelInput = dlg.querySelector("#kaInputLabel");
+    const emailInput = dlg.querySelector("#kaInputEmail");
+
+    const updatePreview = () => {
+      const curLabel = labelInput?.value.trim() || (isCreate ? "Akun baru" : acc.label);
+      const previewName = dlg.querySelector("#kaPreviewName");
+      if (previewName) previewName.textContent = curLabel;
+      const initPrev = dlg.querySelector("#kaInitialsPickPreview");
+      if (initPrev) initPrev.textContent = getInitials(curLabel);
+      const previewAv = dlg.querySelector("#kaPreviewAvatar");
+      if (previewAv) {
+        previewAv.innerHTML = renderAvatarHtml({ ...acc, label: curLabel }, ui.drawer.selectedAvatar);
+      }
+    };
+
+    const onFieldInput = () => {
+      if (!ui.drawer) return;
+      ui.drawer.serverError = "";
+      if (ui.drawer.confirmDiscard) {
+        ui.drawer.confirmDiscard = false;
+        restoreEditFooter();
+      }
+      updatePreview();
+      syncEditFormValidity();
+    };
+
+    labelInput?.addEventListener("input", onFieldInput);
+    emailInput?.addEventListener("input", onFieldInput);
+
+    dlg.querySelector("#kaAvatarPicks")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ka-pick]");
+      if (!btn || !ui.drawer) return;
+      ui.drawer.selectedAvatar = btn.dataset.kaPick || "muse";
+      dlg.querySelectorAll("#kaAvatarPicks .ka-pic").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      onFieldInput();
+    });
+
+    const fileInput = dlg.querySelector("#kaAvatarFileInput");
+    dlg.querySelector("#kaUploadAvatarBtn")?.addEventListener("click", () => fileInput?.click());
+    fileInput?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !ui.drawer) return;
+      try {
+        const dataUrl = await cropAvatarImage(file, 160);
+        ui.drawer.selectedAvatar = dataUrl;
+        dlg.querySelectorAll("#kaAvatarPicks .ka-pic").forEach((b) => b.setAttribute("aria-pressed", "false"));
+        onFieldInput();
+      } catch (err) {
+        const errEl = dlg.querySelector("#kaFormErr");
+        if (errEl) errEl.textContent = String(err?.message || "Gagal memproses gambar.");
+      } finally {
+        fileInput.value = "";
+      }
+    });
+
+    dlg.querySelector("#kaAccountForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!ui.drawer || ui.drawer.saving) return;
+
+      const labelVal = (labelInput?.value || "").trim();
+      const emailVal = (emailInput?.value || "").trim();
+      const validationErr = validateAccountForm(ui.drawer.mode, labelVal, emailVal);
+      if (validationErr) {
+        const errEl = dlg.querySelector("#kaFormErr");
+        if (errEl) errEl.textContent = validationErr;
+        return;
+      }
+
+      const api = getApi();
+      if (!api) return;
+
+      ui.drawer.saving = true;
+      ui.drawer.serverError = "";
+      const saveBtn = dlg.querySelector("#kaSaveBtn");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Menyimpan…";
+      }
+
+      try {
+        if (ui.drawer.mode === "create") {
+          const res = await api.createAccount(labelVal);
+          if (!res?.ok) {
+            throw new Error(res?.message || "Gagal membuat akun baru.");
+          }
+          const createdId = res.account?.id;
+          if (createdId && (emailVal || ui.drawer.selectedAvatar !== "muse")) {
+            const patch = {};
+            if (emailVal) patch.email = emailVal;
+            if (ui.drawer.selectedAvatar) patch.avatar = ui.drawer.selectedAvatar;
+            const upd = await api.updateAccount(createdId, patch);
+            if (upd?.ok === false) {
+              throw new Error(upd.message || "Akun dibuat, tetapi gagal menyimpan email/avatar.");
+            }
+          }
+          showToast(`Akun "${res.account?.label || labelVal || "Baru"}" berhasil ditambahkan.`);
+        } else {
+          const patch = {
+            label: labelVal,
+            email: emailVal,
+            avatar: ui.drawer.selectedAvatar,
+          };
+          const res = await api.updateAccount(ui.drawer.accountId, patch);
+          if (res?.ok === false) {
+            throw new Error(res.message || "Gagal menyimpan perubahan akun.");
+          }
+          showToast(`Perubahan akun "${labelVal}" tersimpan.`);
+        }
+
+        forceCloseDrawer();
+        await triggerRefresh();
+      } catch (err) {
+        if (ui.drawer) {
+          ui.drawer.saving = false;
+          ui.drawer.serverError = String(err?.message || "Gagal menyimpan data akun.");
+          const errEl = dlg.querySelector("#kaFormErr");
+          if (errEl) errEl.textContent = ui.drawer.serverError;
+          if (saveBtn) {
+            saveBtn.textContent = isCreate ? "Tambah akun" : "Simpan perubahan";
+          }
+          syncEditFormValidity();
+        }
+      }
+    });
+
+    dlg.showModal();
+    setTimeout(() => labelInput?.focus(), 20);
+  }
+
+  function cropAvatarImage(file, size = 160) {
+    if (typeof window.__arvaCropImage === "function") {
+      return window.__arvaCropImage(file, size);
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Gagal membaca berkas gambar."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Format gambar tidak didukung."));
+        img.onload = () => {
+          const side = Math.min(img.width, img.height);
+          const sx = Math.max(0, Math.floor((img.width - side) / 2));
+          const sy = Math.max(0, Math.floor((img.height - side) / 2));
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          const webp = canvas.toDataURL("image/webp", 0.86);
+          resolve(webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png"));
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* ==================== DETAIL & CEK VM DRAWER ==================== */
+  function openVmDrawer(accountId, triggerEl) {
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    const dlg = getDrawerEl();
+    if (!acc || !dlg) return;
+
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "vm", accountId };
+
+    dlg.className = "is-drawer";
+    renderVmDrawerContent();
+    if (!dlg.open) dlg.showModal();
+    setTimeout(() => dlg.querySelector("#kaProbeVmBtn")?.focus() || dlg.querySelector("#kaCloseBtn")?.focus(), 20);
+  }
+
+  function renderVmDrawerContent() {
+    const dlg = getDrawerEl();
+    if (!dlg || !ui.drawer || ui.drawer.mode !== "vm") return;
+
+    const accountId = ui.drawer.accountId;
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    if (!acc) {
+      forceCloseDrawer();
+      return;
+    }
+
+    const stKey = normalizeStatus(acc.status);
+    const stMeta = STATUS_META[stKey];
+    const isOpen = ui.openSet.has(acc.id);
+    const isProbing = ui.vmProbingIds.has(acc.id);
+    const probeErr = ui.vmErrorsById.get(acc.id) || "";
+    const vm = acc.vmInfo || null;
+
+    let vmSectionHtml = "";
+    if (isProbing) {
+      vmSectionHtml = `
+        <div class="ka-vm-status is-checking" role="status" aria-live="polite">
+          Sedang memeriksa kapasitas Cloud VM untuk <strong>${esc(acc.label)}</strong> dari sesi Muse…
+        </div>
+      `;
+    } else if (probeErr) {
+      vmSectionHtml = `
+        <div class="ka-vm-status is-err" role="alert">
+          <div>${esc(probeErr)}</div>
+          <button type="button" class="ka-btn ka-btn-border" id="kaRetryVmBtn" style="margin-top:10px; min-height:34px;">Coba lagi</button>
+        </div>
+      `;
+    } else if (vm && vm.status === "verified") {
+      const freePart = vm.diskFreeGb ? ` (sisa ${formatGb(vm.diskFreeGb)})` : "";
+      const checkedStr = formatDateTime(vm.checkedAt);
+      vmSectionHtml = `
+        <div class="ka-vmrow"><span>vCPU</span><strong>${esc(vm.vcpu ? `${vm.vcpu} core` : "—")}</strong></div>
+        <div class="ka-vmrow"><span>RAM Cloud</span><strong>${esc(formatGb(vm.ramTotalGb))}</strong></div>
+        <div class="ka-vmrow"><span>Storage</span><strong>${esc(`${formatGb(vm.diskTotalGb)}${freePart}`)}</strong></div>
+        ${vm.osName ? `<div class="ka-vmrow"><span>Sistem</span><strong>${esc(vm.osName)}</strong></div>` : ""}
+        ${checkedStr ? `<div class="ka-vmrow" style="border-bottom:0;"><span>Terakhir diperiksa</span><strong>${esc(checkedStr)}</strong></div>` : ""}
+      `;
+    } else if (vm && vm.status === "unavailable") {
+      const checkedStr = formatDateTime(vm.checkedAt);
+      vmSectionHtml = `
+        <div class="ka-vm-status is-idle">
+          <div>${esc(vm.reason || "Muse tidak mengekspos informasi perangkat keras VM untuk sesi ini.")}</div>
+          ${checkedStr ? `<div style="margin-top:6px; font-size:12px;">Terakhir diperiksa: ${esc(checkedStr)}</div>` : ""}
+        </div>
+      `;
+    } else {
+      vmSectionHtml = `
+        <div class="ka-vm-status is-idle">
+          Belum diperiksa. Klik <strong>Cek VM</strong> untuk membaca spesifikasi Cloud VM asli dari sesi Muse akun ini.
+        </div>
+      `;
+    }
+
+    const canProbe = ui.proxyOn && !isProbing;
+    const vpsHint = !ui.proxyOn
+      ? `<div class="ka-vm-status is-idle" style="margin-top:10px;">Koneksi VPS belum aktif. <button type="button" class="ka-btn ka-btn-link" id="kaVmGoVps" style="min-height:24px; padding:0 4px;">Hubungkan VPS</button> terlebih dahulu untuk mengecek VM.</div>`
+      : "";
+
+    dlg.innerHTML = `
+      <div class="ka-dtop">
+        <h2 id="kaDrawerTitle">Detail &amp; cek VM</h2>
+        <button type="button" class="ka-btn ka-btn-square" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+          ${renderAvatarHtml(acc)}
+          <div style="min-width:0;">
+            <strong style="display:block; font-size:15.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(acc.label)}</strong>
+            <span class="ka-email">${esc(acc.email || "Email belum diisi")}</span>
+          </div>
+        </div>
+
+        <div class="ka-vmrow">
+          <span>Status akun</span>
+          <span class="ka-stat ${stMeta.cls}">${stMeta.icon}<span>${esc(stMeta.label)}</span></span>
+        </div>
+        <div class="ka-vmrow">
+          <span>Verifikasi Live</span>
+          <strong style="text-align:right; max-width:230px; font-weight:600;">${esc(acc.statusReason || "Belum ada catatan verifikasi")}</strong>
+        </div>
+        <div class="ka-vmrow">
+          <span>Jendela Muse</span>
+          <strong>${isOpen ? "Terbuka" : "Tidak terbuka"}</strong>
+        </div>
+        <div class="ka-vmrow" style="border-bottom:0;">
+          <span>Koneksi VPS</span>
+          <strong>${ui.proxyOn ? "Terhubung" : "Belum terhubung"}</strong>
+        </div>
+
+        <div class="ka-vm-box">
+          <h3>Kapasitas Cloud VM</h3>
+          ${vmSectionHtml}
+          ${vpsHint}
+        </div>
+      </div>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaVmCloseFooter">Tutup</button>
+        <button type="button" class="ka-btn ka-btn-primary" id="kaProbeVmBtn" ${canProbe ? "" : "disabled"}>
+          ${ICONS.cpu}<span>${isProbing ? "Memeriksa…" : vm ? "Cek ulang VM" : "Cek VM"}</span>
+        </button>
+      </div>
+    `;
+
+    dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelector("#kaVmCloseFooter")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelector("#kaProbeVmBtn")?.addEventListener("click", () => void runVmProbe(accountId));
+    dlg.querySelector("#kaRetryVmBtn")?.addEventListener("click", () => void runVmProbe(accountId));
+    dlg.querySelector("#kaVmGoVps")?.addEventListener("click", () => {
+      forceCloseDrawer();
+      if (typeof window.__arvaNavigate === "function") {
+        window.__arvaNavigate("connection");
+      }
+    });
+  }
+
+  async function runVmProbe(accountId) {
+    const api = getApi();
+    if (!api || typeof api.probeAccountVm !== "function") return;
+    if (ui.vmProbingIds.has(accountId)) return;
+    if (!ui.proxyOn) {
+      showToast("Hubungkan koneksi VPS terlebih dahulu sebelum cek VM.");
+      return;
+    }
+
+    ui.vmProbingIds.add(accountId);
+    ui.vmErrorsById.delete(accountId);
+    if (ui.drawer?.mode === "vm" && ui.drawer.accountId === accountId) {
+      renderVmDrawerContent();
+    }
+
+    try {
+      const res = await api.probeAccountVm(accountId);
+      if (res?.ok === false) {
+        ui.vmErrorsById.set(accountId, res.message || "Gagal memeriksa kapasitas VM akun ini.");
+      } else {
+        ui.vmErrorsById.delete(accountId);
+        if (Array.isArray(res?.accounts)) {
+          ui.accounts = res.accounts;
+        }
+        await triggerRefresh();
+      }
+    } catch (err) {
+      ui.vmErrorsById.set(accountId, String(err?.message || "Gagal memeriksa kapasitas VM akun ini."));
+    } finally {
+      ui.vmProbingIds.delete(accountId);
+      // Only re-render drawer if it is still open on this exact accountId
+      if (ui.drawer?.mode === "vm" && ui.drawer.accountId === accountId) {
+        renderVmDrawerContent();
+      }
+    }
+  }
+
+  /* ==================== CONFIRMATION MODAL ==================== */
+  function openConfirmModal({ title, desc, impact, confirmLabel, danger, triggerEl, onConfirm }) {
+    const dlg = getDrawerEl();
+    if (!dlg) return;
+
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "confirm", busy: false };
+
+    dlg.className = "is-modal";
+    dlg.innerHTML = `
+      <div class="ka-dtop">
+        <h2 id="kaDrawerTitle">${esc(title)}</h2>
+        <button type="button" class="ka-btn ka-btn-square" id="kaCloseBtn" aria-label="Tutup dialog">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain" style="padding-top:10px; padding-bottom:14px;">
+        <p style="margin:0; font-size:13.5px; font-weight:600; color:var(--ka-fg);">${esc(desc)}</p>
+        <div class="ka-impact-box">${esc(impact)}</div>
+        <div id="kaConfirmErr" class="ka-err" role="alert" aria-live="polite"></div>
+      </div>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaConfirmCancel">Batal</button>
+        <button type="button" class="ka-btn ${danger ? "ka-btn-danger-solid" : "ka-btn-primary"}" id="kaConfirmOk">${esc(confirmLabel)}</button>
+      </div>
+    `;
+
+    const cancelBtn = dlg.querySelector("#kaConfirmCancel");
+    const okBtn = dlg.querySelector("#kaConfirmOk");
+    const closeBtn = dlg.querySelector("#kaCloseBtn");
+
+    cancelBtn?.addEventListener("click", () => forceCloseDrawer());
+    closeBtn?.addEventListener("click", () => forceCloseDrawer());
+    okBtn?.addEventListener("click", async () => {
+      if (!ui.drawer || ui.drawer.busy) return;
+      ui.drawer.busy = true;
+      okBtn.disabled = true;
+      okBtn.textContent = "Memproses…";
+      try {
+        await onConfirm();
+        forceCloseDrawer();
+      } catch (err) {
+        if (ui.drawer) ui.drawer.busy = false;
+        okBtn.disabled = false;
+        okBtn.textContent = confirmLabel;
+        const errEl = dlg.querySelector("#kaConfirmErr");
+        if (errEl) errEl.textContent = String(err?.message || "Tindakan gagal dijalankan.");
+      }
+    });
+
+    dlg.showModal();
+    // Initial focus MUST be on Batal for destructive/confirm actions
+    setTimeout(() => cancelBtn?.focus(), 20);
+  }
+
+  /* ==================== GLOBAL BINDINGS ==================== */
+  function bindGlobalHandlers() {
+    document.getElementById("kaAddAccountBtn")?.addEventListener("click", (e) => {
+      openCreateDrawer(e.currentTarget);
+    });
+
+    document.getElementById("kaGlobalMoreBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const btn = e.currentTarget;
+      if (ui.activePopover && ui.activePopover.type === "global") {
+        closePopover(false);
+      } else {
+        openGlobalPopover(btn);
+      }
+    });
+
+    document.getElementById("kaPop")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pop-act]");
+      if (!btn) return;
+      void handlePopoverAction(btn.dataset.popAct);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!ui.activePopover) return;
+      const pop = getPopEl();
+      if (pop && !pop.contains(e.target) && e.target !== ui.activePopover.anchorEl) {
+        closePopover(false);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && ui.activePopover) {
+        e.preventDefault();
+        closePopover(true);
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (ui.activePopover) closePopover(false);
+    });
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (ui.activePopover) closePopover(false);
+      },
+      true
+    );
+
+    const dlg = getDrawerEl();
+    if (dlg) {
+      dlg.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        requestCloseDrawer();
+      });
+      dlg.addEventListener("click", (e) => {
+        if (e.target === dlg) {
+          requestCloseDrawer();
+        }
+      });
+    }
+  }
+
+  /* ==================== PUBLIC HOOKS FOR app.js ==================== */
+  window.__arvaAccountsRender = function renderFromAppState(d) {
+    if (!d) return;
+    ui.accounts = Array.isArray(d.accounts) ? d.accounts : [];
+    ui.openSet = new Set(Array.isArray(d.museWindowsOpen) ? d.museWindowsOpen : []);
+    ui.proxyOn = Boolean(d.proxyOn);
+
+    if (!ensureShell()) return;
+    syncToolbarState();
+    renderBody();
+
+    // If VM drawer is open, refresh its data live without losing account binding
+    if (ui.drawer?.mode === "vm") {
+      renderVmDrawerContent();
+    }
+  };
+
+  window.__arvaOnShowAccounts = function onShowAccounts() {
+    ensureShell();
+    syncToolbarState();
+    renderBody();
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    ensureShell();
+    bindGlobalHandlers();
+  });
+})();
