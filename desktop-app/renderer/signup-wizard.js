@@ -444,6 +444,16 @@
           accountId: wz.accountId,
           cardId: wz.cardlySelectedId || "",
         });
+        // Anti-double-charge: if Cardly already created a card (even if reveal failed), auto-select it for free retry!
+        if (r?.cardId) {
+          wz.cardlySelectedId = r.cardId;
+          if (!(wz.cardlyCards || []).some((c) => c.id === r.cardId)) {
+            wz.cardlyCards = [
+              { id: r.cardId, brand: "visa", last4: r.last4 || "baru", title: "Kartu baru (siap pakai ulang)" },
+              ...(wz.cardlyCards || []),
+            ];
+          }
+        }
         wz.cardlyResultOk = Boolean(r?.ok);
         wz.cardlyResultMsg = r?.message || (r?.ok ? "Kartu berhasil diterapkan." : "Gagal memproses kartu Cardly.");
         wz.cardlyStatus = "";

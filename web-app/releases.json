@@ -13,15 +13,15 @@
     {
       "version": "1.0.13",
       "releaseDate": "2026-12-19",
-      "title": "Integrasi Cardly.digital (Kartu Virtual Otomatis untuk Verifikasi Usia Muse)",
+      "title": "Integrasi Cardly.digital (Kartu Virtual Otomatis & Pengaman Anti-Rugi)",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.13-portable.exe",
       "fileName": "Arva-Nexmus-1.0.13-portable.exe",
-      "sha256": "f68e0edd297cc1c8e12074c33cb060d6720f3eabc97c6431dc8a6808990f7166",
+      "sha256": "8cf0d6fc3eb872a04fca2c17ffa02ff3182700e92402c100da0702d42c6ca8d2",
       "changes": [
         "Integrasi resmi Cardly.digital API v1 per pengguna di menu Lisensi & Pengaturan dengan enkripsi API Key lokal Windows DPAPI (safeStorage)",
-        "Cek Saldo Sewa (Rp), biaya terbit kartu, dan daftar kartu virtual Visa aktif langsung dari aplikasi Desktop",
-        "Verifikasi Otomatis dengan Cardly pada layar Confirm your age Muse: terbitkan kartu baru atau pilih kartu aktif, ambil PAN/Expiry/CVV aman di memori, dan isi otomatis ke formulir kartu Meta (termasuk iframe pembayaran)",
+        "Verifikasi Otomatis dengan Cardly pada layar Confirm your age Muse berjalan senyap di latar belakang tanpa memunculkan browser",
+        "Pengaman Anti-Rugi: membuka formulir kartu Meta terlebih dahulu sebelum menerbitkan kartu Cardly, auto-retry reveal 3x, serta otomatis memakai ulang kartu yang sudah terbit agar tidak dobel potong saldo",
         "Mencakup dukungan native Akun Meta Ditemukan (Continue / Create new account) & deteksi instan Verifikasi Usia"
       ]
     },

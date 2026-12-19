@@ -83,7 +83,7 @@ function getPublicConfig() {
   return {
     configured: Boolean(key),
     maskedKey: maskApiKey(key),
-    defaultCategory: String(raw.defaultCategory || "Advertising & Marketing").trim(),
+    defaultCategory: String(raw.defaultCategory || "General").trim(),
     defaultCardholderName: String(raw.defaultCardholderName || "").trim(),
     defaultZipCode: String(raw.defaultZipCode || "10001").trim(),
     autoMode: raw.autoMode === "reuse_active" ? "reuse_active" : "create_new",
@@ -95,7 +95,7 @@ function saveConfig({ apiKey, defaultCategory, defaultCardholderName, defaultZip
   const raw = loadRawConfig();
   const next = {
     ...raw,
-    defaultCategory: String(defaultCategory ?? raw.defaultCategory ?? "Advertising & Marketing").trim() || "Advertising & Marketing",
+    defaultCategory: String(defaultCategory ?? raw.defaultCategory ?? "General").trim() || "General",
     defaultCardholderName: String(defaultCardholderName ?? raw.defaultCardholderName ?? "").trim().slice(0, 80),
     defaultZipCode: String(defaultZipCode ?? raw.defaultZipCode ?? "10001").trim().slice(0, 20) || "10001",
     autoMode: autoMode === "reuse_active" ? "reuse_active" : autoMode === "create_new" ? "create_new" : raw.autoMode || "create_new",
@@ -140,7 +140,7 @@ function extractCardlyError(json, status) {
   return `Permintaan ke Cardly gagal (HTTP ${status || "network"}).`;
 }
 
-async function cardlyRequest(endpoint, { method = "GET", body = null, headers = {}, apiKeyOverride = "", timeoutMs = 15000 } = {}) {
+async function cardlyRequest(endpoint, { method = "GET", body = null, headers = {}, apiKeyOverride = "", timeoutMs = 25000 } = {}) {
   const key = String(apiKeyOverride || getApiKey() || "").trim();
   if (!key) {
     return { ok: false, status: 401, message: "API Key Cardly belum diatur. Simpan API Key di menu Lisensi & Pengaturan." };
@@ -253,28 +253,52 @@ async function waitUntilCardActive(cardId, { timeoutMs = 45000, intervalMs = 150
   return { ok: false, message: "Kartu Cardly masih berstatus pending setelah 45 detik. Cek dashboard cardly.digital lalu coba pilih kartu aktif." };
 }
 
-async function revealCard(cardId) {
+async function revealCard(cardId, { maxAttempts = 3, onProgress } = {}) {
   const id = String(cardId || "").trim();
   if (!id) return { ok: false, message: "ID kartu Cardly kosong." };
-  const r = await cardlyRequest(`/cards/${encodeURIComponent(id)}/reveal`, { method: "POST" });
-  if (!r.ok) return r;
-  const d = r.data || {};
-  const pan = String(d.pan || "").replace(/\s+/g, "");
-  const expiry = String(d.expiry || "").trim();
-  const cvv = String(d.cvv || "").trim();
-  if (!pan || !expiry || !cvv) {
-    return { ok: false, message: "Respon reveal kartu Cardly tidak lengkap (PAN/Expiry/CVV kosong)." };
+
+  let lastErr = "Gagal mengambil data kartu Cardly.";
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (attempt > 1 && typeof onProgress === "function") {
+      onProgress(`Penerbit kartu sibuk — mencoba ulang ambil data kartu (${attempt}/${maxAttempts})…`);
+    }
+    const r = await cardlyRequest(`/cards/${encodeURIComponent(id)}/reveal`, {
+      method: "POST",
+      timeoutMs: 25000,
+    });
+    if (r.ok) {
+      const d = r.data || {};
+      const pan = String(d.pan || "").replace(/\s+/g, "");
+      const expiry = String(d.expiry || "").trim();
+      const cvv = String(d.cvv || "").trim();
+      if (pan && expiry && cvv) {
+        return { ok: true, pan, expiry, cvv };
+      }
+      lastErr = "Respon reveal kartu Cardly tidak lengkap (PAN/Expiry/CVV kosong).";
+    } else {
+      lastErr = r.message || lastErr;
+      // Do not retry auth/not-found/deleted errors
+      if (r.status === 401 || r.status === 403 || r.status === 404 || r.status === 410) {
+        break;
+      }
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((res) => setTimeout(res, 2500));
+    }
   }
-  return { ok: true, pan, expiry, cvv };
+  return { ok: false, message: lastErr };
 }
 
 /**
  * Provision (or reuse) an active Cardly virtual Visa card and reveal its sensitive details
  * strictly in memory for automated form fill.
+ * Always returns cardId & last4 even if reveal fails so caller can reuse the paid card
+ * without charging the user Rp500 twice!
  */
 async function provisionAndRevealCard({ accountLabel = "Muse", cardId = "", onProgress } = {}) {
   let targetCardId = String(cardId || "").trim();
   let last4 = "";
+  let newlyCreated = false;
 
   if (!targetCardId) {
     if (typeof onProgress === "function") onProgress("Memeriksa saldo sewa Cardly…");
@@ -294,10 +318,11 @@ async function provisionAndRevealCard({ accountLabel = "Muse", cardId = "", onPr
 
     targetCardId = String(created.card?.id || "").trim();
     if (!targetCardId) return { ok: false, message: "Cardly tidak mengembalikan ID kartu baru." };
+    newlyCreated = true;
 
     if (String(created.card?.status || "").toLowerCase() !== "active") {
       const ready = await waitUntilCardActive(targetCardId, { onProgress });
-      if (!ready.ok) return ready;
+      if (!ready.ok) return { ...ready, cardId: targetCardId, last4, newlyCreated };
       last4 = String(ready.card?.last4 || "");
     } else {
       last4 = String(created.card?.last4 || "");
@@ -307,19 +332,28 @@ async function provisionAndRevealCard({ accountLabel = "Muse", cardId = "", onPr
     const existing = await getCardById(targetCardId);
     if (!existing.ok) return existing;
     if (String(existing.card?.status || "").toLowerCase() !== "active") {
-      return { ok: false, message: `Kartu Cardly terpilih tidak aktif (status: ${existing.card?.status || "unknown"}).` };
+      return { ok: false, message: `Kartu Cardly terpilih sudah tidak aktif (status: ${existing.card?.status || "expired"}).` };
     }
     last4 = String(existing.card?.last4 || "");
   }
 
-  if (typeof onProgress === "function") onProgress("Mengambil detail kartu aman (PAN/Expiry/CVV)…");
-  const revealed = await revealCard(targetCardId);
-  if (!revealed.ok) return revealed;
+  if (typeof onProgress === "function") onProgress(`Mengambil data kartu Visa •••• ${last4 || "baru"}…`);
+  const revealed = await revealCard(targetCardId, { maxAttempts: 3, onProgress });
+  if (!revealed.ok) {
+    return {
+      ok: false,
+      cardId: targetCardId,
+      last4,
+      newlyCreated,
+      message: `${revealed.message} Kartu Visa •••• ${last4 || targetCardId} sudah dipilih otomatis — klik Coba Lagi tanpa memotong saldo ulang.`,
+    };
+  }
 
   return {
     ok: true,
     cardId: targetCardId,
     last4: last4 || revealed.pan.slice(-4),
+    newlyCreated,
     pan: revealed.pan,
     expiry: revealed.expiry,
     cvv: revealed.cvv,

@@ -386,8 +386,9 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
     } else {
       sess.loadingSince = 0;
     }
-    // If CAPTCHA or Meta age verification appears, automatically reveal the browser window so user completes it directly
-    if ((st.step === "captcha" || st.step === "age_confirm") && !sess.browserVisible) {
+    // Auto-reveal browser on CAPTCHA, or on age_confirm ONLY when Cardly is not configured
+    const shouldAutoRevealAge = st.step === "age_confirm" && !cardly.getPublicConfig().configured;
+    if ((st.step === "captcha" || shouldAutoRevealAge) && !sess.browserVisible) {
       try {
         win.show();
         win.focus();
@@ -765,6 +766,44 @@ async function fillCreditCardAcrossFrames(win, { pan, expiry, cvv, cardholderNam
   return filled;
 }
 
+async function hasCreditCardFormReady(win) {
+  if (!win || win.isDestroyed()) return false;
+  const wc = win.webContents;
+  const frames = (wc.mainFrame && Array.isArray(wc.mainFrame.framesInSubtree))
+    ? wc.mainFrame.framesInSubtree
+    : [wc.mainFrame].filter(Boolean);
+
+  for (const frame of frames) {
+    if (!frame || frame.isDestroyed()) continue;
+    try {
+      const found = await frame.executeJavaScript(`(() => {
+        const isVisible = (el) => {
+          if (!el) return false;
+          const st = window.getComputedStyle(el);
+          if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 4 && r.height > 4;
+        };
+        const inputs = Array.from(document.querySelectorAll("input")).filter((el) => isVisible(el) && !el.disabled);
+        return inputs.some((el) => {
+          const meta = [
+            el.getAttribute("autocomplete"),
+            el.getAttribute("name"),
+            el.getAttribute("id"),
+            el.getAttribute("placeholder"),
+            el.getAttribute("aria-label"),
+          ].filter(Boolean).join(" ").toLowerCase();
+          return /cc-number|card.?number|nomor kartu|cardnumber|cvv|cvc|cc-csc|cc-exp|expir/.test(meta);
+        });
+      })()`, true);
+      if (found) return true;
+    } catch {
+      /* ignore */
+    }
+  }
+  return false;
+}
+
 async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = "", zipCode = "" } = {}) {
   const win = getMuseWindowForAccount(accountId);
   if (!win || win.isDestroyed()) return { ok: false, message: "Sesi pendaftaran Muse tidak aktif." };
@@ -786,14 +825,44 @@ async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = ""
     });
   };
 
-  // Step 1: Provision or reuse Cardly virtual Visa card & reveal details in memory
+  // STEP 1 (ANTI-BONCOS): Open Meta's credit card form FIRST before spending Rp500 on Cardly!
+  let formReady = await hasCreditCardFormReady(win);
+  if (!formReady) {
+    emitProgress("Membuka formulir kartu kredit di Muse terlebih dahulu (saldo Cardly belum dipotong)…");
+    await clickButtonByText(win, "use a credit card|credit card", { selector: "button, [role='button'], a, div" });
+    const waitFormStart = Date.now();
+    while (Date.now() - waitFormStart < 14000) {
+      await sleep(800);
+      formReady = await hasCreditCardFormReady(win);
+      if (formReady) break;
+    }
+  }
+
+  if (!formReady) {
+    try {
+      win.show();
+      win.focus();
+      if (sess) sess.browserVisible = true;
+    } catch {}
+    return {
+      ok: false,
+      message: "Formulir kartu kredit Meta belum terbuka (mungkin error atau butuh konfirmasi di layar Muse). Saldo Cardly Anda TIDAK dipotong.",
+    };
+  }
+
+  // STEP 2: Now that Meta's card form is ready, provision/reuse Cardly card & reveal in memory
   const provisioned = await cardly.provisionAndRevealCard({
     accountLabel: account?.label || accountId,
     cardId,
     onProgress: emitProgress,
   });
   if (!provisioned.ok) {
-    return { ok: false, message: provisioned.message || "Gagal menyiapkan kartu virtual Cardly." };
+    return {
+      ok: false,
+      cardId: provisioned.cardId || "",
+      last4: provisioned.last4 || "",
+      message: provisioned.message || "Gagal menyiapkan kartu virtual Cardly.",
+    };
   }
 
   // Record non-sensitive card reference on account profile (never PAN/CVV!)
@@ -803,15 +872,10 @@ async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = ""
     cardlyAssignedAt: new Date().toISOString(),
   });
 
-  // Step 2: Click "Use a credit card" on Muse if still on Confirm your age screen
-  emitProgress(`Kartu Visa •••• ${provisioned.last4} siap. Membuka formulir kartu di Muse…`);
-  await clickButtonByText(win, "use a credit card|credit card", { selector: "button, [role='button'], a, div" });
-
-  // Wait up to 12 seconds for credit card inputs to render (main frame or payment iframe)
+  // STEP 3: Immediately fill PAN / Expiry / CVV into the already-open Meta card form
+  emitProgress(`Kartu Visa •••• ${provisioned.last4} aktif. Mengisi formulir kartu Meta…`);
   let filled = { pan: false, expiry: false, cvv: false, name: false, zip: false };
-  const waitStart = Date.now();
-  while (Date.now() - waitStart < 12000) {
-    await sleep(900);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     filled = await fillCreditCardAcrossFrames(win, {
       pan: provisioned.pan,
       expiry: provisioned.expiry,
@@ -819,15 +883,9 @@ async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = ""
       cardholderName: cardholderName || cfg.defaultCardholderName || account?.label || "Arva Member",
       zipCode: zipCode || cfg.defaultZipCode || "10001",
     });
-    if (filled.pan || filled.cvv || filled.expiry) break;
+    if (filled.pan && filled.expiry && filled.cvv) break;
+    await sleep(600);
   }
-
-  // Reveal browser window so user can see verification result / complete 3DS if Meta requests it
-  try {
-    win.show();
-    win.focus();
-    if (sess) sess.browserVisible = true;
-  } catch {}
 
   let submitted = false;
   if (filled.pan && filled.expiry && filled.cvv) {
@@ -841,6 +899,14 @@ async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = ""
   }
 
   const filledCount = [filled.pan, filled.expiry, filled.cvv].filter(Boolean).length;
+  // Keep browser hidden when all 3 fields were filled & submitted cleanly; only reveal if manual completion is needed
+  if (!(filledCount === 3 && submitted)) {
+    try {
+      win.show();
+      win.focus();
+      if (sess) sess.browserVisible = true;
+    } catch {}
+  }
   return {
     ok: true,
     cardId: provisioned.cardId,
