@@ -903,6 +903,49 @@ function listOrdersByUser(userId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+function countDiscountCodeUsage(code, userId = "", userEmail = "") {
+  const cleanCode = String(code || "").trim().toUpperCase();
+  if (!cleanCode) {
+    return { usedOrders: 0, usedLicenses: 0, userUsedOrders: 0, userUsedLicenses: 0 };
+  }
+  const cleanUid = String(userId || "").trim();
+  const cleanEmail = String(userEmail || "").trim().toLowerCase();
+  const now = Date.now();
+  const PENDING_HOLD_MS = 2 * 60 * 60 * 1000; // 2 hours hold for unpaid pending orders
+  const IGNORED_STATUSES = new Set(["rejected", "cancelled", "canceled", "expired", "failed"]);
+
+  let usedOrders = 0;
+  let usedLicenses = 0;
+  let userUsedOrders = 0;
+  let userUsedLicenses = 0;
+
+  for (const o of loadStore().orders || []) {
+    const oCode = String(o.discountCode || "").trim().toUpperCase();
+    if (oCode !== cleanCode) continue;
+    const st = String(o.status || "").toLowerCase();
+    if (IGNORED_STATUSES.has(st)) continue;
+    if (st === "pending_payment") {
+      const createdMs = new Date(o.createdAt || 0).getTime();
+      if (Number.isFinite(createdMs) && now - createdMs > PENDING_HOLD_MS) {
+        continue;
+      }
+    }
+    const qty = Math.max(1, Math.floor(Number(o.quantity) || 1));
+    usedOrders += 1;
+    usedLicenses += qty;
+
+    const sameUser =
+      (cleanUid && o.userId && o.userId === cleanUid) ||
+      (cleanEmail && o.userEmail && String(o.userEmail).trim().toLowerCase() === cleanEmail);
+    if (sameUser) {
+      userUsedOrders += 1;
+      userUsedLicenses += qty;
+    }
+  }
+
+  return { usedOrders, usedLicenses, userUsedOrders, userUsedLicenses };
+}
+
 function createOrder({
   userId,
   userName,
@@ -1918,6 +1961,7 @@ module.exports = {
   listAdminOrders,
   getAdminOrderDetail,
   listOrdersByUser,
+  countDiscountCodeUsage,
   createOrder,
   createAndroidUpgradeOrder,
   createAcademyVipUpgradeOrder,

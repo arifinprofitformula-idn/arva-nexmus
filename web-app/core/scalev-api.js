@@ -134,9 +134,12 @@ async function createScalevPaylinkOrder(
     payment_method: isNoPayment ? "no_payment" : "payment_link",
   };
   if (cleanCode) {
+    createBody.discount_code = cleanCode;
     createBody.discount_code_code = cleanCode;
-  }
-  if (cleanDiscount > 0) {
+    if (cleanDiscount > 0) {
+      createBody.discount_code_discount = cleanDiscount;
+    }
+  } else if (cleanDiscount > 0) {
     createBody.product_discount = cleanDiscount;
   }
 
@@ -161,6 +164,19 @@ async function createScalevPaylinkOrder(
   }
 
   const orderObj = json1?.data || json1 || {};
+  if (cleanCode) {
+    console.log(
+      "[Scalev API v3] Order created with promo:",
+      JSON.stringify({
+        order_id: orderObj.order_id || orderObj.id,
+        status: orderObj.status,
+        discount_code: orderObj.discount_code || orderObj.discount_code_code || null,
+        discount_code_discount: orderObj.discount_code_discount ?? null,
+        product_discount: orderObj.product_discount ?? null,
+        total: orderObj.total ?? null,
+      })
+    );
+  }
   const externalOrderId = String(orderObj.order_id || orderObj.id || "").trim();
   const secretSlug = String(orderObj.secret_slug || "").trim();
 
@@ -330,9 +346,41 @@ async function checkScalevDiscountCode(
           return { ok: false, message: "Kode promo sudah kedaluwarsa." };
         }
       }
-      if (dc.is_usage_limit && Number(dc.usage_limit) > 0 && Number(dc.current_usage || 0) >= Number(dc.usage_limit)) {
+
+      const usageLimit = Math.max(
+        0,
+        Math.floor(Number(dc.usage_limit ?? dc.max_usage ?? dc.limit ?? dc.quota ?? 0) || 0)
+      );
+      const isUsageLimit = Boolean(dc.is_usage_limit || usageLimit > 0);
+      const currentUsage = Math.max(
+        0,
+        Math.floor(Number(dc.current_usage ?? dc.usage_count ?? dc.used_count ?? dc.redemption_count ?? 0) || 0)
+      );
+      if (isUsageLimit && usageLimit > 0 && currentUsage >= usageLimit) {
         return { ok: false, message: "Kuota pemakaian kode promo sudah habis." };
       }
+      if (isUsageLimit && usageLimit > 0 && currentUsage + qty > usageLimit) {
+        const rem = Math.max(0, usageLimit - currentUsage);
+        return {
+          ok: false,
+          message: rem > 0 ? `Sisa kuota kode promo hanya ${rem} lisensi.` : "Kuota pemakaian kode promo sudah habis.",
+        };
+      }
+
+      const limitPerCustomer = Math.max(
+        0,
+        Math.floor(
+          Number(
+            dc.usage_limit_per_customer ??
+              dc.max_usage_per_customer ??
+              (dc.is_usage_limit_per_customer || dc.is_per_customer_limit ? 1 : 0)
+          ) || 0
+        )
+      );
+      const isLimitPerCustomer = Boolean(
+        dc.is_usage_limit_per_customer || dc.is_per_customer_limit || limitPerCustomer > 0
+      );
+
       if (dc.is_minimum_revenue && Number(dc.minimum_revenue) > 0 && cleanSubtotal > 0 && cleanSubtotal < Number(dc.minimum_revenue)) {
         return {
           ok: false,
@@ -340,10 +388,22 @@ async function checkScalevDiscountCode(
         };
       }
 
+      // STRICT: Never bypass Scalev when Scalev explicitly marks the discount code ineligible
+      // (e.g., usage limit reached, product/variant not covered, customer limit reached, etc.)
+      if (d.is_eligible === false) {
+        const reason = String(d.message || d.reason || d.ineligible_reason || "").trim();
+        return {
+          ok: false,
+          message:
+            reason ||
+            "Kode promo tidak berlaku untuk produk ini atau kuota pemakaiannya sudah habis.",
+        };
+      }
+
       // Compute authoritative discount amount from Scalev's discount_code rule
       let discountAmount = 0;
       const pct = Number(dc.percentage || 0);
-      if (d.is_eligible && Number(d.discount_code_discount) > 0) {
+      if (Number(d.discount_code_discount) > 0) {
         discountAmount = Math.round(Number(d.discount_code_discount));
       } else if (dc.amount_type === "percentage" && pct > 0) {
         discountAmount = Math.round((cleanSubtotal * pct) / 100);
@@ -357,12 +417,23 @@ async function checkScalevDiscountCode(
       if (cleanSubtotal > 0) {
         discountAmount = Math.min(cleanSubtotal, Math.max(0, discountAmount));
       }
+      if (discountAmount <= 0) {
+        return {
+          ok: false,
+          message: "Kode promo tidak memberikan potongan untuk produk yang dipilih.",
+        };
+      }
 
       return {
         ok: true,
         code: String(dc.code || cleanCode).toUpperCase(),
         discountAmount,
         discountPercent: dc.amount_type === "percentage" ? pct : 0,
+        isUsageLimit,
+        usageLimit,
+        currentUsage,
+        isLimitPerCustomer,
+        limitPerCustomer,
         message: `Kode promo ${dc.code || cleanCode} berhasil diterapkan.`,
       };
     } catch {
