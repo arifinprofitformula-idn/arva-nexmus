@@ -20,7 +20,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/landing.css" />
+    <link rel="stylesheet" href="/landing.css?v=38" />
   </head>
   <body>
     <!-- ==================== FLOATING NAVBAR ==================== -->
@@ -302,7 +302,7 @@
           <div class="section-header centered reveal">
             <span class="section-eyebrow">Cara Mulainya Gampang</span>
             <h2>Cukup tiga langkah untuk langsung jalan.</h2>
-            <p>Tidak perlu keahlian teknis — semua sudah disiapkan lengkap dengan 7 video panduan langkah demi langkah.</p>
+            <p>Tidak perlu keahlian teknis — semua sudah disiapkan lengkap dengan panduan video di Nexmus Academy.</p>
           </div>
 
           <div class="steps-grid">
@@ -321,7 +321,7 @@
             <article class="step-card reveal">
               <div class="step-number">03</div>
               <h3>Buka, Kelola &amp; Ikuti Panduan</h3>
-              <p>Hubungkan koneksi server Anda, buka akun Muse yang dibutuhkan, dan tonton 7 video bonus eksklusif langsung dari dasbor member.</p>
+              <p>Hubungkan koneksi server Anda, buka akun Muse yang dibutuhkan, dan ikuti panduan Nexmus Academy langsung dari dasbor member.</p>
             </article>
           </div>
         </div>
@@ -457,7 +457,7 @@
             <span class="section-eyebrow">Harga Transparan · Sekali Bayar</span>
             <h2>Bayar sekali, pakai selamanya (Lifetime).</h2>
             <p class="section-lead">
-              Tanpa biaya langganan bulanan. Pilih paket sesuai perangkat yang Anda pakai — sudah termasuk <strong>7 Video Bonus Eksklusif</strong> di Member Area.
+              Tanpa biaya langganan bulanan. Pilih paket sesuai perangkat yang Anda pakai — sudah termasuk <strong>Akses Basic Nexmus Academy</strong> di Member Area (tersedia opsi upgrade <strong>VIP Premium</strong> untuk materi lanjutan).
             </p>
           </div>
 
@@ -476,7 +476,7 @@
                 <li>Buka banyak akun Muse di jendela terpisah tanpa batas jumlah</li>
                 <li>Atur koneksi server sendiri + verifikasi jalur langsung</li>
                 <li>Dukungan suara dua arah (mikrofon &amp; speaker)</li>
-                <li><strong>Termasuk 7 Video Bonus Eksklusif di Member Area</strong></li>
+                <li><strong>Termasuk Akses Basic Nexmus Academy di Member Area</strong></li>
               </ul>
               <a href="/checkout?plan=desktop" class="btn btn-secondary btn-block price-cta-btn">Pilih Paket Windows &rarr;</a>
             </article>
@@ -495,32 +495,32 @@
                 <li><strong>Bonus Akses Aplikasi Android (.apk)</strong> tanpa Play Store</li>
                 <li>Kelola &amp; buka akun Muse langsung dari HP di mana saja</li>
                 <li>2 slot perangkat aktif (1 PC Windows + 1 Smartphone Android)</li>
-                <li><strong>Termasuk 7 Video Bonus Eksklusif di Member Area</strong></li>
+                <li><strong>Termasuk Akses Basic Nexmus Academy di Member Area</strong></li>
               </ul>
               <a href="/checkout?plan=bundle" class="btn btn-primary btn-block price-cta-btn">Pilih Paket Windows + Android &rarr;</a>
             </article>
           </div>
 
-          <div class="value-stack-card reveal">
+          <div class="value-stack-card reveal" id="landingAcademyCard">
             <div class="value-stack-grid">
               <div class="value-stack-copy">
                 <div class="value-stack-eyebrow">
-                  <span class="vs-pill">BONUS EKSKLUSIF · DIBIMBING SAMPAI PAHAM</span>
-                  <span class="vs-total-chip">Total Nilai Bonus Rp 1.243.000</span>
+                  <span class="vs-pill">NEXMUS ACADEMY · AKSES BASIC &amp; VIP PREMIUM</span>
+                  <span class="vs-total-chip" id="landingAcademyTierChip">Basic Termasuk Lisensi · VIP Opsional</span>
                 </div>
-                <h3>Bukan sekadar beli aplikasi — Anda langsung dibimbing lewat 7 Video Panduan di Member Area.</h3>
+                <h3>Bukan sekadar beli aplikasi — Anda langsung dibimbing lewat Nexmus Academy di Member Area.</h3>
                 <p class="vs-lead">
-                  Setiap pembelian lisensi Lifetime otomatis membuka akses penuh ke <strong>Arva Nexmus Academy</strong>. Pemula sekalipun langsung paham langkah demi langkah dari nol:
+                  Setiap pembelian lisensi Lifetime otomatis membuka modul <strong>Basic Nexmus Academy</strong> agar pemula langsung siap jalan dari nol. Ingin membuka seluruh materi produksi &amp; monetisasi lanjutan? Anda dapat melakukan <strong>Upgrade VIP Premium</strong> kapan saja langsung dari Member Area.
                 </p>
 
-                <div class="vs-list">
+                <div class="vs-list" id="landingAcademyList">
                   <div class="vs-item">
                     <span class="vs-num">01</span>
                     <div class="vs-info">
                       <strong>Panduan praktis penggunaan Arva Nexmus</strong>
                       <small>Instalasi sampai siap pakai tanpa bingung teknis</small>
                     </div>
-                    <span class="vs-price">Rp 99.000</span>
+                    <span class="vs-tier-badge vs-tier-basic">Termasuk Lisensi</span>
                   </div>
 
                   <div class="vs-item">
@@ -529,65 +529,64 @@
                       <strong>Tips ternak akun muse mudah</strong>
                       <small>Cara menata banyak akun Muse tetap rapi &amp; teratur</small>
                     </div>
-                    <span class="vs-price">Rp 149.000</span>
+                    <span class="vs-tier-badge vs-tier-basic">Termasuk Lisensi</span>
                   </div>
 
-                  <div class="vs-item">
+                  <div class="vs-item is-vip">
                     <span class="vs-num">03</span>
                     <div class="vs-info">
                       <strong>Tips dan trik unlimited akun email</strong>
                       <small>Pemetaan alamat email unik per akun secara praktis</small>
                     </div>
-                    <span class="vs-price">Rp 149.000</span>
+                    <span class="vs-tier-badge vs-tier-vip">VIP Premium</span>
                   </div>
 
-                  <div class="vs-item">
+                  <div class="vs-item is-vip">
                     <span class="vs-num">04</span>
                     <div class="vs-info">
                       <strong>Tips dan trik verifikasi registrasi akun</strong>
                       <small>Checklist persiapan &amp; alur verifikasi yang tertib</small>
                     </div>
-                    <span class="vs-price">Rp 149.000</span>
+                    <span class="vs-tier-badge vs-tier-vip">VIP Premium</span>
                   </div>
 
-                  <div class="vs-item">
+                  <div class="vs-item is-vip">
                     <span class="vs-num">05</span>
                     <div class="vs-info">
                       <strong>Formula auto generate video</strong>
                       <small>Alur produksi konten video berulang jauh lebih cepat</small>
                     </div>
-                    <span class="vs-price">Rp 199.000</span>
+                    <span class="vs-tier-badge vs-tier-vip">VIP Premium</span>
                   </div>
 
-                  <div class="vs-item">
+                  <div class="vs-item is-vip">
                     <span class="vs-num">06</span>
                     <div class="vs-info">
                       <strong>Formula auto generate audio + AI Voice Creator</strong>
                       <small>Buat narasi &amp; suara AI natural untuk konten harian</small>
                     </div>
-                    <span class="vs-price">Rp 199.000</span>
+                    <span class="vs-tier-badge vs-tier-vip">VIP Premium</span>
                   </div>
 
-                  <div class="vs-item">
+                  <div class="vs-item is-vip">
                     <span class="vs-num">07</span>
                     <div class="vs-info">
                       <strong>Mesin cuan organik otomatis 24 jam</strong>
                       <small>Blueprint distribusi konten organik terjadwal jangka panjang</small>
                     </div>
-                    <span class="vs-price">Rp 299.000</span>
+                    <span class="vs-tier-badge vs-tier-vip">VIP Premium</span>
                   </div>
                 </div>
 
-                <div class="vs-summary-bar">
+                <div class="vs-summary-bar" id="landingAcademySummary">
                   <div class="vs-summary-left">
-                    <span>Estimasi total nilai 7 video bonus:</span>
+                    <span>Skema akses Nexmus Academy:</span>
                     <div class="vs-summary-prices">
-                      <s>Rp 1.243.000</s>
                       <strong>GRATIS</strong>
-                      <small>sudah termasuk di lisensi Rp 149.000 Lifetime</small>
+                      <small id="landingAcademySummarySub">Modul Basic otomatis aktif saat beli lisensi Lifetime · Upgrade VIP Premium opsional di Member Area (Rp 199.000 sekali bayar)</small>
                     </div>
                   </div>
-                  <a href="#harga" class="btn btn-primary">Pilih Paket Lisensi + 7 Bonus</a>
+                  <a href="#harga" class="btn btn-primary">Pilih Paket Lisensi</a>
                 </div>
               </div>
 
@@ -723,7 +722,7 @@
                 </svg>
               </button>
               <div class="faq-panel hidden" id="faq-5">
-                <p>Setiap pembelian lisensi Lifetime otomatis membuka 7 video tutorial bonus di Member Area — mulai dari panduan praktis Arva Nexmus, tips kelola akun Muse &amp; email, sampai formula produksi video, audio AI, dan distribusi konten organik.</p>
+                <p>Setiap pembelian lisensi Lifetime otomatis membuka akses <strong>Basic Nexmus Academy</strong> di Member Area berisi modul panduan inti agar langsung bisa menjalankan Arva Nexmus. Untuk membuka seluruh materi produksi &amp; monetisasi lanjutan, tersedia opsi <strong>Upgrade VIP Premium</strong> sekali bayar langsung di dalam Member Area.</p>
               </div>
             </div>
           </div>
@@ -736,7 +735,7 @@
           <div class="final-cta-band reveal">
             <div class="final-cta-inner">
               <h2>Siap kelola akun Muse Anda jauh lebih rapi?</h2>
-              <p>Bayar sekali seumur hidup (Lifetime), langsung dapat aplikasi Windows, opsi Android, dan 7 video panduan lengkap di Member Area.</p>
+              <p>Bayar sekali seumur hidup (Lifetime), langsung dapat aplikasi Windows, opsi Android, dan akses Basic Nexmus Academy di Member Area.</p>
               <a href="#harga" class="btn btn-primary btn-lg" id="finalBuyBtn">
                 <span>Pilih Paket &amp; Mulai Sekarang</span>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -950,43 +949,372 @@
             const clBox = document.getElementById("publicChangelogList");
             if (clBox) clBox.innerHTML = `<div class="cl-card"><p class="muted">Catatan rilis dapat dilihat setelah terhubung ke server.</p></div>`;
           });
-        // 9. Live Hero Demo Videos (Laptop on Desktop, Smartphone on Mobile)
-        function buildDemoEmbed(rawUrl, title) {
+        // 9. Live Hero Demo Videos (Custom Zero-Outlink YouTube Player like LMS) + Live Academy Bonus Tiers
+        const LP_ICONS = {
+          play: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>`,
+          pause: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+          vol: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+          mute: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+          fs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+          fsExit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+          replay: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+        };
+
+        function lpClock(sec) {
+          const s = Math.max(0, Math.floor(Number(sec) || 0));
+          const m = Math.floor(s / 60);
+          const r = s % 60;
+          return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+        }
+
+        let lpYtApiPromise = null;
+        function loadLandingYoutubeApi() {
+          if (window.YT && typeof window.YT.Player === "function") return Promise.resolve(window.YT);
+          if (lpYtApiPromise) return lpYtApiPromise;
+          lpYtApiPromise = new Promise((resolve, reject) => {
+            const prev = window.onYouTubeIframeAPIReady;
+            window.onYouTubeIframeAPIReady = () => {
+              if (typeof prev === "function") prev();
+              resolve(window.YT);
+            };
+            const tag = document.createElement("script");
+            tag.src = "https://www.youtube.com/iframe_api";
+            tag.async = true;
+            tag.onerror = () => reject(new Error("Gagal memuat pemutar video."));
+            document.head.appendChild(tag);
+          });
+          return lpYtApiPromise;
+        }
+
+        let lpPlayerSeq = 0;
+        function mountLandingYoutubePlayer(stageEl, ytId, title) {
+          const uid = `lpYt_${++lpPlayerSeq}`;
+          const cover = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+          stageEl.innerHTML = `
+            <div class="lp-yt-wrap" id="${uid}_wrap">
+              <div class="lp-yt-stage" id="${uid}_stage">
+                <div class="lp-yt-frame-clip">
+                  <div id="${uid}_mount"></div>
+                </div>
+                <div class="lp-yt-shield" id="${uid}_shield" role="button" tabindex="0" aria-label="Putar atau jeda ${esc(title)}">
+                  <div class="lp-yt-center-badge" id="${uid}_badge" aria-hidden="true">${LP_ICONS.play}</div>
+                </div>
+                <div class="lp-yt-end-cover hidden" id="${uid}_end">
+                  <p>Video demo selesai diputar.</p>
+                  <button type="button" class="lp-start-pill" id="${uid}_replay">${LP_ICONS.replay}<span>Putar ulang</span></button>
+                </div>
+                <div class="lp-yt-error hidden" id="${uid}_err"></div>
+                <div class="lp-yt-start-overlay" id="${uid}_start" style="background-image:url('${esc(cover)}')">
+                  <button type="button" class="lp-play-orb" id="${uid}_orb" aria-label="Putar ${esc(title)}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
+                  </button>
+                  <button type="button" class="lp-start-pill" id="${uid}_pill"><span>Putar Video Demo</span></button>
+                </div>
+              </div>
+              <div class="lp-ctrl-bar">
+                <button type="button" class="lp-ctrl-btn" id="${uid}_play" aria-label="Putar atau jeda">${LP_ICONS.play}</button>
+                <span class="lp-ctrl-time" id="${uid}_time">00:00 / 00:00</span>
+                <input type="range" class="lp-ctrl-seek" id="${uid}_seek" min="0" max="100" step="0.5" value="0" aria-label="Posisi video" />
+                <div class="lp-ctrl-vol">
+                  <button type="button" class="lp-ctrl-btn" id="${uid}_mute" aria-label="Suara">${LP_ICONS.vol}</button>
+                  <input type="range" class="lp-ctrl-vol-range" id="${uid}_vol" min="0" max="100" step="5" value="100" aria-label="Volume" />
+                </div>
+                <button type="button" class="lp-ctrl-btn lp-ctrl-speed" id="${uid}_speed" aria-label="Kecepatan putar">1×</button>
+                <button type="button" class="lp-ctrl-btn" id="${uid}_fs" aria-label="Layar penuh">${LP_ICONS.fs}</button>
+              </div>
+            </div>
+          `;
+
+          const wrap = document.getElementById(`${uid}_wrap`);
+          const shield = document.getElementById(`${uid}_shield`);
+          const badge = document.getElementById(`${uid}_badge`);
+          const endCover = document.getElementById(`${uid}_end`);
+          const errBox = document.getElementById(`${uid}_err`);
+          const startOverlay = document.getElementById(`${uid}_start`);
+          const btnPlay = document.getElementById(`${uid}_play`);
+          const timeEl = document.getElementById(`${uid}_time`);
+          const seekEl = document.getElementById(`${uid}_seek`);
+          const btnMute = document.getElementById(`${uid}_mute`);
+          const volEl = document.getElementById(`${uid}_vol`);
+          const btnSpeed = document.getElementById(`${uid}_speed`);
+          const btnFs = document.getElementById(`${uid}_fs`);
+          const btnReplay = document.getElementById(`${uid}_replay`);
+
+          wrap.addEventListener("contextmenu", (e) => e.preventDefault());
+
+          let player = null;
+          let ready = false;
+          let pState = -1;
+          let isSeeking = false;
+          let pendingPlay = false;
+          let pollTimer = null;
+          let badgeTimer = null;
+          const speeds = [1, 1.25, 1.5, 2];
+          let speedIdx = 0;
+
+          const flashBadge = (ico) => {
+            badge.innerHTML = LP_ICONS[ico];
+            badge.classList.add("show");
+            clearTimeout(badgeTimer);
+            badgeTimer = setTimeout(() => badge.classList.remove("show"), 480);
+          };
+
+          const syncUi = () => {
+            if (!player || !ready) return;
+            let cur = 0;
+            let dur = 0;
+            try {
+              cur = Number(player.getCurrentTime?.() || 0);
+              dur = Number(player.getDuration?.() || 0);
+            } catch {
+              return;
+            }
+            const playing = pState === 1 || pState === 3;
+            btnPlay.innerHTML = LP_ICONS[playing ? "pause" : "play"];
+            timeEl.textContent = `${lpClock(isSeeking ? seekEl.value : cur)} / ${lpClock(dur)}`;
+            if (dur > 0 && !isSeeking) {
+              seekEl.max = String(Math.floor(dur));
+              seekEl.value = String(Math.min(dur, cur));
+            }
+            try {
+              const muted = Boolean(player.isMuted?.());
+              const vol = Number(player.getVolume?.() ?? 100);
+              btnMute.innerHTML = LP_ICONS[muted || vol === 0 ? "mute" : "vol"];
+              if (document.activeElement !== volEl) volEl.value = String(muted ? 0 : vol);
+            } catch {}
+            const isFs = Boolean(document.fullscreenElement === wrap || document.webkitFullscreenElement === wrap);
+            btnFs.innerHTML = LP_ICONS[isFs ? "fsExit" : "fs"];
+          };
+
+          const ensureInitAndPlay = () => {
+            errBox.classList.add("hidden");
+            endCover.classList.add("hidden");
+            startOverlay.classList.add("hidden");
+            if (player && ready) {
+              player.playVideo();
+              return;
+            }
+            pendingPlay = true;
+            if (player) return;
+            loadLandingYoutubeApi()
+              .then((YT) => {
+                player = new YT.Player(`${uid}_mount`, {
+                  host: "https://www.youtube-nocookie.com",
+                  videoId: ytId,
+                  playerVars: {
+                    controls: 0,
+                    rel: 0,
+                    modestbranding: 1,
+                    playsinline: 1,
+                    disablekb: 1,
+                    fs: 0,
+                    iv_load_policy: 3,
+                    origin: window.location.origin,
+                  },
+                  events: {
+                    onReady: () => {
+                      ready = true;
+                      syncUi();
+                      if (!pollTimer) pollTimer = setInterval(syncUi, 500);
+                      if (pendingPlay) {
+                        pendingPlay = false;
+                        player.playVideo();
+                      }
+                    },
+                    onStateChange: (ev) => {
+                      pState = ev.data;
+                      if (pState === 1) {
+                        startOverlay.classList.add("hidden");
+                        endCover.classList.add("hidden");
+                      } else if (pState === 0) {
+                        endCover.classList.remove("hidden");
+                      }
+                      syncUi();
+                    },
+                    onError: () => {
+                      errBox.innerHTML = `<strong>Video belum dapat diputar</strong><p>Silakan muat ulang halaman atau coba beberapa saat lagi.</p>`;
+                      errBox.classList.remove("hidden");
+                      startOverlay.classList.add("hidden");
+                    },
+                  },
+                });
+              })
+              .catch(() => {
+                errBox.innerHTML = `<strong>Gagal memuat pemutar video</strong><p>Periksa koneksi internet Anda lalu coba lagi.</p>`;
+                errBox.classList.remove("hidden");
+                startOverlay.classList.add("hidden");
+              });
+          };
+
+          const togglePlay = () => {
+            if (!player || !ready) {
+              ensureInitAndPlay();
+              return;
+            }
+            if (pState === 1 || pState === 3) {
+              player.pauseVideo();
+              flashBadge("pause");
+            } else {
+              endCover.classList.add("hidden");
+              startOverlay.classList.add("hidden");
+              player.playVideo();
+              flashBadge("play");
+            }
+          };
+
+          startOverlay.addEventListener("click", ensureInitAndPlay);
+          shield.addEventListener("click", togglePlay);
+          shield.addEventListener("keydown", (e) => {
+            if (e.key === " " || e.key === "Enter") {
+              e.preventDefault();
+              togglePlay();
+            }
+          });
+          btnPlay.addEventListener("click", togglePlay);
+          btnReplay.addEventListener("click", () => {
+            endCover.classList.add("hidden");
+            if (player && ready) {
+              player.seekTo(0, true);
+              player.playVideo();
+            } else {
+              ensureInitAndPlay();
+            }
+          });
+          seekEl.addEventListener("input", () => {
+            isSeeking = true;
+            if (player && ready) {
+              timeEl.textContent = `${lpClock(seekEl.value)} / ${lpClock(player.getDuration?.() || 0)}`;
+            }
+          });
+          seekEl.addEventListener("change", () => {
+            isSeeking = false;
+            if (player && ready) {
+              endCover.classList.add("hidden");
+              player.seekTo(Number(seekEl.value) || 0, true);
+            }
+          });
+          btnMute.addEventListener("click", () => {
+            if (!player || !ready) return;
+            if (player.isMuted?.()) {
+              player.unMute();
+              if (Number(player.getVolume?.() || 0) === 0) player.setVolume(80);
+            } else {
+              player.mute();
+            }
+            syncUi();
+          });
+          volEl.addEventListener("input", () => {
+            if (!player || !ready) return;
+            const v = Number(volEl.value) || 0;
+            player.setVolume(v);
+            if (v === 0) player.mute();
+            else player.unMute();
+            syncUi();
+          });
+          btnSpeed.addEventListener("click", () => {
+            speedIdx = (speedIdx + 1) % speeds.length;
+            const rate = speeds[speedIdx];
+            btnSpeed.textContent = `${String(rate).replace(".", ",")}×`;
+            if (player && ready && typeof player.setPlaybackRate === "function") {
+              player.setPlaybackRate(rate);
+            }
+          });
+          btnFs.addEventListener("click", () => {
+            const isFs = Boolean(document.fullscreenElement === wrap || document.webkitFullscreenElement === wrap);
+            if (isFs) {
+              (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+            } else {
+              (wrap.requestFullscreen || wrap.webkitRequestFullscreen)?.call(wrap);
+            }
+          });
+          document.addEventListener("fullscreenchange", syncUi);
+          document.addEventListener("webkitfullscreenchange", syncUi);
+        }
+
+        function mountDemoVideo(stageId, rawUrl, title) {
+          const stage = document.getElementById(stageId);
           const url = String(rawUrl || "").trim();
-          if (!url) return "";
+          if (!stage || !url) return;
           if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
-            return `<video class="demo-video-el" controls playsinline preload="metadata" src="${esc(url)}"></video>`;
+            stage.innerHTML = `<video class="demo-video-el" controls playsinline preload="metadata" src="${esc(url)}"></video>`;
+            return;
           }
           const yt = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/.exec(url);
           if (yt) {
-            return `<iframe class="demo-video-el" src="https://www.youtube-nocookie.com/embed/${yt[1]}?rel=0&modestbranding=1&playsinline=1" title="${esc(title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+            mountLandingYoutubePlayer(stage, yt[1], title);
+            return;
           }
           const gd = /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(url);
           if (gd) {
-            return `<iframe class="demo-video-el" src="https://drive.google.com/file/d/${gd[1]}/preview" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+            stage.innerHTML = `<iframe class="demo-video-el" src="https://drive.google.com/file/d/${gd[1]}/preview" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+            return;
           }
           if (/^https:\/\//i.test(url)) {
-            return `<iframe class="demo-video-el" src="${esc(url)}" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+            stage.innerHTML = `<iframe class="demo-video-el" src="${esc(url)}" title="${esc(title)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
           }
-          return "";
+        }
+
+        function formatIdr(n) {
+          return "Rp " + Number(n || 0).toLocaleString("id-ID");
+        }
+
+        function renderLandingAcademy(catalog) {
+          if (!catalog || !Array.isArray(catalog.bonuses) || !catalog.bonuses.length) return;
+          const listEl = document.getElementById("landingAcademyList");
+          const chipEl = document.getElementById("landingAcademyTierChip");
+          const subEl = document.getElementById("landingAcademySummarySub");
+          const mods = catalog.bonuses.filter((m) => m && m.status !== "hidden");
+          if (!mods.length || !listEl) return;
+
+          const basicCount = mods.filter((m) => String(m.tier || "basic").toLowerCase() !== "vip").length;
+          const vipCount = mods.filter((m) => String(m.tier || "basic").toLowerCase() === "vip").length;
+          const vipPrice = Number(catalog.academySettings?.vipPrice || 199000);
+
+          if (chipEl) {
+            chipEl.textContent =
+              vipCount > 0
+                ? `${basicCount} Modul Basic Gratis · ${vipCount} Modul VIP Opsional`
+                : `${basicCount} Modul Nexmus Academy Termasuk Lisensi`;
+          }
+          if (subEl) {
+            subEl.textContent =
+              vipCount > 0
+                ? `${basicCount} modul Basic otomatis aktif saat beli lisensi Lifetime · Upgrade VIP Premium opsional di Member Area (${formatIdr(vipPrice)} sekali bayar)`
+                : `Seluruh ${basicCount} modul otomatis aktif saat beli lisensi Lifetime`;
+          }
+
+          listEl.innerHTML = mods
+            .map((m, idx) => {
+              const isVip = String(m.tier || "basic").toLowerCase() === "vip";
+              const num = String(m.number || idx + 1).padStart(2, "0");
+              return `
+                <div class="vs-item ${isVip ? "is-vip" : ""}">
+                  <span class="vs-num">${esc(num)}</span>
+                  <div class="vs-info">
+                    <strong>${esc(m.title || "Modul Nexmus Academy")}</strong>
+                    <small>${esc(m.desc || "")}</small>
+                  </div>
+                  <span class="vs-tier-badge ${isVip ? "vs-tier-vip" : "vs-tier-basic"}">${isVip ? "VIP Premium" : "Termasuk Lisensi"}</span>
+                </div>
+              `;
+            })
+            .join("");
         }
 
         fetch("/api/catalog")
           .then((r) => r.json())
           .then((d) => {
-            if (!d || !d.ok || !d.demoVideos) return;
-            const deskHtml = buildDemoEmbed(d.demoVideos.desktopUrl, "Video Demo Arva Nexmus (Laptop)");
-            const mobHtml = buildDemoEmbed(
-              d.demoVideos.mobileUrl || d.demoVideos.desktopUrl,
-              "Video Demo Arva Nexmus (HP)"
-            );
-            if (deskHtml) {
-              const stage = document.getElementById("heroDesktopVideoStage");
-              if (stage) stage.innerHTML = deskHtml;
+            if (!d || !d.ok) return;
+            if (d.demoVideos) {
+              mountDemoVideo("heroDesktopVideoStage", d.demoVideos.desktopUrl, "Video Demo Arva Nexmus (Laptop)");
+              mountDemoVideo(
+                "heroMobileVideoStage",
+                d.demoVideos.mobileUrl || d.demoVideos.desktopUrl,
+                "Video Demo Arva Nexmus (HP)"
+              );
             }
-            if (mobHtml) {
-              const stage = document.getElementById("heroMobileVideoStage");
-              if (stage) stage.innerHTML = mobHtml;
+            if (d.catalog) {
+              renderLandingAcademy(d.catalog);
             }
           })
           .catch(() => {});

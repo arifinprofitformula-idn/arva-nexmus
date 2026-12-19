@@ -1,4 +1,4 @@
-const CACHE_NAME = "arva-nexmus-pwa-v37";
+const CACHE_NAME = "arva-nexmus-pwa-v38";
 const APP_SHELL = [
   "/",
   "/login",
