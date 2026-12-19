@@ -388,22 +388,50 @@ async function checkScalevDiscountCode(
         };
       }
 
-      // STRICT: Never bypass Scalev when Scalev explicitly marks the discount code ineligible
-      // (e.g., usage limit reached, product/variant not covered, customer limit reached, etc.)
-      if (d.is_eligible === false) {
-        const reason = String(d.message || d.reason || d.ineligible_reason || "").trim();
+      // Check variant/product restriction when Scalev includes variant list on discount_code
+      const restrictedVariants = Array.isArray(dc.variants)
+        ? dc.variants.map((v) => String(v?.unique_id || v?.variant_unique_id || v || "").trim()).filter(Boolean)
+        : Array.isArray(dc.variant_unique_ids)
+          ? dc.variant_unique_ids.map((v) => String(v || "").trim()).filter(Boolean)
+          : [];
+      if (restrictedVariants.length > 0 && !restrictedVariants.includes(variantId)) {
         return {
           ok: false,
-          message:
-            reason ||
-            "Kode promo tidak berlaku untuk produk ini atau kuota pemakaiannya sudah habis.",
+          message: "Kode promo ini tidak berlaku untuk paket/produk yang dipilih.",
         };
+      }
+
+      // Scalev's public/discount-codes/check returns is_eligible=false with reason="checkout_context_unavailable"
+      // when called headlessly outside Scalev's own landing page. Only reject for actual business ineligibility reasons.
+      if (d.is_eligible === false) {
+        const rawReason = String(d.ineligible_reason || d.reason || d.message || "").trim();
+        const isHeadlessContextNotice = /^checkout_context_unavailable$/i.test(rawReason);
+        if (!isHeadlessContextNotice) {
+          const friendlyMap = {
+            usage_limit_reached: "Kuota pemakaian kode promo sudah habis.",
+            usage_limit_exceeded: "Kuota pemakaian kode promo sudah habis.",
+            customer_usage_limit_reached: "Anda sudah pernah menggunakan kode promo ini.",
+            expired: "Kode promo sudah kedaluwarsa.",
+            disabled: "Kode promo sedang tidak aktif.",
+            minimum_revenue_not_met: "Total transaksi belum memenuhi minimal kode promo.",
+            product_not_eligible: "Kode promo tidak berlaku untuk produk yang dipilih.",
+            variant_not_eligible: "Kode promo tidak berlaku untuk paket yang dipilih.",
+          };
+          const mapped = friendlyMap[rawReason.toLowerCase()];
+          return {
+            ok: false,
+            message:
+              mapped ||
+              rawReason ||
+              "Kode promo tidak berlaku untuk produk ini atau kuota pemakaiannya sudah habis.",
+          };
+        }
       }
 
       // Compute authoritative discount amount from Scalev's discount_code rule
       let discountAmount = 0;
       const pct = Number(dc.percentage || 0);
-      if (Number(d.discount_code_discount) > 0) {
+      if (d.is_eligible && Number(d.discount_code_discount) > 0) {
         discountAmount = Math.round(Number(d.discount_code_discount));
       } else if (dc.amount_type === "percentage" && pct > 0) {
         discountAmount = Math.round((cleanSubtotal * pct) / 100);
