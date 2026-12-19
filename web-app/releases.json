@@ -13,317 +13,292 @@
     {
       "version": "1.0.14",
       "releaseDate": "2026-12-19",
-      "title": "Redesign Kelola Akun Modern (Daftar, Kartu & Panel VM) + Perbaikan Tampilan Jendela Muse",
+      "title": "Pembaruan Tampilan Kelola Akun & Peningkatan Stabilitas",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.14-portable.exe",
       "fileName": "Arva-Nexmus-1.0.14-portable.exe",
       "sha256": "64a37d1d3ebd8399d5d536c99f79bb9d2f645ecb0ec50b0cc14291f8e67d486b",
       "changes": [
-        "Redesign halaman Kelola Akun dengan tampilan Daftar (default, 7 baris nyaman di 1366x768) dan Kartu yang tersimpan otomatis per perangkat",
-        "Satu tindakan utama per akun (Ke jendela / Buka Muse / Lanjut daftar / Mulai daftar) dengan proteksi double-click serta menu tindakan sekunder yang rapi",
-        "Panel kanan Edit Akun (nama, email, avatar preset/inisial/unggah PC 1:1) dengan konfirmasi buang perubahan & panel Detail & Cek VM terisolasi per akun",
-        "Modal konfirmasi aman untuk Atur ulang sesi, Hapus akun, Tutup semua Muse, dan Bersihkan cache dengan fokus awal di Batal",
-        "Perbaikan pengaman CSS jendela browser Muse agar tag head/script tidak bocor sebagai teks saat halaman muse.ai bermasalah"
+        "Tampilan Kelola Akun kini lebih ringkas dan rapi dengan pilihan mode Daftar & Kartu.",
+        "Akses cepat untuk edit profil akun, sematkan akun prioritas, dan lihat detail VM melalui panel samping.",
+        "Konfirmasi keamanan yang lebih jelas sebelum menjalankan tindakan penting pada akun.",
+        "Peningkatan stabilitas tampilan jendela Muse agar lebih lancar digunakan."
       ]
     },
     {
       "version": "1.0.13",
       "releaseDate": "2026-12-19",
-      "title": "Integrasi Cardly.digital (Kartu Virtual Otomatis & Pengaman Anti-Rugi)",
+      "title": "Integrasi Kartu Virtual Otomatis & Penyempurnaan Verifikasi",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.13-portable.exe",
       "fileName": "Arva-Nexmus-1.0.13-portable.exe",
       "sha256": "8cf0d6fc3eb872a04fca2c17ffa02ff3182700e92402c100da0702d42c6ca8d2",
       "changes": [
-        "Integrasi resmi Cardly.digital API v1 per pengguna di menu Lisensi & Pengaturan dengan enkripsi API Key lokal Windows DPAPI (safeStorage)",
-        "Verifikasi Otomatis dengan Cardly pada layar Confirm your age Muse berjalan senyap di latar belakang tanpa memunculkan browser",
-        "Pengaman Anti-Rugi: membuka formulir kartu Meta terlebih dahulu sebelum menerbitkan kartu Cardly, auto-retry reveal 3x, serta otomatis memakai ulang kartu yang sudah terbit agar tidak dobel potong saldo",
-        "Mencakup dukungan native Akun Meta Ditemukan (Continue / Create new account) & deteksi instan Verifikasi Usia"
+        "Integrasi kartu virtual otomatis (Cardly.digital) di menu Lisensi & Pengaturan untuk membantu proses verifikasi akun.",
+        "Proses verifikasi berjalan lebih praktis dan mulus langsung dari dalam aplikasi.",
+        "Perlindungan tambahan untuk meminimalkan risiko pemotongan saldo ganda saat kendala jaringan."
       ]
     },
     {
       "version": "1.0.12",
       "releaseDate": "2026-12-19",
-      "title": "Dukungan Native Akun Meta Ditemukan & Deteksi Cepat Verifikasi Usia",
+      "title": "Penyempurnaan Alur Masuk & Verifikasi Akun",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.12-portable.exe",
       "fileName": "Arva-Nexmus-1.0.12-portable.exe",
       "sha256": "d94bf41aa9ce008b3b5284dfa5fdf1711c370de83a81e4261b83b414063a6c5b",
       "changes": [
-        "Menampilkan layar native 'Akun Meta Ditemukan' di popup Arva Nexmus (tanpa perlu buka browser) saat Meta mendeteksi akun terkait email, lengkap dengan tombol Lanjutkan dengan Akun Ini & Buat Akun Baru",
-        "Deteksi instan layar 'Confirm your age' (Verifikasi Usia Meta) yang langsung menampilkan panduan jelas dan memunculkan jendela Muse secara otomatis tanpa menunggu 15 detik",
-        "Setelah verifikasi usia selesai dan masuk ke chat Muse, status akun otomatis diperbarui menjadi Siap Pakai (Live)"
+        "Penanganan lebih cepat untuk pilihan akun yang sudah terdaftar selama proses masuk.",
+        "Panduan otomatis saat sistem memerlukan langkah verifikasi usia.",
+        "Pembaruan status akun menjadi Siap Pakai secara otomatis setelah verifikasi selesai."
       ]
     },
     {
       "version": "1.0.11",
       "releaseDate": "2026-12-19",
-      "title": "Perbaikan Wizard Pendaftaran Muse (Layar Tanggal Lahir Terpisah)",
+      "title": "Peningkatan Alur Pendaftaran Akun Baru",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.11-portable.exe",
       "fileName": "Arva-Nexmus-1.0.11-portable.exe",
       "sha256": "2088c96db33300526b0c286e09b491bdb024cdea695eb15e2d1a8e76b2ed8399",
       "changes": [
-        "Menambahkan dukungan penuh tahap native 'Tanggal Lahir Anda' saat Muse Meta menampilkan layar 'What's your birthday?' terpisah",
-        "Peningkatan pemilih dropdown Month / Day / Year agar kompatibel dengan select bawaan maupun combobox kustom Meta",
-        "Menambahkan deteksi loading lambat (>15 detik) dengan tombol langsung Tampilkan Browser agar wizard tidak pernah macet tanpa ujung"
+        "Dukungan penuh untuk pengisian tanggal lahir selama proses pendaftaran akun baru.",
+        "Peningkatan keandalan formulir pendaftaran serta opsi akses manual bila koneksi sedang lambat."
       ]
     },
     {
       "version": "1.0.10",
       "releaseDate": "2026-12-19",
-      "title": "Mode Senyap NexPool, Cloud VM Pool & Smart Memory Guard",
+      "title": "Optimasi Performa Ringan, Panel Cloud VM & Pembaruan Pengaturan",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.10-portable.exe",
       "fileName": "Arva-Nexmus-1.0.10-portable.exe",
       "sha256": "37bfed779baa8fa28566a1ad6705b76708cf6ff634f47276836cd2d186e6fc11",
       "changes": [
-        "Mode senyap otomatis NexPool: jendela browser Muse tidak lagi muncul saat chat grup dan otomatis di-hibernate setelah 12 detik untuk menghemat RAM",
-        "Smart Memory Guard: otomatis antre 1-per-1 saat RAM bebas < 1,2 GB agar laptop tetap ringan",
-        "Panel baru Kapasitas Cloud VM & Kesehatan Perangkat di Ringkasan + tombol Cek VM 1-klik per akun",
-        "Optimasi performa ringan Desktop (flag hemat memori Chromium, adaptive status polling, tanpa efek blur berat)",
-        "Redesign halaman Lisensi & Pengaturan minimalis dengan Detail Lisensi & Riwayat Versi"
+        "Penggunaan memori jauh lebih hemat saat menjalankan multi-akun dan percakapan NexPool.",
+        "Penambahan ringkasan kapasitas Cloud VM & pemantauan kesehatan perangkat di halaman Ringkasan.",
+        "Pembaruan tampilan halaman Lisensi & Pengaturan agar lebih bersih dan mudah dibaca."
       ]
     },
     {
       "version": "1.0.9",
       "releaseDate": "2026-12-18",
-      "title": "Smart Koneksi VPS, Wizard Masuk/Daftar Muse & Live Status Akun",
+      "title": "Dashboard Koneksi Baru, Wizard Masuk/Daftar & Sinkronisasi Status Akun",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.9-portable.exe",
       "fileName": "Arva-Nexmus-1.0.9-portable.exe",
       "sha256": "8ea398fc09ed23f54854ad4f805d2913cd324488574a650dc0cd2314bea122c8",
       "changes": [
-        "Redesign Koneksi VPS dengan Smart Connection Dashboard, visualisasi 3-node, masking IP default dan slide-over pengaturan",
-        "Wizard terpadu Masuk / Daftar Muse native (Email -> OTP -> Identitas otomatis bercabang sesuai status akun) lengkap dengan rekomendasi Gmail",
-        "Deteksi otomatis status live akun di Kelola Akun (Siap Pakai Live, Sedang Daftar, Draft, Diblokir) tersinkron real-time ke NexPool",
-        "Penyeragaman foto profil akun secara konsisten di Ringkasan, Kelola Akun, dan NexPool",
-        "Peningkatan kecepatan Buka Muse dan NexPool auto-send prompt serta capture balasan akurat"
+        "Tampilan baru halaman Koneksi VPS dengan indikator status lebih jelas dan pengaturan cepat.",
+        "Wizard Masuk & Daftar Muse terpadu langsung di dalam aplikasi.",
+        "Sinkronisasi status akun secara otomatis ke NexPool serta penyeragaman avatar di seluruh halaman."
       ]
     },
     {
       "version": "1.0.8",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.8 — Perbaikan Koneksi Sesi Worker NexPool",
+      "title": "Perbaikan Stabilitas Percakapan NexPool",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.8-portable.exe",
       "fileName": "Arva-Nexmus-1.0.8-portable.exe",
       "sha256": "5964eea36c4221c88ee1011bf6b68ccce23cb31db56dbe7f916bc961876a85ad",
       "changes": [
-        "Memperbaiki error 'reading partition' saat akun Muse merespons pesan di Grup Chat NexPool",
-        "Menyempurnakan penggunaan ulang jendela sesi Muse aktif agar percakapan tidak ter-reload saat mengirim pesan berurutan"
+        "Perbaikan kendala respons akun saat mengirim pesan beruntun di Grup Chat NexPool.",
+        "Peningkatan kelancaran sesi aktif agar percakapan tidak perlu dimuat ulang."
       ]
     },
     {
       "version": "1.0.7",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.7 — NexPool Grup Chat Multi-Akun AI, Soul Skill & Media Vault",
+      "title": "Hadir Fitur NexPool — Grup Chat Multi-Akun AI & Media Vault",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.7-portable.exe",
       "fileName": "Arva-Nexmus-1.0.7-portable.exe",
       "sha256": "8747c24d32113f6627f35a8060df9de6e0a69d54128d22a00532a692b7c6b5e8",
       "changes": [
-        "Hadir fitur baru NexPool: ruang percakapan grup multi-akun AI ala WhatsApp dengan Avatar Tech dan mention interaktif (@akun, @semua)",
-        "Tampilan chat modern bebas scroll halaman luar dengan kolom pesan selalu terlihat di laptop maupun desktop (Light & Dark mode)",
-        "Dukungan Soul Skill per akun, Video Panjang multi-scene + gabung FFmpeg, Media Vault lokal otomatis, dan coba ulang khusus akun gagal"
+        "Fitur baru NexPool untuk percakapan grup multi-akun AI dengan mention interaktif.",
+        "Dukungan Soul Skill per akun, pembuatan video multi-adegan, dan galeri Media Vault lokal."
       ]
     },
     {
       "version": "1.0.6",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.6 — Ganti Ikon/Avatar per Akun (Preset & Upload PC)",
+      "title": "Kustomisasi Avatar per Akun & Pembaruan Otomatis Lebih Halus",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.6-portable.exe",
       "fileName": "Arva-Nexmus-1.0.6-portable.exe",
       "sha256": "3b8e99ef031d2c13adf65482c32b986cd9dcb3e6308b5648cb0fb2e0e0885924",
       "changes": [
-        "Klik avatar di kartu Akun Terkini atau Kelola Akun untuk mengganti ikon setiap akun secara terpisah",
-        "Tersedia 5 preset karakter siap pakai (Muse 3D, Siera, Arka, Lyra, Nova) serta unggah gambar sendiri dari PC dengan pemotongan otomatis 1:1",
-        "Updater 1-Klik senyap (wscript.exe) tanpa jendela hitam CMD/Windows Terminal"
+        "Pilihan avatar karakter bawaan dan unggah foto profil sendiri untuk setiap akun.",
+        "Proses pembaruan aplikasi 1-Klik kini berjalan lebih halus di latar belakang."
       ]
     },
     {
       "version": "1.0.5",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.5 — Tampilan 3D, Maskot Muse & Tombol Interaktif",
+      "title": "Penyegaran Visual Dashboard & Ikon Interaktif",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.5-portable.exe",
       "fileName": "Arva-Nexmus-1.0.5-portable.exe",
       "sha256": "2dcfd1cf23d34fe677ce3240bc2a8eeba9f69302a270f8d7be4392da8cdf4097",
       "changes": [
-        "Redesign 4 kartu Ringkasan (KPI) dengan ikon 3D glossy, aksen warna lembut, hover lift, dan indikator live pulse koneksi VPS",
-        "Penambahan maskot Muse 3D ukuran kecil pada kartu Akun Terkini dan Kelola Akun lengkap dengan badge status berwarna",
-        "Pembaruan tombol di kartu Kelola Akun (Buka Muse, Buka Daftar, Simpan, Reset Session, Hapus) dengan ikon, warna lembut, dan animasi interaktif di Tema Terang maupun Gelap"
+        "Pembaruan kartu Ringkasan dengan tampilan visual modern dan indikator status koneksi aktif.",
+        "Peningkatan kontras tombol dan tampilan pada mode Terang maupun Gelap."
       ]
     },
     {
       "version": "1.0.4",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.4 — Perbaikan Checkout 3DS & Update 1-Klik Senyap",
+      "title": "Penyempurnaan Verifikasi Pembayaran & Update 1-Klik",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.4-portable.exe",
       "fileName": "Arva-Nexmus-1.0.4-portable.exe",
       "sha256": "d0521c4b30b8b4d5fe5e9b378635c81e4ca61da24584ec6d7167445c57ef2fb9",
       "changes": [
-        "Izinkan seluruh navigasi HTTPS halaman checkout Meta Pay, Stripe, dan 3D Secure bank di dalam jendela terisolasi",
-        "Update 1-Klik kini berjalan 100% senyap via wscript.exe tanpa memunculkan jendela hitam CMD/Windows Terminal di Windows 11",
-        "Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS"
+        "Peningkatan kompatibilitas halaman verifikasi pembayaran dan autentikasi kartu.",
+        "Pembaruan aplikasi 1-Klik berjalan lebih rapi tanpa jendela tambahan."
       ]
     },
     {
       "version": "1.1.6",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Android v1.1.6 — Perbaikan Cookie Pihak Ketiga Profil Terisolasi",
+      "title": "Arva Nexmus Android v1.1.6 — Peningkatan Stabilitas Sesi Verifikasi",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.6.apk",
       "fileName": "Arva-Nexmus-Android-1.1.6.apk",
       "sha256": "",
       "changes": [
-        "Mengaktifkan third-party cookies langsung pada Profile.cookieManager untuk setiap profil terisolasi (diperlukan oleh iframe checkout Stripe & Meta Pay).",
-        "Flush cookie profil terisolasi otomatis saat jendela browser ditutup."
+        "Peningkatan stabilitas penyimpanan sesi dan kompatibilitas halaman verifikasi pada setiap profil akun."
       ]
     },
     {
       "version": "1.1.5",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Android v1.1.5 — Perbaikan Verifikasi Kartu Kredit & Checkout 3DS",
+      "title": "Arva Nexmus Android v1.1.5 — Penyempurnaan Verifikasi Akun",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.5.apk",
       "fileName": "Arva-Nexmus-Android-1.1.5.apk",
       "sha256": "",
       "changes": [
-        "Perbaikan alur verifikasi usia menggunakan kartu kredit (Meta Pay / Stripe / 3D Secure bank) agar tidak lagi gagal dengan pesan 'Ada masalah saat checkout'.",
-        "Penambahan dukungan popup window.open (onCreateWindow) di dalam browser terisolasi untuk halaman autentikasi kartu & 3DS.",
-        "Tetap memblokir redirect ke Play Store / App Store serta mempertahankan proteksi Anti-Bocor VPS."
+        "Perbaikan alur verifikasi akun dan dukungan jendela autentikasi langsung di dalam aplikasi.",
+        "Peningkatan perlindungan koneksi agar sesi tetap terjaga."
       ]
     },
     {
       "version": "1.1.4",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Android v1.1.4 — Daftar Akun Mode Web Desktop (Anti Redirect Play Store)",
+      "title": "Arva Nexmus Android v1.1.4 — Peningkatan Kemudahan Pendaftaran Akun",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.4.apk",
       "fileName": "Arva-Nexmus-Android-1.1.4.apk",
       "sha256": "",
       "changes": [
-        "Tombol Daftar di Muse kini otomatis berjalan dalam Mode Web Desktop (Chrome Windows UA + Client Hints + JS fingerprint desktop) sehingga tidak diarahkan ke Play Store.",
-        "Pemblokiran eksplisit redirect ke play.google.com, apps.apple.com, market://, dan intent:// selama sesi browser terisolasi.",
-        "Tombol Buka Muse tetap mempertahankan tampilan mobile yang ringan dengan sesi/cookie akun yang menyatu."
+        "Proses pendaftaran akun baru kini tetap berjalan di dalam aplikasi tanpa teralih keluar.",
+        "Sesi masuk dan penggunaan harian tetap ringan dan terhubung otomatis."
       ]
     },
     {
       "version": "1.1.3",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Android v1.1.3 — Update 1-Klik di Dalam Aplikasi & Info Pembaruan",
+      "title": "Arva Nexmus Android v1.1.3 — Update 1-Klik & Info Pembaruan",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.3.apk",
       "fileName": "Arva-Nexmus-Android-1.1.3.apk",
       "sha256": "",
       "changes": [
-        "Tombol Update Sekarang (1-Klik) langsung unduh APK di dalam aplikasi dengan progress bar dan otomatis membuka pemasang Android resmi.",
-        "Banner notifikasi otomatis di halaman Ringkasan lengkap dengan daftar perubahan (Yang Baru) setiap kali ada versi baru.",
-        "Kartu Pembaruan Aplikasi di tab Lisensi untuk memeriksa versi terbaru & melihat catatan perubahan kapan saja."
+        "Notifikasi pembaruan otomatis dan kemudahan unduh versi terbaru langsung dari aplikasi.",
+        "Riwayat pembaruan kini dapat dilihat langsung dari halaman Lisensi."
       ]
     },
     {
       "version": "1.0.3",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.3 — Update 1-Klik Otomatis & Daftar Pembaruan",
+      "title": "Update 1-Klik Otomatis & Daftar Pembaruan",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.3-portable.exe",
       "fileName": "Arva-Nexmus-1.0.3-portable.exe",
       "sha256": "814484cf1c2d211d46b2f547f4425edadb2d14b7355358f451dfabd79b3ca942",
       "changes": [
-        "Tombol Update Sekarang (1-Klik) langsung unduh, verifikasi SHA-256, ganti .exe otomatis, dan mulai ulang aplikasi tanpa menghilangkan data akun atau lisensi",
-        "Banner notifikasi pembaruan otomatis di bagian atas aplikasi lengkap dengan daftar perubahan (Yang Baru)",
-        "Progress bar unduhan real-time di banner dan halaman Lisensi & Pengaturan"
+        "Fitur Update Sekarang (1-Klik) untuk memperbarui aplikasi secara otomatis tanpa menghapus data akun atau lisensi.",
+        "Banner notifikasi pembaruan dan indikator progres unduhan di dalam aplikasi."
       ]
     },
     {
       "version": "1.1.2",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Android v1.1.2 — Mode Anti-Bocor Ketat (Kill-Switch & WebRTC Guard)",
+      "title": "Arva Nexmus Android v1.1.2 — Peningkatan Keamanan Koneksi",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.2.apk",
       "fileName": "Arva-Nexmus-Android-1.1.2.apk",
       "sha256": "",
       "changes": [
-        "Strict Fail-Closed: browser terisolasi wajib melalui proxy VPS aktif & terverifikasi (tidak lagi jatuh ke koneksi lokal).",
-        "Kill-Switch otomatis menutup browser terisolasi seketika jika koneksi SSH VPS putus mendadak (SSH Watchdog 3 detik).",
-        "Proxy Override kini ditunggu sampai aktif sepenuhnya sebelum koneksi dinyatakan terhubung, dan menolak jika WebView tidak mendukung.",
-        "WebRTC Relay-Only Guard mencegah kebocoran IP asli HP melalui STUN/ICE UDP di dalam WebView."
+        "Peningkatan keamanan koneksi agar seluruh sesi akun selalu berjalan melalui jalur VPS yang aktif.",
+        "Pengaman otomatis saat koneksi VPS terputus untuk menjaga privasi sesi."
       ]
     },
     {
       "version": "1.0.2",
       "releaseDate": "2026-12-18",
-      "title": "Arva Nexmus Desktop v1.0.2 — Mode Anti-Bocor Ketat (Kill-Switch)",
+      "title": "Peningkatan Keamanan & Pengaman Koneksi VPS",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.2-portable.exe",
       "fileName": "Arva-Nexmus-1.0.2-portable.exe",
       "sha256": "5ead57e47f406da8b39d1e950f15bc90248dc1ebdfd3579d107067cff94c2637",
       "changes": [
-        "Strict Fail-Closed: menolak membuka browser Muse jika koneksi VPS belum aktif",
-        "Kill-Switch otomatis menutup seluruh jendela Muse saat tunnel SSH VPS terputus mendadak",
-        "Verifikasi pre-launch IP & cache 90 detik agar buka multi-akun tetap cepat tanpa bocor IP"
+        "Pengaman otomatis yang memastikan sesi Muse selalu menggunakan koneksi VPS aktif.",
+        "Kecepatan pembukaan multi-akun lebih optimal dengan perlindungan privasi koneksi."
       ]
     },
     {
       "version": "1.1.1",
       "releaseDate": "2026-12-17",
-      "title": "Arva Nexmus Android v1.1.1 — Perbaikan Upload Foto & Media di Browser Terisolasi",
+      "title": "Arva Nexmus Android v1.1.1 — Perbaikan Unggah Foto & Media",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.1.apk",
       "fileName": "Arva-Nexmus-Android-1.1.1.apk",
       "sha256": "",
       "changes": [
-        "Perbaikan dukungan unggah foto, selfie verifikasi, dan berkas media (onShowFileChooser) di dalam browser terisolasi Android tanpa perlu izin penyimpanan tambahan."
+        "Perbaikan fitur unggah foto dan media di dalam sesi browser akun."
       ]
     },
     {
       "version": "1.1.0",
       "releaseDate": "2026-12-17",
-      "title": "Arva Nexmus Android v1.1.0 — Redesign Modern & Tech Avatar",
+      "title": "Arva Nexmus Android v1.1.0 — Tampilan Baru & Avatar Akun",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.0.apk",
       "fileName": "Arva-Nexmus-Android-1.1.0.apk",
       "sha256": "",
       "changes": [
-        "Redesign menyeluruh 4 tab Android (Ringkasan, Akun, Koneksi, Lisensi) dengan tema Terang & Gelap serta panel koneksi Midnight Navy berilustrasi orbital.",
-        "Sistem karakter Tech Avatar per akun (Siera sebagai default, Arka, Lyra, Nova) serta unggah foto mandiri proporsional 1:1.",
-        "Integrasi Android SplashScreen API resmi dan tombol Masuk Portal / Beli Lisensi langsung di halaman aktivasi.",
-        "Peningkatan privasi: penyamaran kunci lisensi, ID perangkat, alamat server, dan perlindungan password tersimpan."
+        "Pembaruan menyeluruh antarmuka Android dengan dukungan tema Terang dan Gelap.",
+        "Pilihan avatar karakter serta unggah foto profil untuk setiap akun.",
+        "Peningkatan privasi tampilan informasi lisensi dan kredensial."
       ]
     },
     {
       "version": "1.0.1",
       "releaseDate": "2026-12-16",
-      "title": "Perbaikan Responsif Android 15, Ikon Global & Keamanan Level 1",
+      "title": "Penyempurnaan Tampilan & Keamanan Awal",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
       "fileName": "Arva-Nexmus-1.0.0-portable.exe",
       "sha256": "",
       "changes": [
-        "Android Edition v1.0.1: Perbaikan safe-area status bar Android 15 (Edge-to-Edge) dan kontras navigasi bawah.",
-        "Desktop Edition: Modal input resmi untuk Tambah Akun & Profil VPS, jendela Muse tanpa batas (default 0), dan ikon resmi di seluruh jendela popup.",
-        "Keamanan Level 1: Tanda tangan HMAC-SHA256 pada server lisensi dan pipeline obfuscator rilis portable.",
-        "Website: Penambahan halaman Unduh Resmi (APK & EXE), Log Pembaruan otomatis, serta Aturan Penggunaan & Disclaimer."
+        "Perbaikan tampilan responsif untuk perangkat Android terbaru.",
+        "Penyempurnaan dialog pengelolaan akun serta halaman unduhan resmi di portal."
       ]
     },
     {
       "version": "1.0.0",
       "releaseDate": "2026-12-16",
-      "title": "Pembaruan Arva Nexmus Desktop v1.0.0",
+      "title": "Rilis Perdana Arva Nexmus",
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.0-portable.exe",
       "fileName": "Arva-Nexmus-1.0.0-portable.exe",
       "sha256": "e0ac07d631a871d67d4f551557c60f8f94437316b36f331b33360341f9327886",
       "changes": [
-        "Grant full unrestricted portal access to Administrator role",
-        "Add authenticated SOCKS5 TCP+UDP relay for zero-leak 2-way WebRTC voice",
-        "Update Windows portable SHA-256 and release notes",
-        "Publish Downloads, Changelog, Disclaimer & Mic/Speaker support",
-        "Add official Downloads, Live Changelog, and Terms/Disclaimer to website"
+        "Rilis perdana Arva Nexmus untuk pengelolaan multi-akun Muse terisolasi melalui koneksi VPS.",
+        "Portal resmi unduhan, aktivasi lisensi per perangkat, dan dukungan pembaruan aplikasi."
       ]
     }
   ]
