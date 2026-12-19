@@ -746,61 +746,66 @@ function validateDiscountQuotaLocally(discCheck, { code, qty = 1, userId = "", u
 }
 
 app.post("/api/checkout/check-discount", async (req, res) => {
-  const ip = extractClientIp(req);
-  if (!auth.checkRateLimit(`disc:${ip}`, 30)) {
-    return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan. Coba sebentar lagi." });
-  }
-  const body = req.body || {};
-  const code = String(body.code || "").trim().toUpperCase().slice(0, 40);
-  if (!code) {
-    return res.status(400).json({ ok: false, message: "Masukkan kode promo terlebih dahulu." });
-  }
-  const allowedQuantities = [1, 2, 3, 5];
-  const qty = allowedQuantities.includes(Math.floor(Number(body.quantity) || 1))
-    ? Math.floor(Number(body.quantity) || 1)
-    : 1;
-  const includeAndroid = Boolean(body.includeAndroid);
-  const catalog = orderStore.getCatalog();
-  const subtotal = (catalog.baseLicensePrice + (includeAndroid ? catalog.androidAddonPrice : 0)) * qty;
+  try {
+    const ip = extractClientIp(req);
+    if (!auth.checkRateLimit(`disc:${ip}`, 30)) {
+      return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan. Coba sebentar lagi." });
+    }
+    const body = req.body || {};
+    const code = String(body.code || "").trim().toUpperCase().slice(0, 40);
+    if (!code) {
+      return res.status(400).json({ ok: false, message: "Masukkan kode promo terlebih dahulu." });
+    }
+    const allowedQuantities = [1, 2, 3, 5];
+    const qty = allowedQuantities.includes(Math.floor(Number(body.quantity) || 1))
+      ? Math.floor(Number(body.quantity) || 1)
+      : 1;
+    const includeAndroid = Boolean(body.includeAndroid);
+    const catalog = orderStore.getCatalog();
+    const subtotal = (catalog.baseLicensePrice + (includeAndroid ? catalog.androidAddonPrice : 0)) * qty;
 
-  if (!scalevApi.isDirectPaylinkConfigured(process.env)) {
-    return res.status(400).json({ ok: false, message: "Kode promo Scalev belum aktif di server." });
-  }
+    if (!scalevApi.isDirectPaylinkConfigured(process.env)) {
+      return res.status(400).json({ ok: false, message: "Kode promo Scalev belum aktif di server." });
+    }
 
-  const check = await scalevApi.checkScalevDiscountCode(
-    { code, includeAndroid, quantity: qty, subtotal },
-    process.env
-  );
-  if (!check.ok) {
-    return res.status(400).json({ ok: false, message: check.message || "Kode promo tidak valid." });
-  }
+    const check = await scalevApi.checkScalevDiscountCode(
+      { code, includeAndroid, quantity: qty, subtotal },
+      process.env
+    );
+    if (!check.ok) {
+      return res.status(400).json({ ok: false, message: check.message || "Kode promo tidak valid." });
+    }
 
-  const sess = auth.getSessionFromRequest(req);
-  const quotaCheck = validateDiscountQuotaLocally(check, {
-    code: check.code || code,
-    qty,
-    userId: sess?.userId || "",
-    userEmail: sess?.email || String(body.email || "").trim().toLowerCase(),
-  });
-  if (!quotaCheck.ok) {
-    return res.status(400).json({ ok: false, message: quotaCheck.message });
-  }
+    const sess = auth.getSession(req);
+    const quotaCheck = validateDiscountQuotaLocally(check, {
+      code: check.code || code,
+      qty,
+      userId: sess?.userId || "",
+      userEmail: sess?.email || String(body.email || "").trim().toLowerCase(),
+    });
+    if (!quotaCheck.ok) {
+      return res.status(400).json({ ok: false, message: quotaCheck.message });
+    }
 
-  let discountAmount = Number(check.discountAmount || 0);
-  if (discountAmount <= 0 && check.discountPercent > 0) {
-    discountAmount = Math.round((subtotal * check.discountPercent) / 100);
-  }
-  discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
-  const finalTotal = Math.max(0, subtotal - discountAmount);
+    let discountAmount = Number(check.discountAmount || 0);
+    if (discountAmount <= 0 && check.discountPercent > 0) {
+      discountAmount = Math.round((subtotal * check.discountPercent) / 100);
+    }
+    discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
+    const finalTotal = Math.max(0, subtotal - discountAmount);
 
-  return res.json({
-    ok: true,
-    code: check.code,
-    subtotal,
-    discountAmount,
-    finalTotal,
-    message: check.message || `Kode ${check.code} berhasil diterapkan.`,
-  });
+    return res.json({
+      ok: true,
+      code: check.code,
+      subtotal,
+      discountAmount,
+      finalTotal,
+      message: check.message || `Kode ${check.code} berhasil diterapkan.`,
+    });
+  } catch (err) {
+    console.error("[Checkout] /api/checkout/check-discount error:", err?.message || err);
+    return res.status(500).json({ ok: false, message: "Terjadi gangguan saat memeriksa kode promo. Coba lagi." });
+  }
 });
 
 app.post("/api/checkout/order", async (req, res) => {
