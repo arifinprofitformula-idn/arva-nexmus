@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.10",
+  "latest": "1.0.11",
   "android": {
     "version": "1.1.6",
     "releaseDate": "2026-12-18",
@@ -10,6 +10,20 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.11",
+      "releaseDate": "2026-12-19",
+      "title": "Perbaikan Wizard Pendaftaran Muse (Layar Tanggal Lahir Terpisah)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.11-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.11-portable.exe",
+      "sha256": "2088c96db33300526b0c286e09b491bdb024cdea695eb15e2d1a8e76b2ed8399",
+      "changes": [
+        "Menambahkan dukungan penuh tahap native 'Tanggal Lahir Anda' saat Muse Meta menampilkan layar 'What's your birthday?' terpisah",
+        "Peningkatan pemilih dropdown Month / Day / Year agar kompatibel dengan select bawaan maupun combobox kustom Meta",
+        "Menambahkan deteksi loading lambat (>15 detik) dengan tombol langsung Tampilkan Browser agar wizard tidak pernah macet tanpa ujung"
+      ]
+    },
     {
       "version": "1.0.10",
       "releaseDate": "2026-12-19",

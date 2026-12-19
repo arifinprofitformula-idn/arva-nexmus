@@ -153,6 +153,14 @@ async function probeWizardState(win) {
         Array.from(document.querySelectorAll('input[aria-label="Last name"], input[autocomplete="family-name"]')).find(isVisible)
       );
 
+      // Detect standalone "What's your birthday?" screen (Month / Day / Year + Confirm)
+      const hasBirthdayHeading = headings.some((h) => /what['’]s your birthday|your birthday|date of birth|tanggal lahir/i.test(h));
+      const dropdownEls = Array.from(document.querySelectorAll('select, button, [role="combobox"]')).filter(isVisible);
+      const hasMonthField = dropdownEls.some((el) => /\b(month|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(String(el.getAttribute("aria-label") || el.innerText || "")));
+      const hasDayField = dropdownEls.some((el) => /\bday\b/i.test(String(el.getAttribute("aria-label") || el.innerText || "")));
+      const hasYearField = dropdownEls.some((el) => /\byear\b/i.test(String(el.getAttribute("aria-label") || el.innerText || "")));
+      const hasBirthdayOnly = Boolean(!hasFirstName && !hasLastName && (hasBirthdayHeading || (hasMonthField && hasDayField && hasYearField)));
+
       // Live chat composer detection (same logic as muse-window live status)
       const composerCandidates = Array.from(document.querySelectorAll(
         'textarea, [contenteditable="true"], [role="textbox"], input[type="text"], input:not([type])'
@@ -179,6 +187,7 @@ async function probeWizardState(win) {
         hasOtpInput,
         hasFirstName,
         hasLastName,
+        hasBirthdayOnly,
         hasChatComposer,
       };
     })()`, true);
@@ -192,7 +201,7 @@ async function probeWizardState(win) {
       };
     }
 
-    if (snap.hasChatComposer && !snap.hasEmailInput && !snap.hasOtpInput && !snap.hasFirstName) {
+    if (snap.hasChatComposer && !snap.hasEmailInput && !snap.hasOtpInput && !snap.hasFirstName && !snap.hasBirthdayOnly) {
       return {
         step: "ready",
         message: "Akun Muse berhasil terdaftar dan sudah live! Siap digunakan di NexPool.",
@@ -204,7 +213,7 @@ async function probeWizardState(win) {
         step: "error_modal",
         errorTitle: snap.errorHeading,
         errorDetail: snap.errorDetail || snap.errorHeading,
-        underlyingStep: snap.hasFirstName ? "identity" : snap.hasOtpInput ? "otp" : "email",
+        underlyingStep: snap.hasFirstName ? "identity" : snap.hasBirthdayOnly ? "birthday" : snap.hasOtpInput ? "otp" : "email",
       };
     }
 
@@ -224,6 +233,14 @@ async function probeWizardState(win) {
         step: "identity",
         inlineError: snap.inlineError || "",
         message: "Lengkapi nama dan tanggal lahir untuk menyelesaikan pembuatan akun Muse.",
+      };
+    }
+
+    if (snap.hasBirthdayOnly) {
+      return {
+        step: "birthday",
+        inlineError: snap.inlineError || "",
+        message: "Masukkan tanggal lahir Anda untuk menyelesaikan pembuatan akun Muse.",
       };
     }
 
@@ -293,6 +310,7 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
     lastJson: "",
     email: account.email || "",
     browserVisible: false,
+    loadingSince: Date.now(),
   };
   activeSessions.set(accountId, sess);
 
@@ -316,6 +334,14 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
     const win = getMuseWindowForAccount(accountId);
     if (!win || win.isDestroyed()) return;
     const st = await probeWizardState(win);
+    if (st.step === "loading") {
+      if (!sess.loadingSince) sess.loadingSince = Date.now();
+      if (Date.now() - sess.loadingSince > 15000) {
+        st.loadingSlow = true;
+      }
+    } else {
+      sess.loadingSince = 0;
+    }
     // If CAPTCHA appears, automatically reveal the browser window so user solves it directly
     if (st.step === "captcha" && !sess.browserVisible) {
       try {
@@ -436,18 +462,66 @@ async function submitOtp({ accountId, code }) {
   }
 }
 
-async function selectCustomDropdownOption(win, buttonMatcherRegex, optionText) {
+async function selectCustomDropdownOption(win, labelName, valueMatcherRegex, optionText) {
   const wc = win.webContents;
-  const opened = await wc.executeJavaScript(`(() => {
-    const re = new RegExp(${JSON.stringify(buttonMatcherRegex)}, "i");
+  const targetVal = String(optionText || "").trim();
+
+  // First try native <select> element if Meta renders native selects
+  const setNative = await wc.executeJavaScript(`(() => {
+    const labelRe = new RegExp(${JSON.stringify("\\b" + labelName + "\\b")}, "i");
+    const valRe = new RegExp(${JSON.stringify(valueMatcherRegex)}, "i");
+    const target = ${JSON.stringify(targetVal.toLowerCase())};
     const isVisible = (el) => {
       const st = window.getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden") return false;
       const r = el.getBoundingClientRect();
       return r.width > 4 && r.height > 4;
     };
-    const btn = Array.from(document.querySelectorAll("button")).find((b) => isVisible(b) && re.test(String(b.innerText || "").trim()));
+    const selects = Array.from(document.querySelectorAll("select")).filter(isVisible);
+    const sel = selects.find((s) => {
+      const meta = [s.getAttribute("aria-label"), s.name, s.id, s.closest("label")?.innerText, s.parentElement?.innerText].join(" ");
+      if (labelRe.test(meta)) return true;
+      return Array.from(s.options).some((o) => valRe.test(String(o.text || o.value || "").trim()));
+    });
+    if (!sel) return false;
+    const opt = Array.from(sel.options).find((o) => {
+      const t = String(o.text || "").trim().toLowerCase();
+      const v = String(o.value || "").trim().toLowerCase();
+      return t === target || v === target || (target.length > 3 && t.startsWith(target.slice(0, 3)));
+    });
+    if (!opt) return false;
+    sel.focus();
+    const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
+    if (nativeSetter) nativeSetter.call(sel, opt.value);
+    else sel.value = opt.value;
+    sel.dispatchEvent(new Event("input", { bubbles: true }));
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`, true);
+  if (setNative) {
+    await sleep(120);
+    return true;
+  }
+
+  // Otherwise drive custom Meta combobox / button dropdown (handles "Month\nDecember", "Day\n19", "Year\n2026")
+  const opened = await wc.executeJavaScript(`(() => {
+    const labelRe = new RegExp(${JSON.stringify("\\b" + labelName + "\\b")}, "i");
+    const valRe = new RegExp(${JSON.stringify(valueMatcherRegex)}, "i");
+    const isVisible = (el) => {
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 4 && r.height > 4;
+    };
+    const triggers = Array.from(document.querySelectorAll('button, [role="combobox"], [role="button"]')).filter(isVisible);
+    const btn =
+      triggers.find((b) => labelRe.test(String(b.getAttribute("aria-label") || b.innerText || ""))) ||
+      triggers.find((b) => {
+        const lines = String(b.innerText || "").split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
+        return lines.some((ln) => valRe.test(ln));
+      });
     if (!btn) return false;
+    btn.scrollIntoView({ block: "center" });
     btn.click();
     return true;
   })()`, true);
@@ -455,7 +529,7 @@ async function selectCustomDropdownOption(win, buttonMatcherRegex, optionText) {
   await sleep(220);
 
   const picked = await wc.executeJavaScript(`(() => {
-    const target = ${JSON.stringify(String(optionText).trim().toLowerCase())};
+    const target = ${JSON.stringify(targetVal.toLowerCase())};
     const isVisible = (el) => {
       const st = window.getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden") return false;
@@ -477,29 +551,35 @@ async function selectCustomDropdownOption(win, buttonMatcherRegex, optionText) {
   return Boolean(picked);
 }
 
-async function submitIdentity({ accountId, firstName, lastName, month, day, year }) {
+async function submitIdentity({ accountId, firstName, lastName, month, day, year, birthdayOnly = false }) {
   const fn = String(firstName || "").trim();
   const ln = String(lastName || "").trim();
-  if (!fn || !ln) return { ok: false, message: "Nama depan dan nama belakang wajib diisi." };
   const win = getMuseWindowForAccount(accountId);
   if (!win || win.isDestroyed()) return { ok: false, message: "Sesi pendaftaran tidak aktif." };
 
   try {
-    await trustedTypeIntoSelector(win, 'input[aria-label="First name"], input[autocomplete="given-name"]', fn);
-    await trustedTypeIntoSelector(win, 'input[aria-label="Last name"], input[autocomplete="family-name"]', ln);
+    const hasNameInputs = !birthdayOnly && await win.webContents.executeJavaScript(`(() => {
+      return Boolean(document.querySelector('input[aria-label="First name"], input[autocomplete="given-name"]'));
+    })()`, true);
+
+    if (hasNameInputs) {
+      if (!fn || !ln) return { ok: false, message: "Nama depan dan nama belakang wajib diisi." };
+      await trustedTypeIntoSelector(win, 'input[aria-label="First name"], input[autocomplete="given-name"]', fn);
+      await trustedTypeIntoSelector(win, 'input[aria-label="Last name"], input[autocomplete="family-name"]', ln);
+    }
 
     const monthRe = "^(January|February|March|April|May|June|July|August|September|October|November|December)$";
     const dayRe = "^([1-9]|[12][0-9]|3[01])$";
     const yearRe = "^(19|20)\\d{2}$";
 
-    if (month) await selectCustomDropdownOption(win, monthRe, month);
-    if (day) await selectCustomDropdownOption(win, dayRe, String(day));
-    if (year) await selectCustomDropdownOption(win, yearRe, String(year));
+    if (month) await selectCustomDropdownOption(win, "Month", monthRe, month);
+    if (day) await selectCustomDropdownOption(win, "Day", dayRe, String(day));
+    if (year) await selectCustomDropdownOption(win, "Year", yearRe, String(year));
 
     await sleep(250);
-    const clicked = await clickButtonByText(win, "^confirm$", { selector: 'button[type="submit"], button', requireEnabled: true });
+    const clicked = await clickButtonByText(win, "^(confirm|continue|next)$", { selector: 'button[type="submit"], button', requireEnabled: true });
     if (!clicked?.ok) {
-      return { ok: false, message: "Tombol Confirm belum aktif. Pastikan nama & tanggal lahir valid." };
+      return { ok: false, message: "Tombol Confirm belum aktif. Pastikan tanggal lahir (minimal 18 tahun) sudah valid." };
     }
     return { ok: true };
   } catch (e) {

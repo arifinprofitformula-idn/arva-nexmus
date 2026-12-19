@@ -5,6 +5,17 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.11] — 2026-12-19
+
+### Pembaruan Arva Nexmus Desktop v1.0.11
+- fix(checkout): gunakan auth.getSession & try/catch pada check-discount
+- fix(scalev): izinkan headless checkout_context_unavailable saat validasi kupon
+- fix(scalev): kirim discount_code & discount_code_discount agar kuota kupon Scalev ikut berkurang
+- feat(android-trust): hapus REQUEST_INSTALL_PACKAGES & tambah panel verifikasi Play Protect di /app#install
+- feat(academy): redesign Nexmus Academy, Ruang Belajar & custom YouTube player anti out-link
+
+- **File:** `Arva-Nexmus-1.0.11-portable.exe`
+- **SHA-256:** `2088c96db33300526b0c286e09b491bdb024cdea695eb15e2d1a8e76b2ed8399`
 ## [1.0.10] — 2026-12-18
 
 ### Redesign Lisensi & Pengaturan Minimalis

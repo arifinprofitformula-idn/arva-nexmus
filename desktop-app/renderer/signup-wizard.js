@@ -31,11 +31,12 @@
   const wz = {
     accountId: "",
     accountLabel: "",
-    step: "idle", // loading | email | otp | identity | submitting | error_modal | captcha | ready | fatal | closed
+    step: "idle", // loading | email | otp | birthday | identity | submitting | error_modal | captcha | ready | fatal | closed
     message: "",
     inlineError: "",
     errorTitle: "",
     errorDetail: "",
+    loadingSlow: false,
     browserVisible: false,
     busy: false,
     draft: {
@@ -52,7 +53,7 @@
   function stepIndex(step) {
     if (step === "email" || step === "loading") return 1;
     if (step === "otp") return 2;
-    if (step === "identity" || step === "error_modal") return 3;
+    if (step === "birthday" || step === "identity" || step === "error_modal") return 3;
     if (step === "ready") return 4;
     return 1;
   }
@@ -72,7 +73,49 @@
           <div class="sw-spinner" aria-hidden="true"></div>
           <h4 class="sw-title">${wz.step === "submitting" ? "Memproses ke Muse…" : "Menyiapkan Pendaftaran…"}</h4>
           <p class="sw-desc">${esc(wz.message || "Mohon tunggu sebentar…")}</p>
+          ${
+            wz.step === "loading" && wz.loadingSlow
+              ? `<div class="sw-alert is-warn" style="margin-top:14px; text-align:left;">
+                   Halaman Muse membutuhkan waktu lebih lama atau menampilkan langkah khusus. Klik <strong>Tampilkan Browser</strong> untuk memeriksa langsung.
+                 </div>
+                 <div class="sw-actions" style="margin-top:12px;">
+                   <button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Batal</button>
+                   <button type="button" class="sw-btn sw-btn-primary" id="swShowBrowserErr">Tampilkan Browser</button>
+                 </div>`
+              : ""
+          }
         </div>
+      `;
+    } else if (wz.step === "birthday") {
+      const years = [];
+      for (let y = 2007; y >= 1955; y--) years.push(y);
+      const days = [];
+      for (let d = 1; d <= 31; d++) days.push(d);
+
+      bodyHtml = `
+        <form id="swFormBirthday" autocomplete="off">
+          <h4 class="sw-title">Tanggal Lahir Anda</h4>
+          <p class="sw-desc" style="margin-top:4px; margin-bottom:14px;">Muse meminta konfirmasi tanggal lahir untuk membuat akun Meta Anda (informasi ini tidak bersifat publik).</p>
+          ${wz.inlineError ? `<div class="sw-alert is-err" style="margin-bottom:12px;">${esc(wz.inlineError)}</div>` : ""}
+          <div class="sw-field" style="margin-bottom:16px;">
+            <label>Tanggal Lahir</label>
+            <div class="sw-row-3">
+              <select id="swMonth" class="sw-select">
+                ${MONTHS.map(([val, lbl]) => `<option value="${val}" ${wz.draft.month === val ? "selected" : ""}>${lbl}</option>`).join("")}
+              </select>
+              <select id="swDay" class="sw-select">
+                ${days.map((d) => `<option value="${d}" ${String(wz.draft.day) === String(d) ? "selected" : ""}>${d}</option>`).join("")}
+              </select>
+              <select id="swYear" class="sw-select">
+                ${years.map((y) => `<option value="${y}" ${String(wz.draft.year) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="sw-actions">
+            <button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Batal</button>
+            <button type="submit" class="sw-btn sw-btn-emerald" ${wz.busy ? "disabled" : ""}>${wz.busy ? "Mengonfirmasi…" : "Konfirmasi & Buat Akun"}</button>
+          </div>
+        </form>
       `;
     } else if (wz.step === "email") {
       bodyHtml = `
@@ -300,6 +343,29 @@
       }
     });
 
+    dlg.querySelector("#swFormBirthday")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (wz.busy) return;
+      wz.draft.month = $("swMonth")?.value || "September";
+      wz.draft.day = $("swDay")?.value || "12";
+      wz.draft.year = $("swYear")?.value || "1995";
+      wz.busy = true;
+      wz.inlineError = "";
+      renderWizard();
+      const r = await api.signupWizard.submitIdentity({
+        accountId: wz.accountId,
+        birthdayOnly: true,
+        month: wz.draft.month,
+        day: wz.draft.day,
+        year: wz.draft.year,
+      });
+      wz.busy = false;
+      if (!r?.ok) {
+        wz.inlineError = r?.message || "Gagal mengirim tanggal lahir.";
+        renderWizard();
+      }
+    });
+
     dlg.querySelector("#swFormIdentity")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (wz.busy) return;
@@ -379,6 +445,7 @@
         wz.inlineError = payload.inlineError || "";
         wz.errorTitle = payload.errorTitle || "";
         wz.errorDetail = payload.errorDetail || "";
+        wz.loadingSlow = Boolean(payload.loadingSlow);
         if (payload.browserVisible !== undefined) wz.browserVisible = Boolean(payload.browserVisible);
         if (payload.email && !wz.draft.email) wz.draft.email = payload.email;
         if (prevStep !== wz.step) wz.busy = false;
