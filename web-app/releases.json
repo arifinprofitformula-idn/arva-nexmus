@@ -17,7 +17,7 @@
       "mandatory": false,
       "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.17-portable.exe",
       "fileName": "Arva-Nexmus-1.0.17-portable.exe",
-      "sha256": "0d32b9d12950d51ce1b92bd458ad7ff9fc4e2b133516c4d8c5e24fa6510b1345",
+      "sha256": "1d8e87825fc32af82303684c902a7110ba3bea4e7a61013168fb332cd7701e07",
       "changes": [
         "Integrasi Agent AI 1-Klik di menu Lisensi & Pengaturan untuk menghubungkan Arva Nexmus ke Antigravity, Cursor, dan Claude Desktop secara praktis.",
         "Smart Auto-Router (@auto), lampiran foto/file referensi langsung di NexPool, alias @handle serta memori tetap per karyawan AI.",

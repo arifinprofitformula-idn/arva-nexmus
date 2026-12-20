@@ -144,7 +144,9 @@ function detectInstalledAgents() {
   }
 
   return {
-    antigravity: hasEntry(path.join(home, ".gemini", "antigravity", "mcp_config.json")),
+    antigravity:
+      hasEntry(path.join(home, ".gemini", "config", "mcp_config.json")) ||
+      hasEntry(path.join(home, ".gemini", "antigravity", "mcp_config.json")),
     cursor: hasEntry(path.join(home, ".cursor", "mcp.json")),
     claude: claudePaths.some(hasEntry),
   };
@@ -567,6 +569,7 @@ async function installToAgent(agentId, { baseDirOverride = "" } = {}) {
     targets.push(path.join(home, ".cursor", "mcp.json"));
     label = "Cursor";
   } else if (target === "antigravity") {
+    targets.push(path.join(home, ".gemini", "config", "mcp_config.json"));
     targets.push(path.join(home, ".gemini", "antigravity", "mcp_config.json"));
     label = "Antigravity";
   } else if (target === "claude") {
