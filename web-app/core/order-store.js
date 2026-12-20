@@ -110,14 +110,54 @@ const DEFAULT_BONUSES = [
 
 const CATALOG = {
   currency: "IDR",
+  androidOnlyPrice: 97000,
+  androidStrikePrice: 149000,
   baseLicensePrice: 149000,
+  desktopStrikePrice: 199000,
+  bundlePrice: 199000,
+  bundleStrikePrice: 348000,
   androidAddonPrice: 50000,
   billingModel: "LIFETIME",
   planTitle: "Lisensi Arva Nexmus — Lifetime",
   planDescription:
-    "Pembelian per lisensi sekali bayar (Lifetime). Sudah termasuk aplikasi Desktop Windows Portable tanpa batas jendela. Tambahkan opsi Smartphone Android (.apk) hanya +Rp 50.000.",
+    "Pembelian per lisensi sekali bayar (Lifetime). Pilih paket sesuai perangkat Anda: Android (Rp 97.000), Windows Desktop (Rp 149.000), atau Android + Windows Desktop (Rp 199.000).",
   bonuses: DEFAULT_BONUSES,
 };
+
+function resolvePlan({ plan = "", includeAndroid = false } = {}) {
+  const p = String(plan || "").trim().toLowerCase();
+  if (p === "android") {
+    return {
+      plan: "android",
+      unitPrice: CATALOG.androidOnlyPrice,
+      strikePrice: CATALOG.androidStrikePrice,
+      includeAndroid: true,
+      includeDesktop: false,
+      devicesPerLicense: 1,
+      planName: "Arva Nexmus Lifetime (Android)",
+    };
+  }
+  if (p === "bundle" || p === "duo" || (!p && Boolean(includeAndroid))) {
+    return {
+      plan: "bundle",
+      unitPrice: CATALOG.bundlePrice,
+      strikePrice: CATALOG.bundleStrikePrice,
+      includeAndroid: true,
+      includeDesktop: true,
+      devicesPerLicense: 2,
+      planName: "Arva Nexmus Lifetime (Android + Windows Desktop)",
+    };
+  }
+  return {
+    plan: "desktop",
+    unitPrice: CATALOG.baseLicensePrice,
+    strikePrice: CATALOG.desktopStrikePrice,
+    includeAndroid: false,
+    includeDesktop: true,
+    devicesPerLicense: 1,
+    planName: "Arva Nexmus Lifetime (Windows Desktop)",
+  };
+}
 
 function loadStore() {
   ensureAppDir();
@@ -952,6 +992,7 @@ function createOrder({
   userEmail,
   userPhone = "",
   quantity = 1,
+  plan = "",
   includeAndroid = false,
   notes = "",
   buyerIp = "",
@@ -968,11 +1009,11 @@ function createOrder({
     }
   }
 
-  const allowedQty = [1, 2, 3, 5];
   const rawQty = Math.floor(Number(quantity) || 1);
-  const qty = allowedQty.includes(rawQty) ? rawQty : Math.max(1, Math.min(20, rawQty));
-  const withAndroid = Boolean(includeAndroid);
-  const unitPrice = CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
+  const qty = Math.max(1, Math.min(50, rawQty));
+  const resolved = resolvePlan({ plan, includeAndroid });
+  const withAndroid = resolved.includeAndroid;
+  const unitPrice = resolved.unitPrice;
   const totalAmount = unitPrice * qty;
   const uniqueCode = makeUniqueCode();
   const payableAmount = totalAmount + uniqueCode;
@@ -1003,11 +1044,11 @@ function createOrder({
     userName: String(userName || "Pelanggan").trim(),
     userEmail: String(userEmail || "").trim(),
     userPhone: String(userPhone || "").trim().slice(0, 30),
-    planName: withAndroid
-      ? "Arva Nexmus Lifetime (Windows + Smartphone Android)"
-      : "Arva Nexmus Lifetime (Desktop Windows)",
+    plan: resolved.plan,
+    planName: resolved.planName,
     quantity: qty,
     includeAndroid: withAndroid,
+    devicesPerLicense: resolved.devicesPerLicense,
     unitPrice,
     totalAmount,
     uniqueCode,
@@ -1402,7 +1443,7 @@ function issueMissingLicensesForOrder(order, { simulateFailAfter = null } = {}) 
   }
 
   const qty = Math.max(1, Math.floor(Number(order.quantity) || 1));
-  const devicesPerLicense = order.includeAndroid ? 2 : 1;
+  const devicesPerLicense = order.devicesPerLicense || (order.plan === "android" ? 1 : order.includeAndroid ? 2 : 1);
   const existingLicenses = licenseStore.listLicensesByOrder(order.id);
   const existingKeys = new Set(Array.isArray(order.issuedLicenseKeys) ? order.issuedLicenseKeys : []);
   for (const lic of existingLicenses) {
@@ -1776,6 +1817,7 @@ function upsertScalevOrder({
   userEmail = "",
   userPhone = "",
   quantity = 1,
+  plan = "",
   includeAndroid = false,
   orderType = "new_license",
   targetLicenseId = "",
@@ -1797,16 +1839,13 @@ function upsertScalevOrder({
   const nowIso = new Date().toISOString();
   const isUpgrade = orderType === "android_upgrade";
   const qty = isUpgrade ? 1 : Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
-  const withAndroid = isUpgrade ? true : Boolean(includeAndroid);
-  const unitPrice = isUpgrade
-    ? CATALOG.androidAddonPrice
-    : CATALOG.baseLicensePrice + (withAndroid ? CATALOG.androidAddonPrice : 0);
+  const resolved = resolvePlan({ plan, includeAndroid });
+  const withAndroid = isUpgrade ? true : resolved.includeAndroid;
+  const unitPrice = isUpgrade ? CATALOG.androidAddonPrice : resolved.unitPrice;
   const computedTotal = totalAmount > 0 ? Math.round(Number(totalAmount)) : unitPrice * qty;
   const planName = isUpgrade
     ? `Upgrade Smartphone Android — Add-on Lifetime${targetLicenseKeyMasked ? ` (${targetLicenseKeyMasked})` : ""}`
-    : withAndroid
-      ? "Arva Nexmus Lifetime (Windows + Smartphone Android)"
-      : "Arva Nexmus Lifetime (Desktop Windows)";
+    : resolved.planName;
 
   if (order) {
     if (userId && !order.userId) order.userId = userId;
@@ -1939,6 +1978,7 @@ function attachScalevPaylinkToOrder(orderId, { externalOrderId, paylinkUrl, vari
 
 module.exports = {
   PROOFS_DIR,
+  resolvePlan,
   getCatalog,
   loadAcademySettings,
   updateAcademySettings,

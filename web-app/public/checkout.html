@@ -284,8 +284,8 @@
       /* Plan Cards */
       .options {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
         margin: 14px 0 0;
       }
 
@@ -356,15 +356,22 @@
         border-color: var(--primary);
       }
 
-      .opt h3 { margin: 8px 0 3px; }
+      .opt h3 { margin: 8px 0 3px; font-size: 15px; }
+      .opt .strike-price {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        text-decoration: line-through;
+        margin-bottom: 1px;
+      }
       .opt b {
         display: block;
-        font: 700 22px/1.2 var(--font-display);
-        letter-spacing: -0.6px;
+        font: 700 20px/1.2 var(--font-display);
+        letter-spacing: -0.5px;
         margin-bottom: 4px;
       }
       .opt input:checked + div b { color: var(--primary-ink); }
-      .opt small { display: block; font-size: 12.5px; color: var(--muted); }
+      .opt small { display: block; font-size: 12px; color: var(--muted); }
 
       .addon-tag {
         display: inline-block;
@@ -379,23 +386,31 @@
 
       hr { border: 0; border-top: 1px solid var(--divider); margin: 18px 0; }
 
-      /* Quantity */
+      /* Quantity (Manual Input) */
       .quantity { flex-wrap: wrap; gap: 10px; }
       .quantity-label { font-size: 14px; font-weight: 700; color: var(--text); }
-      .qtygroup { gap: 8px; }
-      .qty > span {
-        display: grid;
-        place-items: center;
-        border: 1.5px solid var(--border-strong);
-        background: var(--surface);
-        color: var(--text);
-        border-radius: 10px;
-        width: 48px;
-        height: 44px;
-        font-weight: 700;
+      .qty-manual-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
       }
-      .qty:hover > span { border-color: var(--primary); }
-      .qty input:checked + span { color: var(--primary-ink); }
+      .qty-manual-input {
+        width: 110px;
+        height: 44px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1.5px solid var(--border-strong);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: 16px;
+        font-weight: 700;
+        text-align: center;
+      }
+      .qty-manual-input:focus {
+        background: var(--surface);
+        border-color: var(--primary);
+      }
+      .qty-hint { font-size: 12.5px; color: var(--muted); }
 
       .mobile-sub {
         display: none;
@@ -894,6 +909,22 @@
               <legend id="planLegend">Pilih paket</legend>
               <div class="options" role="radiogroup" aria-labelledby="planLegend">
                 <label class="opt">
+                  <input type="radio" name="plan" value="android" />
+                  <div>
+                    <div class="dev" aria-hidden="true">
+                      <svg viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="1.65">
+                        <rect x="4" y="1.5" width="12" height="21" rx="2.4" />
+                        <path d="M8 19h4" />
+                      </svg>
+                    </div>
+                    <h3>Android</h3>
+                    <s class="strike-price" id="strikeAndroid">Rp149.000</s>
+                    <b id="priceAndroid">Rp97.000</b>
+                    <small>1 HP Android · Lifetime</small>
+                  </div>
+                </label>
+
+                <label class="opt">
                   <input type="radio" name="plan" value="desktop" checked />
                   <div>
                     <div class="dev" aria-hidden="true">
@@ -902,7 +933,8 @@
                         <path d="M12 17v4m-5 0h10" />
                       </svg>
                     </div>
-                    <h3>Desktop Windows</h3>
+                    <h3>Windows Desktop</h3>
+                    <s class="strike-price" id="strikeDesktop">Rp199.000</s>
                     <b id="priceDesktop">Rp149.000</b>
                     <small>1 PC Windows · Lifetime</small>
                   </div>
@@ -921,10 +953,11 @@
                         <path d="M8 19h4" />
                       </svg>
                     </div>
-                    <h3>Desktop + Android</h3>
+                    <h3>Android + Windows</h3>
+                    <s class="strike-price" id="strikeBundle">Rp348.000</s>
                     <b id="priceBundle">Rp199.000</b>
                     <small>Windows + Android · 2 slot</small>
-                    <span class="addon-tag" id="addonTag">+Rp50.000 untuk Android</span>
+                    <span class="addon-tag" id="addonTag">Paling hemat</span>
                   </div>
                 </label>
               </div>
@@ -933,12 +966,21 @@
             <hr />
 
             <div class="quantity pair">
-              <span class="quantity-label" id="qtyTitle">Jumlah lisensi</span>
-              <div class="qtygroup flex" role="radiogroup" aria-labelledby="qtyTitle">
-                <label class="qty"><input type="radio" name="qty" value="1" checked /><span>1</span></label>
-                <label class="qty"><input type="radio" name="qty" value="2" /><span>2</span></label>
-                <label class="qty"><input type="radio" name="qty" value="3" /><span>3</span></label>
-                <label class="qty"><input type="radio" name="qty" value="5" /><span>5</span></label>
+              <label class="quantity-label" for="inputQty" id="qtyTitle">Jumlah lisensi</label>
+              <div class="qty-manual-wrap">
+                <input
+                  id="inputQty"
+                  class="qty-manual-input"
+                  name="qty"
+                  type="number"
+                  min="1"
+                  max="50"
+                  step="1"
+                  value="1"
+                  inputmode="numeric"
+                  aria-describedby="qtyHint"
+                />
+                <span class="qty-hint" id="qtyHint">lisensi (1–50)</span>
               </div>
             </div>
 
@@ -1015,8 +1057,8 @@
         <aside class="panel sum" aria-label="Ringkasan pesanan">
           <div class="pass">
             <img src="/icons/icon-512.png" alt="" aria-hidden="true" />
-            <small>Lisensi Lifetime · +7 Bonus</small>
-            <h3 id="passPlanName">Desktop Windows</h3>
+            <small>Lisensi Lifetime · Sekali Bayar</small>
+            <h3 id="passPlanName">Windows Desktop</h3>
             <p id="passPlanDesc">1 perangkat Windows</p>
           </div>
 
@@ -1113,7 +1155,9 @@
         const state = {
           plan: "desktop",
           qty: 1,
+          androidPrice: 97000,
           basePrice: 149000,
+          bundlePrice: 199000,
           androidAddon: 50000,
           user: null,
           submitting: false,
@@ -1137,7 +1181,11 @@
           return "chk-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
         }
 
-        const unitPrice = () => state.basePrice + (state.plan === "bundle" ? state.androidAddon : 0);
+        const unitPrice = () => {
+          if (state.plan === "android") return state.androidPrice;
+          if (state.plan === "bundle") return state.bundlePrice;
+          return state.basePrice;
+        };
 
         function buildCheckoutPath() {
           const p = new URLSearchParams();
@@ -1185,17 +1233,17 @@
           const urlPlan = (params.get("plan") || "").toLowerCase().trim();
           const urlQty = Number(params.get("qty"));
 
-          if (urlPlan === "bundle" || urlPlan === "android" || urlPlan === "duo") state.plan = "bundle";
+          if (urlPlan === "android") state.plan = "android";
+          else if (urlPlan === "bundle" || urlPlan === "duo") state.plan = "bundle";
           else if (urlPlan === "desktop" || urlPlan === "windows" || urlPlan === "win") state.plan = "desktop";
-          else if (draft.plan === "bundle" || draft.plan === "desktop") state.plan = draft.plan;
+          else if (draft.plan === "android" || draft.plan === "bundle" || draft.plan === "desktop") state.plan = draft.plan;
 
-          if (ALLOWED_QTY.includes(urlQty)) state.qty = urlQty;
-          else if (ALLOWED_QTY.includes(Number(draft.qty))) state.qty = Number(draft.qty);
+          if (Number.isInteger(urlQty) && urlQty >= 1 && urlQty <= 50) state.qty = urlQty;
+          else if (Number.isInteger(Number(draft.qty)) && Number(draft.qty) >= 1 && Number(draft.qty) <= 50) state.qty = Number(draft.qty);
 
           const pIn = document.querySelector(`input[name="plan"][value="${state.plan}"]`);
           if (pIn) pIn.checked = true;
-          const qIn = document.querySelector(`input[name="qty"][value="${state.qty}"]`);
-          if (qIn) qIn.checked = true;
+          if ($("inputQty")) $("inputQty").value = String(state.qty);
 
           if (draft.name) $("inputName").value = draft.name;
           if (draft.email) $("inputEmail").value = draft.email;
@@ -1209,19 +1257,26 @@
         }
 
         function updateSummary() {
+          const isAndroid = state.plan === "android";
           const isBundle = state.plan === "bundle";
           const unit = unitPrice();
           const subtotal = unit * state.qty;
           const slots = (isBundle ? 2 : 1) * state.qty;
 
+          if ($("priceAndroid")) $("priceAndroid").textContent = rupiah(state.androidPrice);
           $("priceDesktop").textContent = rupiah(state.basePrice);
-          $("priceBundle").textContent = rupiah(state.basePrice + state.androidAddon);
-          $("addonTag").textContent = `+${rupiah(state.androidAddon)} untuk Android`;
+          $("priceBundle").textContent = rupiah(state.bundlePrice);
 
-          $("passPlanName").textContent = isBundle ? "Desktop + Android" : "Desktop Windows";
-          $("passPlanDesc").textContent = isBundle
-            ? `${state.qty} lisensi · ${slots} slot perangkat`
-            : `${state.qty} lisensi · ${slots} PC Windows`;
+          $("passPlanName").textContent = isAndroid
+            ? "Android"
+            : isBundle
+              ? "Android + Windows Desktop"
+              : "Windows Desktop";
+          $("passPlanDesc").textContent = isAndroid
+            ? `${state.qty} lisensi · ${slots} HP Android`
+            : isBundle
+              ? `${state.qty} lisensi · ${slots} slot perangkat`
+              : `${state.qty} lisensi · ${slots} PC Windows`;
 
           $("sumLine").textContent = `${state.qty} × ${rupiah(unit)}`;
           $("sumLineAmt").textContent = rupiah(subtotal);
@@ -1467,7 +1522,8 @@
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 code,
-                includeAndroid: state.plan === "bundle",
+                plan: state.plan,
+                includeAndroid: state.plan === "bundle" || state.plan === "android",
                 quantity: state.qty,
               }),
             });
@@ -1522,7 +1578,7 @@
 
         document.querySelectorAll('input[name="plan"]').forEach((el) => {
           el.addEventListener("change", () => {
-            state.plan = el.value === "bundle" ? "bundle" : "desktop";
+            state.plan = el.value === "android" ? "android" : el.value === "bundle" ? "bundle" : "desktop";
             state.idempotencyKey = newIdempotencyKey();
             updateSummary();
             saveDraft();
@@ -1530,16 +1586,26 @@
           });
         });
 
-        document.querySelectorAll('input[name="qty"]').forEach((el) => {
-          el.addEventListener("change", () => {
-            const q = Number(el.value);
-            state.qty = ALLOWED_QTY.includes(q) ? q : 1;
+        const qtyInput = $("inputQty");
+        if (qtyInput) {
+          const syncManualQty = (clampBlank = false) => {
+            const raw = String(qtyInput.value || "").trim();
+            if (!raw && !clampBlank) return;
+            const parsed = Math.floor(Number(raw) || 1);
+            const clamped = Math.max(1, Math.min(50, parsed));
+            state.qty = clamped;
+            if (clampBlank || parsed > 50 || (raw && parsed < 1)) {
+              qtyInput.value = String(clamped);
+            }
             state.idempotencyKey = newIdempotencyKey();
             updateSummary();
             saveDraft();
             if (state.discount.code) void applyPromoCode(state.discount.code, true);
-          });
-        });
+          };
+          qtyInput.addEventListener("input", () => syncManualQty(false));
+          qtyInput.addEventListener("change", () => syncManualQty(true));
+          qtyInput.addEventListener("blur", () => syncManualQty(true));
+        }
 
         ["inputName", "inputEmail", "inputPhone", "inputNotes"].forEach((id) => {
           $(id).addEventListener("input", () => {
@@ -1595,7 +1661,8 @@
               }
             } catch {}
             const payload = {
-              includeAndroid: state.plan === "bundle",
+              plan: state.plan,
+              includeAndroid: state.plan === "bundle" || state.plan === "android",
               quantity: state.qty,
               expectedUnitPrice: unitPrice(),
               idempotencyKey: state.idempotencyKey,
@@ -1708,7 +1775,9 @@
           fetch("/api/auth/public-config").then((r) => r.json()).catch(() => null),
         ]).then(([catData, meData, pubCfg]) => {
           if (catData?.ok && catData.catalog) {
+            state.androidPrice = Number(catData.catalog.androidOnlyPrice || 97000);
             state.basePrice = Number(catData.catalog.baseLicensePrice || 149000);
+            state.bundlePrice = Number(catData.catalog.bundlePrice || 199000);
             state.androidAddon = Number(catData.catalog.androidAddonPrice || 50000);
             state.scalevDirectPaylink = Boolean(catData.scalevDirectPaylink);
             updateSummary();

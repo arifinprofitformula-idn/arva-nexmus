@@ -756,20 +756,18 @@ app.post("/api/checkout/check-discount", async (req, res) => {
     if (!code) {
       return res.status(400).json({ ok: false, message: "Masukkan kode promo terlebih dahulu." });
     }
-    const allowedQuantities = [1, 2, 3, 5];
-    const qty = allowedQuantities.includes(Math.floor(Number(body.quantity) || 1))
-      ? Math.floor(Number(body.quantity) || 1)
-      : 1;
-    const includeAndroid = Boolean(body.includeAndroid);
-    const catalog = orderStore.getCatalog();
-    const subtotal = (catalog.baseLicensePrice + (includeAndroid ? catalog.androidAddonPrice : 0)) * qty;
+    const rawQty = Math.floor(Number(body.quantity) || 1);
+    const qty = Math.max(1, Math.min(50, rawQty));
+    const resolvedPlan = orderStore.resolvePlan({ plan: body.plan, includeAndroid: body.includeAndroid });
+    const includeAndroid = resolvedPlan.includeAndroid;
+    const subtotal = resolvedPlan.unitPrice * qty;
 
     if (!scalevApi.isDirectPaylinkConfigured(process.env)) {
       return res.status(400).json({ ok: false, message: "Kode promo Scalev belum aktif di server." });
     }
 
     const check = await scalevApi.checkScalevDiscountCode(
-      { code, includeAndroid, quantity: qty, subtotal },
+      { code, plan: resolvedPlan.plan, includeAndroid, quantity: qty, subtotal },
       process.env
     );
     if (!check.ok) {
@@ -823,19 +821,19 @@ app.post("/api/checkout/order", async (req, res) => {
     });
   }
 
-  const allowedQuantities = [1, 2, 3, 5];
-  const qty = Math.floor(Number(body.quantity) || 1);
-  if (!allowedQuantities.includes(qty)) {
+  const qty = Math.floor(Number(body.quantity));
+  if (!Number.isFinite(qty) || qty < 1 || qty > 50) {
     return res.status(400).json({
       ok: false,
       field: "quantity",
-      message: "Jumlah lisensi yang tersedia adalah 1, 2, 3, atau 5.",
+      message: "Masukkan jumlah lisensi antara 1 sampai 50.",
     });
   }
 
-  const includeAndroid = Boolean(body.includeAndroid);
+  const resolvedPlan = orderStore.resolvePlan({ plan: body.plan, includeAndroid: body.includeAndroid });
+  const includeAndroid = resolvedPlan.includeAndroid;
   const catalog = orderStore.getCatalog();
-  const serverUnitPrice = catalog.baseLicensePrice + (includeAndroid ? catalog.androidAddonPrice : 0);
+  const serverUnitPrice = resolvedPlan.unitPrice;
   if (body.expectedUnitPrice !== undefined && body.expectedUnitPrice !== null) {
     const expected = Number(body.expectedUnitPrice);
     if (Number.isFinite(expected) && expected !== serverUnitPrice) {
@@ -919,7 +917,10 @@ app.post("/api/checkout/order", async (req, res) => {
   const discountCode = String(body.discountCode || "").trim().toUpperCase().slice(0, 40);
 
   // Mode 1: Direct Scalev API v3 PayLink (1-button seamless flow -> straight to QRIS / VA, or instant free claim on 100% promo!)
-  if (scalevApi.isDirectPaylinkConfigured(process.env)) {
+  const hasScalevForPlan =
+    scalevApi.isDirectPaylinkConfigured(process.env) &&
+    (resolvedPlan.plan !== "android" || Boolean(String(process.env.SCALEV_VARIANT_ANDROID_ID || "").trim()));
+  if (hasScalevForPlan) {
     try {
       return await withDiscountLock(discountCode, async () => {
         const subtotalBase = serverUnitPrice * qty;
@@ -929,7 +930,7 @@ app.post("/api/checkout/order", async (req, res) => {
         let verifiedDiscountAmt = 0;
         if (discountCode) {
           const discCheck = await scalevApi.checkScalevDiscountCode(
-            { code: discountCode, includeAndroid, quantity: qty, subtotal: subtotalBase },
+            { code: discountCode, plan: resolvedPlan.plan, includeAndroid, quantity: qty, subtotal: subtotalBase },
             process.env
           );
           if (!discCheck.ok) {
@@ -959,6 +960,7 @@ app.post("/api/checkout/order", async (req, res) => {
             customerName: buyerName,
             customerEmail: buyerEmail,
             customerPhone: phone,
+            plan: resolvedPlan.plan,
             includeAndroid,
             quantity: qty,
             discountCode,
@@ -979,6 +981,7 @@ app.post("/api/checkout/order", async (req, res) => {
             userEmail: buyerEmail,
             userPhone: phone,
             quantity: qty,
+            plan: resolvedPlan.plan,
             includeAndroid,
             discountCode,
             discountAmount: subtotalBase,
@@ -1021,6 +1024,7 @@ app.post("/api/checkout/order", async (req, res) => {
           userEmail: buyerEmail,
           userPhone: phone,
           quantity: qty,
+          plan: resolvedPlan.plan,
           includeAndroid,
           paylinkUrl: scRes.redirectUrl,
           discountCode,
@@ -1054,6 +1058,7 @@ app.post("/api/checkout/order", async (req, res) => {
     userEmail: buyerEmail,
     userPhone: phone,
     quantity: qty,
+    plan: resolvedPlan.plan,
     includeAndroid,
     notes: body.notes,
     buyerIp: ip,

@@ -2078,9 +2078,9 @@ section[id] {
 /* ==================== PRICING SECTION ==================== */
 .pricing-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  max-width: 920px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 1120px;
   margin: 0 auto;
 }
 .price-card {
@@ -2102,6 +2102,16 @@ section[id] {
   font-family: var(--font-display);
   font-size: 22px;
 }
+.price-strike {
+  display: block;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  opacity: 0.72;
+  margin-bottom: -2px;
+}
 .price-tag {
   display: flex;
   align-items: baseline;
@@ -2110,7 +2120,7 @@ section[id] {
 }
 .price-tag strong {
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1.1;
   color: var(--text-primary);
 }

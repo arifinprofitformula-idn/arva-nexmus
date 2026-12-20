@@ -92,6 +92,7 @@ async function createScalevPaylinkOrder(
     customerName,
     customerEmail,
     customerPhone,
+    plan = "",
     includeAndroid,
     quantity,
     orderType = "new_license",
@@ -104,12 +105,15 @@ async function createScalevPaylinkOrder(
   const apiKey = String(env.SCALEV_API_KEY || "").trim();
   const rawStoreId = String(env.SCALEV_STORE_ID || "").trim();
   const storefrontKey = String(env.SCALEV_STOREFRONT_API_KEY || "").trim();
+  const cleanPlan = String(plan || "").trim().toLowerCase();
   const variantId =
     orderType === "android_upgrade"
       ? String(env.SCALEV_VARIANT_ANDROID_UPGRADE_ID || "").trim()
-      : includeAndroid
-        ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
-        : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
+      : cleanPlan === "android"
+        ? String(env.SCALEV_VARIANT_ANDROID_ID || "").trim()
+        : cleanPlan === "bundle" || (!cleanPlan && includeAndroid)
+          ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
+          : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
 
   if (!apiKey || !rawStoreId || !storefrontKey || !variantId) {
     return { ok: false, message: "Konfigurasi Scalev API v3 belum lengkap di server." };
@@ -261,7 +265,7 @@ async function createScalevPaylinkOrder(
 }
 
 async function checkScalevDiscountCode(
-  { code, includeAndroid, quantity = 1, subtotal = 0, orderType = "new_license" },
+  { code, plan = "", includeAndroid, quantity = 1, subtotal = 0, orderType = "new_license" },
   env = process.env
 ) {
   const cleanCode = String(code || "").trim().toUpperCase().slice(0, 40);
@@ -272,12 +276,15 @@ async function checkScalevDiscountCode(
   const apiKey = String(env.SCALEV_API_KEY || "").trim();
   const rawStoreId = String(env.SCALEV_STORE_ID || "").trim();
   const storefrontKey = String(env.SCALEV_STOREFRONT_API_KEY || "").trim();
+  const cleanPlan = String(plan || "").trim().toLowerCase();
   const variantId =
     orderType === "android_upgrade"
       ? String(env.SCALEV_VARIANT_ANDROID_UPGRADE_ID || "").trim()
-      : includeAndroid
-        ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
-        : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
+      : cleanPlan === "android"
+        ? String(env.SCALEV_VARIANT_ANDROID_ID || "").trim()
+        : cleanPlan === "bundle" || (!cleanPlan && includeAndroid)
+          ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
+          : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
 
   if (!apiKey || !rawStoreId || !storefrontKey || !variantId) {
     return { ok: false, message: "Kode promo belum tersedia saat ini." };
