@@ -207,6 +207,9 @@ class MuseBrowserActivity : AppCompatActivity() {
     private var lastBlankReloadAt: Long = 0L
     private var lastAutoApproveAt: Long = 0L
     private var lastUsageSavedAt: Long = 0L
+    private var networkErrorRetries: Int = 0
+    private var wizardLoadingSince: Long = 0L
+    private var lastPageFailedError: String = ""
     private val probeHandler = Handler(Looper.getMainLooper())
     private val probeRunnable = object : Runnable {
         override fun run() {
@@ -567,6 +570,38 @@ class MuseBrowserActivity : AppCompatActivity() {
                 }
                 return !isNavigableUri(uri)
             }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame != true) return
+                val desc = error?.description?.toString().orEmpty().ifBlank { "Koneksi gagal" }
+                lastPageFailedError = desc
+                val isTransient = desc.contains("SOCKS", ignoreCase = true) ||
+                    desc.contains("RESET", ignoreCase = true) ||
+                    desc.contains("TIMED_OUT", ignoreCase = true)
+                if (isTransient && networkErrorRetries < 2 && SshSocksProxy.isConnected()) {
+                    networkErrorRetries += 1
+                    if (guidedWizardMode) {
+                        showWizardStep("loading", "Menyambung ulang jalur VPS ($desc)…")
+                    }
+                    probeHandler.postDelayed({
+                        if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
+                            binding.museWebView.reload()
+                        }
+                    }, 1500L)
+                    return
+                }
+                if (guidedWizardMode) {
+                    showWizardStep(
+                        "error_modal",
+                        "Gagal memuat halaman Muse ($desc). Periksa koneksi VPS Anda lalu ketuk Coba Lagi atau Muat Ulang."
+                    )
+                }
+            }
         }
 
         binding.btnBrowserReload.setOnClickListener { webView.reload() }
@@ -660,6 +695,14 @@ class MuseBrowserActivity : AppCompatActivity() {
         }
 
         binding.btnWzRetryError.setOnClickListener {
+            if (lastPageFailedError.isNotBlank()) {
+                lastPageFailedError = ""
+                networkErrorRetries = 0
+                wizardLoadingSince = System.currentTimeMillis()
+                showWizardStep("loading", "Memuat ulang halaman Muse melalui VPS…")
+                binding.museWebView.reload()
+                return@setOnClickListener
+            }
             binding.museWebView.evaluateJavascript(
                 "(function(){var b=Array.from(document.querySelectorAll('button')).find(function(x){return /^(ok|close)$/i.test((x.innerText||'').trim());}); if(b) b.click();})();",
                 null
@@ -691,8 +734,11 @@ class MuseBrowserActivity : AppCompatActivity() {
             else -> "Memproses…"
         }
         if (step == "loading" || step == "submitting") {
+            if (wizardLoadingSince == 0L) wizardLoadingSince = System.currentTimeMillis()
             binding.tvWzLoadingTitle.text = if (step == "submitting") "Memproses ke Muse…" else "Menyiapkan Pendaftaran…"
             if (detail.isNotBlank()) binding.tvWzLoadingDesc.text = detail
+        } else {
+            wizardLoadingSince = 0L
         }
         if (step == "error_modal" && detail.isNotBlank()) {
             binding.tvWzErrorDetail.text = detail
@@ -908,6 +954,9 @@ class MuseBrowserActivity : AppCompatActivity() {
                 }
 
                 if (guidedWizardMode) {
+                    if (step == "loading" && wizardLoadingSince > 0L && System.currentTimeMillis() - wizardLoadingSince > 15000L && lastWizardStep == "loading") {
+                        binding.tvWzLoadingDesc.text = "Halaman membutuhkan waktu lebih lama. Ketuk 'Lihat Browser' atau 'Muat Ulang' di atas."
+                    }
                     when (step) {
                         "ready" -> {
                             guidedWizardMode = false

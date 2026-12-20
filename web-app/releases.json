@@ -2,14 +2,28 @@
   "product": "Arva Nexmus",
   "latest": "1.0.15",
   "android": {
-    "version": "1.1.6",
-    "releaseDate": "2026-12-18",
-    "fileName": "Arva-Nexmus-Android-1.1.6.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.6.apk",
+    "version": "1.1.7",
+    "releaseDate": "2026-12-20",
+    "fileName": "Arva-Nexmus-Android-1.1.7.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.7.apk",
     "sha256": "",
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.1.7",
+      "releaseDate": "2026-12-20",
+      "title": "Arva Nexmus Android v1.1.7 — Tampilan Baru, Mode Auto-Approve & Pantau Kuota",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.7.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.7.apk",
+      "sha256": "",
+      "changes": [
+        "Tampilan baru dengan navigasi Floating Dock modern, baris akun lebih ringkas, dan tombol cepat + Tambahkan Akun.",
+        "Penambahan Mode Auto-Approve per akun serta pemantauan sisa kuota langsung pada daftar akun.",
+        "Pemulihan otomatis saat halaman kosong atau koneksi sempat tersendat agar proses masuk dan daftar lebih lancar."
+      ]
+    },
     {
       "version": "1.0.15",
       "releaseDate": "2026-12-19",
