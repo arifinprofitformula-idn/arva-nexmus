@@ -1733,7 +1733,8 @@ app.post("/api/admin/bonuses/upload-image", requireAdmin, (req, res) => {
     }
     const uploadDir = path.join(__dirname, "public", "uploads", "academy");
     fs.mkdirSync(uploadDir, { recursive: true });
-    const fileName = `cover_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+    const randHex = require("crypto").randomBytes(4).toString("hex");
+    const fileName = `cover_${Date.now().toString(36)}_${randHex}.${ext}`;
     fs.writeFileSync(path.join(uploadDir, fileName), buf);
     res.json({
       ok: true,
