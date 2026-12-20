@@ -2875,10 +2875,33 @@ section[id] {
 
 @media (max-width: 768px) {
   .site-header .brand-monogram {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
   }
   .site-header .brand-sub {
     display: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-header .brand-link {
+    grid-template-columns: auto;
+    column-gap: 0;
+  }
+  .site-header .brand-monogram {
+    width: 34px;
+    height: 34px;
+  }
+  .site-header .brand-text-stack {
+    display: none !important;
+  }
+  .site-header .header-actions {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .site-header .header-actions .btn-sm {
+    padding: 8px 11px;
+    font-size: 13px;
+    white-space: nowrap;
   }
 }
