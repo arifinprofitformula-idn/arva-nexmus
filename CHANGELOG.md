@@ -5,6 +5,17 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.16] — 2026-12-20
+
+### Pembaruan Arva Nexmus Desktop v1.0.16
+- release(android): rilis final Android v1.1.7 (auto-retry koneksi wizard, Floating Dock, Auto-Approve & pantau kuota)
+- feat(scalev): dukung SCALEV_VARIANT_ANDROID_ID & SCALEV_PAYLINK_ANDROID_URL pada webhook & config
+- feat(pricing,checkout): tambah 3 paket berbasis perangkat (Android Rp97rb, Windows Rp149rb, Bundle Rp199rb) & input manual jumlah lisensi
+- fix(landing): tampilkan logo saja di header mobile agar tombol Beli Lisensi & Masuk utuh
+- feat(android): upgrade visual Floating Pill Dock, baris akun ringkas & tombol + Tambahkan Akun bergaya Arva Nexmus
+
+- **File:** `Arva-Nexmus-1.0.16-portable.exe`
+- **SHA-256:** `40da121c24b2f8a238e04554566ab2cd3d86cbb0928e7c0883e3d522da863ffa`
 ## [1.0.15] — 2026-12-19
 
 ### Pembaruan Arva Nexmus Desktop v1.0.15

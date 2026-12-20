@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.15",
+  "latest": "1.0.16",
   "android": {
     "version": "1.1.7",
     "releaseDate": "2026-12-20",
@@ -10,6 +10,20 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.16",
+      "releaseDate": "2026-12-20",
+      "title": "Pantau Sisa Kuota per Akun, Mode Auto-Approve & Indikator Status Aktif",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.16-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.16-portable.exe",
+      "sha256": "40da121c24b2f8a238e04554566ab2cd3d86cbb0928e7c0883e3d522da863ffa",
+      "changes": [
+        "Fitur Pantau Sisa Kuota / Token langsung di baris akun dan panel Detail, Kuota & Cek VM.",
+        "Penambahan Mode Auto-Approve opsional per akun agar tugas rutin berjalan tuntas tanpa terhenti di tengah jalan.",
+        "Indikator real-time Sedang Bekerja saat akun memproses tugas serta pemulihan otomatis bila jendela Muse tampil kosong."
+      ]
+    },
     {
       "version": "1.1.7",
       "releaseDate": "2026-12-20",

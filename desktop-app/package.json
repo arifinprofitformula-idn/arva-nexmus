@@ -1,6 +1,6 @@
 {
   "name": "arva-nexmus-desktop",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "author": "Arva Kreasi Digital",
   "description": "Arva Nexmus Desktop by Arva Kreasi Digital — Multi-session Muse mobile view lewat proxy VPS dengan kunci lisensi per perangkat",
   "main": "electron/main.js",
