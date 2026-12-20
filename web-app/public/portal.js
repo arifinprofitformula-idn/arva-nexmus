@@ -1419,7 +1419,7 @@
     ).length;
 
     const isRestricted = !isAdmin && !activeLicenses.length;
-    const allowedPages = isRestricted ? ["welcome", "my-licenses", "settings"] : null;
+    const allowedPages = isRestricted ? ["welcome", "my-licenses", "digital-products", "settings"] : null;
     window.__arvaMemberAccess = {
       restricted: isRestricted,
       allowedPages: allowedPages || [],

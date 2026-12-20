@@ -15,6 +15,8 @@ const APP_SHELL = [
   "/admin-portal.js",
   "/affiliate.js",
   "/admin-affiliate.js",
+  "/digital-products.js?v=1",
+  "/digital-products.css?v=1",
   "/manifest.webmanifest",
   "/brand/arva-nexmus-logo-square.png",
   "/icons/icon-192.png",

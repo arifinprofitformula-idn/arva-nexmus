@@ -33,3 +33,6 @@ android-app/*.keystore
 Thumbs.db
 .vscode/
 .idea/
+
+# Graphify generated knowledge graph and reports
+graphify-out/

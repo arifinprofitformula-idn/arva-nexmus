@@ -35,6 +35,10 @@ function isAndroidUpgradePaylinkConfigured(env = process.env) {
   );
 }
 
+function isApiPaylinkReady(env = process.env) {
+  return Boolean(String(env.SCALEV_API_KEY || "").trim() && String(env.SCALEV_STORE_ID || "").trim() && String(env.SCALEV_STOREFRONT_API_KEY || "").trim());
+}
+
 function extractScalevError(json, status) {
   if (!json || typeof json !== "object") return `Gagal membuat tagihan Scalev (HTTP ${status}).`;
   if (typeof json.message === "string" && json.message.trim()) return json.message.trim();
@@ -99,6 +103,7 @@ async function createScalevPaylinkOrder(
     discountCode = "",
     productDiscount = 0,
     paymentMethod = "payment_link",
+    variantUniqueId = "",
   },
   env = process.env
 ) {
@@ -106,14 +111,13 @@ async function createScalevPaylinkOrder(
   const rawStoreId = String(env.SCALEV_STORE_ID || "").trim();
   const storefrontKey = String(env.SCALEV_STOREFRONT_API_KEY || "").trim();
   const cleanPlan = String(plan || "").trim().toLowerCase();
-  const variantId =
-    orderType === "android_upgrade"
+  const variantId = String(variantUniqueId || "").trim() || (orderType === "android_upgrade"
       ? String(env.SCALEV_VARIANT_ANDROID_UPGRADE_ID || "").trim()
       : cleanPlan === "android"
         ? String(env.SCALEV_VARIANT_ANDROID_ID || "").trim()
         : cleanPlan === "bundle" || (!cleanPlan && includeAndroid)
           ? String(env.SCALEV_VARIANT_BUNDLE_ID || "").trim()
-          : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim();
+          : String(env.SCALEV_VARIANT_DESKTOP_ID || "").trim());
 
   if (!apiKey || !rawStoreId || !storefrontKey || !variantId) {
     return { ok: false, message: "Konfigurasi Scalev API v3 belum lengkap di server." };
@@ -482,6 +486,7 @@ async function checkScalevDiscountCode(
 module.exports = {
   isDirectPaylinkConfigured,
   isAndroidUpgradePaylinkConfigured,
+  isApiPaylinkReady,
   createScalevPaylinkOrder,
   checkScalevDiscountCode,
 };

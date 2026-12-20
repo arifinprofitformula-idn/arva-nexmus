@@ -41,6 +41,7 @@ const licenseStore = require("./core/license-store");
 const orderStore = require("./core/order-store");
 const scalevWebhook = require("./core/scalev-webhook");
 const scalevApi = require("./core/scalev-api");
+const digitalProducts = require("./core/digital-product-store");
 const affiliateStore = require("./core/affiliate-store");
 const { generateAgreementPdf } = require("./core/agreement-pdf");
 
@@ -95,6 +96,17 @@ app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (re
 
   // Validate purchased plan strictly via Scalev variant_unique_id (or existing saved order)
   const existingOrder = orderStore.findOrderByExternalId(parsed.scalevOrderId);
+  const digitalOrder = digitalProducts.findOrderByExternalId(parsed.scalevOrderId);
+  if (digitalOrder) {
+    if (parsed.isPaidEvent) {
+      const fulfilledProduct = digitalProducts.fulfill(parsed.scalevOrderId);
+      if (!fulfilledProduct.ok) return res.status(500).json({ ok: false, message: fulfilledProduct.message });
+      scalevWebhook.markEventProcessed(parsed.eventKey, { status: "digital_product_fulfilled", orderId: digitalOrder.id });
+      return res.status(200).json({ ok: true, fulfilled: true, productOrderId: digitalOrder.id, alreadyFulfilled: Boolean(fulfilledProduct.alreadyFulfilled) });
+    }
+    scalevWebhook.markEventProcessed(parsed.eventKey, { status: "digital_product_payment_pending", orderId: digitalOrder.id });
+    return res.status(200).json({ ok: true, recorded: true, productOrderId: digitalOrder.id });
+  }
   let planInfo = scalevWebhook.resolvePlanFromScalevItems(parsed.items, process.env);
   if (!planInfo.ok && existingOrder) {
     planInfo = {
@@ -1195,6 +1207,61 @@ app.post("/api/auth/logout", (req, res) => {
 // ==================== PROTECTED WORKSPACE APIs ====================
 
 app.use("/api", requireAuth);
+
+// --- Digital products (Scalev orders reserve distinct access credentials) ---
+app.get("/api/digital-products", (_req, res) => {
+  res.json({ ok: true, products: digitalProducts.listPublic() });
+});
+app.get("/api/digital-products/mine", (req, res) => {
+  res.json({ ok: true, orders: digitalProducts.listMine(req.user.userId) });
+});
+app.post("/api/digital-products/checkout", async (req, res) => {
+  if (!auth.checkRateLimit(`digital-checkout:${req.user.userId}`, 12)) return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan checkout. Coba beberapa saat lagi." });
+  const product = digitalProducts.getProduct(String(req.body?.productId || ""));
+  if (!product || !product.active) return res.status(404).json({ ok: false, message: "Produk tidak tersedia." });
+  if (!scalevApi.isApiPaylinkReady(process.env)) return res.status(503).json({ ok: false, message: "Integrasi Scalev belum siap. Hubungi administrator." });
+  const phone = String(req.body?.phone || "").trim();
+  if (phone.replace(/[^0-9]/g, "").length < 9 || phone.replace(/[^0-9]/g, "").length > 15) return res.status(400).json({ ok: false, message: "Masukkan nomor WhatsApp aktif yang valid (9–15 digit)." });
+  const reserved = digitalProducts.reserve(product.id, req.body?.quantity, { id: req.user.userId, email: req.user.email, name: req.user.name || req.user.username });
+  if (!reserved.ok) return res.status(409).json(reserved);
+  try {
+    const paid = await scalevApi.createScalevPaylinkOrder({
+      customerName: req.user.name || req.user.username,
+      customerEmail: req.user.email,
+      customerPhone: phone,
+      quantity: reserved.order.quantity,
+      variantUniqueId: product.variantUniqueId,
+    }, process.env);
+    if (!paid.ok) {
+      digitalProducts.release(reserved.order.id);
+      return res.status(502).json({ ok: false, message: paid.message || "Gagal membuat pembayaran Scalev." });
+    }
+    const attached = digitalProducts.attachPayment(reserved.order.id, { externalOrderId: paid.externalOrderId, paymentUrl: paid.redirectUrl, totalAmount: paid.totalAmount });
+    if (!attached.ok) return res.status(500).json(attached);
+    return res.json({ ok: true, order: { id: reserved.order.id, productName: product.name, quantity: reserved.order.quantity, totalAmount: paid.totalAmount || reserved.order.totalAmount }, paymentUrl: paid.redirectUrl });
+  } catch (err) {
+    digitalProducts.release(reserved.order.id);
+    console.error("[Digital products] Scalev checkout failed:", err?.message || err);
+    return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Coba lagi." });
+  }
+});
+app.get("/api/admin/digital-products", requireAdmin, (_req, res) => res.json({ ok: true, products: digitalProducts.listAdmin(), orders: digitalProducts.listOrders() }));
+app.post("/api/admin/digital-products", requireAdmin, (req, res) => {
+  const result = digitalProducts.createProduct(req.body || {});
+  res.status(result.ok ? 201 : 400).json(result);
+});
+app.patch("/api/admin/digital-products/:id", requireAdmin, (req, res) => {
+  const result = digitalProducts.updateProduct(req.params.id, req.body || {});
+  res.status(result.ok ? 200 : 400).json(result);
+});
+app.post("/api/admin/digital-products/:id/accesses", requireAdmin, (req, res) => {
+  const result = digitalProducts.addAccesses(req.params.id, req.body?.accesses);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+app.post("/api/admin/digital-products/orders/:id/release", requireAdmin, (req, res) => {
+  const result = digitalProducts.release(req.params.id);
+  res.status(result.ok ? 200 : 400).json(result);
+});
 
 app.post("/api/auth/password", (req, res) => {
   const { currentPassword, newPassword } = req.body || {};

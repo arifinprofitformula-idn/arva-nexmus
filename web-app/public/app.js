@@ -16,6 +16,14 @@ const PAGE_META = {
     title: "Beli Lisensi",
     subtitle: "Pilih paket sekali bayar atau pantau riwayat pesanan Anda",
   },
+  "digital-products": {
+    title: "Produk Digital",
+    subtitle: "Jelajahi produk, beli akses, dan buka detail akun Anda",
+  },
+  "admin-products": {
+    title: "Produk & Stok",
+    subtitle: "Atur produk digital, varian Scalev, dan stok akses unik",
+  },
   bonuses: {
     title: "Nexmus Academy",
     subtitle: "Bonus Member · Katalog panduan dan materi praktis penggunaan",
@@ -288,6 +296,7 @@ function navigate(page, opts = {}) {
     "connection",
     "activity",
     "admin-orders",
+    "admin-products",
     "admin-portal",
     "admin-affiliate",
   ]);
@@ -326,7 +335,7 @@ function navigate(page, opts = {}) {
   });
 
   // Hide technical connection footer (IP/proxy status) on administrative & transaction pages
-  const hideTechFooter = page === "admin-orders" || page === "admin-portal" || page === "admin-affiliate" || !isAdmin;
+  const hideTechFooter = page === "admin-orders" || page === "admin-products" || page === "admin-portal" || page === "admin-affiliate" || !isAdmin;
   $("sidebarFooterConn")?.classList.toggle("hidden", hideTechFooter);
 
   closeMobileDrawer();
@@ -345,6 +354,8 @@ function navigate(page, opts = {}) {
   if (page === "admin-orders" && typeof window.__arvaAdminOnShowOrders === "function") {
     window.__arvaAdminOnShowOrders();
   }
+  if (page === "digital-products" && typeof window.__arvaDigitalProductsOnShow === "function") window.__arvaDigitalProductsOnShow();
+  if (page === "admin-products" && typeof window.__arvaAdminProductsOnShow === "function") window.__arvaAdminProductsOnShow();
   if (page === "admin-portal" && typeof window.__arvaAdminOnShowPortal === "function") {
     window.__arvaAdminOnShowPortal();
   }
@@ -1259,6 +1270,7 @@ function applyState(data, refillForm = true) {
       "connection",
       "activity",
       "admin-orders",
+      "admin-products",
       "admin-portal",
       "admin-affiliate",
     ]);
