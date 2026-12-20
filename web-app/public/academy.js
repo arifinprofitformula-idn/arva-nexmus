@@ -717,6 +717,8 @@
     if (!isNew && !found) return;
 
     ac.drawerKind = "module";
+    ac.thumbStatus = null;
+    ac.uploadingThumb = false;
     ac.editModId = isNew ? "__new__" : found.id;
     ac.editTab = tab === "Materi" ? "Materi" : "Detail";
     ac.editLessonIdx = -1;
@@ -811,7 +813,7 @@
           <label for="acModDesc">Deskripsi singkat</label>
           <textarea id="acModDesc" rows="2" placeholder="Manfaat singkat modul ini">${esc(d.desc)}</textarea>
         </div>
-        <details ${d.thumbnailUrl ? "open" : ""}>
+        <details ${d.thumbnailUrl || ac.uploadingThumb || ac.thumbStatus ? "open" : ""}>
           <summary>Sampul khusus <span style="font-weight:400; color:var(--ac-sub);">· Opsional</span></summary>
           <div class="ac-field" style="margin-top:8px;">
             ${
@@ -824,11 +826,20 @@
             }
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
               <button type="button" id="btnAcModThumbUpload" class="ac-btn ac-btn-secondary" ${ac.uploadingThumb ? "disabled" : ""}>
-                ${ac.uploadingThumb ? "Mengunggah…" : "📤 Upload gambar dari PC"}
+                ${ac.uploadingThumb ? "Mengunggah gambar…" : "📤 Upload gambar dari PC"}
               </button>
-              <input id="acModThumbFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
-              <span style="font-size:11.5px; color:var(--ac-sub);">PNG / JPG / WebP · maks 4 MB</span>
+              <input id="acModThumbFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none !important;" />
+              <span style="font-size:11.5px; color:var(--ac-sub);">PNG / JPG / WebP · otomatis dioptimalkan</span>
             </div>
+            ${
+              ac.thumbStatus
+                ? `<div style="margin-bottom:8px; padding:8px 10px; border-radius:8px; font-size:12px; line-height:1.45; ${
+                    ac.thumbStatus.ok
+                      ? "background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#059669;"
+                      : "background:rgba(220,38,38,0.1); border:1px solid rgba(220,38,38,0.35); color:#dc2626;"
+                  }">${esc(ac.thumbStatus.text)}</div>`
+                : ""
+            }
             <label for="acModThumb">Tautan gambar (URL atau hasil upload)</label>
             <input id="acModThumb" type="text" value="${esc(d.thumbnailUrl)}" placeholder="https://... atau klik Upload gambar di atas" />
           </div>
@@ -2285,6 +2296,44 @@
       }
     });
 
+    function compressCoverImageToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+        reader.onload = () => {
+          const rawUrl = String(reader.result || "");
+          if (/^image\/gif$/i.test(file.type || "")) {
+            return resolve(rawUrl);
+          }
+          const img = new Image();
+          img.onerror = () => resolve(rawUrl);
+          img.onload = () => {
+            try {
+              const maxW = 1280;
+              const maxH = 720;
+              let w = img.naturalWidth || img.width || 1280;
+              let h = img.naturalHeight || img.height || 720;
+              const ratio = Math.min(1, maxW / w, maxH / h);
+              w = Math.max(1, Math.round(w * ratio));
+              h = Math.max(1, Math.round(h * ratio));
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx2d = canvas.getContext("2d");
+              ctx2d.drawImage(img, 0, 0, w, h);
+              const webp = canvas.toDataURL("image/webp", 0.85);
+              if (webp && webp.startsWith("data:image/webp")) return resolve(webp);
+              resolve(canvas.toDataURL("image/jpeg", 0.86));
+            } catch {
+              resolve(rawUrl);
+            }
+          };
+          img.src = rawUrl;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
     // Playback speed change & thumbnail file upload
     document.addEventListener("change", async (e) => {
       if (e.target.id === "acModThumbFile") {
@@ -2292,34 +2341,37 @@
         e.target.value = "";
         if (!file || ac.drawerKind !== "module" || !ac.draft) return;
         if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type || "")) {
-          return showDrawerErr("Format file harus PNG, JPG, WebP, atau GIF.", "acModThumb");
+          ac.thumbStatus = { ok: false, text: "✕ Format file harus PNG, JPG, WebP, atau GIF." };
+          renderModuleDrawer();
+          return;
         }
-        if (file.size > 4 * 1024 * 1024) {
-          return showDrawerErr("Ukuran gambar maksimal 4 MB.", "acModThumb");
+        if (file.size > 10 * 1024 * 1024) {
+          ac.thumbStatus = { ok: false, text: "✕ Ukuran file asli terlalu besar (maksimal 10 MB)." };
+          renderModuleDrawer();
+          return;
         }
         ac.uploadingThumb = true;
+        ac.thumbStatus = null;
         renderModuleDrawer();
         try {
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
-            reader.onload = () => resolve(String(reader.result || ""));
-            reader.readAsDataURL(file);
-          });
-          const res = await fetch("/api/admin/bonuses/upload-image", {
+          const dataUrl = await compressCoverImageToDataUrl(file);
+          const data = await apiJson("/api/admin/bonuses/upload-image", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
             body: JSON.stringify({ dataUrl, fileName: file.name }),
           });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data?.ok || !data?.url) {
-            throw new Error(data?.message || "Gagal mengunggah gambar sampul.");
+          if (!data?.ok || !data?.url) {
+            throw new Error(data?.message || "Server tidak mengembalikan URL gambar.");
           }
           ac.draft.thumbnailUrl = data.url;
+          ac.thumbStatus = {
+            ok: true,
+            text: "✓ Gambar sampul berhasil diunggah! Klik Simpan modul di bawah untuk menyimpan.",
+          };
           notify("Gambar sampul berhasil diunggah!", "success");
         } catch (err) {
-          showDrawerErr(String(err?.message || "Gagal mengunggah gambar."), "acModThumb");
+          const msg = String(err?.message || "Gagal mengunggah gambar.");
+          ac.thumbStatus = { ok: false, text: `✕ Gagal mengunggah: ${msg}` };
+          notify(`Gagal mengunggah gambar: ${msg}`, "error");
         } finally {
           ac.uploadingThumb = false;
           renderModuleDrawer();
@@ -2435,6 +2487,7 @@
       if (target.closest("#btnAcModThumbClear")) {
         if (ac.draft) {
           ac.draft.thumbnailUrl = "";
+          ac.thumbStatus = null;
           renderModuleDrawer();
         }
         return;
