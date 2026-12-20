@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   setActiveVpsProfile: (id, formPatch) => ipcRenderer.invoke("proxy:setActiveVpsProfile", id, formPatch),
   createVpsProfile: (name) => ipcRenderer.invoke("proxy:createVpsProfile", name),
   deleteVpsProfile: (id) => ipcRenderer.invoke("proxy:deleteVpsProfile", id),
+  bulkImportVpsProfiles: (payload) => ipcRenderer.invoke("proxy:bulkImportVpsProfiles", payload || {}),
   pickPrivateKeyFile: () => ipcRenderer.invoke("proxy:pickPrivateKey"),
   pruneJunk: () => ipcRenderer.invoke("cleanup:prune"),
 

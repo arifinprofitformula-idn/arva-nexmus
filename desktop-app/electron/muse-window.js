@@ -95,18 +95,18 @@ function blockDisallowedNavigation(event, url) {
   if (typeof event?.preventDefault === "function") event.preventDefault();
 }
 
-async function applyProxyToSession(sess) {
-  const rules = proxy.getElectronProxyRules();
+async function applyProxyToSession(sess, account = null) {
+  const { rules } = await proxy.ensureProfileProxyRules(account?.vpsProfileId || "");
   if (!rules) throw new Error("Koneksi tampak ON tapi SOCKS belum siap — Putuskan lalu Hubungkan lagi.");
   await sess.setProxy({ mode: "fixed_servers", proxyRules: rules, proxyBypassRules: "<-loopback>" });
   if (typeof sess.closeAllConnections === "function") sess.closeAllConnections();
 }
 
-async function prepareMuseNetwork(sess) {
-  if (!proxy.isConnected()) {
+async function prepareMuseNetwork(sess, account = null) {
+  if (!proxy.isAccountNetworkReady(account)) {
     throw new Error("Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu (Mode Anti-Bocor Ketat).");
   }
-  await applyProxyToSession(sess);
+  await applyProxyToSession(sess, account);
 }
 
 function hardenMuseSession(ses) {
@@ -146,9 +146,9 @@ function hardenMuseSession(ses) {
   });
 }
 
-async function prepareMuseSession(ses) {
+async function prepareMuseSession(ses, account = null) {
   ses.setUserAgent(CHROME_UA);
-  await prepareMuseNetwork(ses);
+  await prepareMuseNetwork(ses, account);
   hardenMuseSession(ses);
 }
 
@@ -624,7 +624,7 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
   if (!account || !account.id) {
     return { ok: false, message: "Data akun Muse tidak valid." };
   }
-  if (!proxy.isConnected()) {
+  if (!proxy.isAccountNetworkReady(account)) {
     return {
       ok: false,
       message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar IP lokal tidak bocor.",
@@ -639,7 +639,7 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
       existing.focus();
     }
     try {
-      await prepareMuseSession(existing.webContents.session);
+      await prepareMuseSession(existing.webContents.session, account);
       const curUrl = existing.webContents.getURL() || "";
       if (reuseWithoutReload && curUrl && isAllowedHttpsUrl(curUrl)) {
         return { ok: true, reused: true, message: `Sesi ${account.label} siap digunakan.` };
@@ -709,19 +709,17 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
   }
 
   // Tampilkan indikator loading segera agar jendela tidak pernah kosong gelap
-  void win.webContents.loadURL(buildLoadingHtml(account.label, portalUrl, proxy.isConnected())).catch(() => {});
+  void win.webContents.loadURL(buildLoadingHtml(account.label, portalUrl, proxy.isAccountNetworkReady(account))).catch(() => {});
 
   try {
-    await prepareMuseSession(ses);
-    if (proxy.isConnected()) {
-      const resolved = await ses.resolveProxy("https://www.muse.ai").catch(() => "");
-      if (!/SOCKS|PROXY/i.test(resolved || "")) {
-        win.close();
-        return {
-          ok: false,
-          message: `Jendela Muse diarahkan ${resolved || "DIRECT"}, bukan SOCKS. Putuskan lalu Hubungkan lagi.`,
-        };
-      }
+    await prepareMuseSession(ses, account);
+    const resolved = await ses.resolveProxy("https://www.muse.ai").catch(() => "");
+    if (!/SOCKS|PROXY/i.test(resolved || "")) {
+      win.close();
+      return {
+        ok: false,
+        message: `Jendela Muse diarahkan ${resolved || "DIRECT"}, bukan SOCKS. Putuskan → Hubungkan lagi.`,
+      };
     }
   } catch (e) {
     win.close();

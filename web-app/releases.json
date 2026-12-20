@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.17",
+  "latest": "1.0.18",
   "android": {
     "version": "1.1.7",
     "releaseDate": "2026-12-20",
@@ -10,6 +10,21 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.18",
+      "releaseDate": "2026-12-20",
+      "title": "Klaster IP per Akun (Opsional), Impor Massal Proxy & Indikator Bendera Negara VPS",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.18-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.18-portable.exe",
+      "sha256": "ee5e429aae05f3dd549db2d06061dc17cccdaa6d75ba0ba6116183ad2f1d5cfe",
+      "changes": [
+        "Opsi Klaster IP / Jalur VPS Khusus per Akun di menu Kelola Akun agar pengelolaan banyak akun tetap rapi di IP masing-masing tanpa pindah profil manual.",
+        "Fitur Impor Proxy Massal di menu Koneksi VPS untuk menambahkan banyak IP sekaligus dalam satu langkah.",
+        "Smart Auto-Router NexPool kini semakin pintar mendistribusikan beban secara merata antar klaster IP.",
+        "Tampilan indikator bendera & nama negara lokasi server saat koneksi VPS aktif."
+      ]
+    },
     {
       "version": "1.0.17",
       "releaseDate": "2026-12-20",

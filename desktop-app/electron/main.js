@@ -686,6 +686,18 @@ ipcMain.handle("proxy:deleteVpsProfile", async (_e, id) => {
   };
 });
 
+ipcMain.handle("proxy:bulkImportVpsProfiles", async (_e, payload) => {
+  const res = proxy.bulkImportVpsProfiles(payload?.rawText || "", { prefix: payload?.prefix || "IP-Klaster" });
+  if (!res?.ok) return res;
+  return {
+    ...res,
+    profile: proxy.loadProfile(),
+    vpsProfiles: proxy.listVpsProfiles(),
+    activeVpsProfileId: proxy.getActiveVpsProfileId(),
+    vpsHeader: proxy.getVpsHeaderInfo(),
+  };
+});
+
 ipcMain.handle("proxy:pickPrivateKey", async () => {
   const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
   const result = await dialog.showOpenDialog(win, {

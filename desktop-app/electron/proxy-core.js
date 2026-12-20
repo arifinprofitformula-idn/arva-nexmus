@@ -24,6 +24,9 @@ let activeProfile = null;
 let lastLeakCheckOkAt = 0;
 let lastLeakCheckKey = "";
 const tunnelDropListeners = new Set();
+// On-demand per-profile cluster tunnels: profileId -> { server, sshClient, localPort, running, lastUsedAt, profileName, mode }
+const clusterTunnels = new Map();
+const clusterConnecting = new Map();
 
 function onTunnelDrop(listener) {
   if (typeof listener === "function") tunnelDropListeners.add(listener);
@@ -199,6 +202,166 @@ function validateProfileForConnect(profile) {
 
 function getSocksProxyOptions(profile) {
   return { host: "127.0.0.1", port: Number(profile?.localPort) || DEFAULT_LOCAL_PORT, type: 5 };
+}
+
+function disconnectClusterTunnel(profileId) {
+  const entry = clusterTunnels.get(profileId);
+  if (!entry) return;
+  clusterTunnels.delete(profileId);
+  entry.running = false;
+  try { entry.server?.close(); } catch {}
+  try { entry.sshClient?.end(); } catch {}
+}
+
+function disconnectAllClusterTunnels() {
+  for (const pid of [...clusterTunnels.keys()]) {
+    disconnectClusterTunnel(pid);
+  }
+}
+
+function getClusterTunnelsStatus() {
+  const out = [];
+  for (const [profileId, entry] of clusterTunnels.entries()) {
+    if (entry.running) {
+      out.push({
+        profileId,
+        profileName: entry.profileName,
+        localPort: entry.localPort,
+        mode: entry.mode,
+        lastUsedAt: entry.lastUsedAt,
+      });
+    }
+  }
+  return out;
+}
+
+function isAccountNetworkReady(account) {
+  if (tunnelRunning) return true;
+  const pid = String(account?.vpsProfileId || "").trim();
+  if (!pid) return false;
+  const prof = vpsProfiles.getProfileById(pid);
+  return Boolean(prof && prof.vpsIp && prof.vpsIp.trim());
+}
+
+async function startClusterTunnelForProfile(profile) {
+  const pid = profile.id;
+  const existing = clusterTunnels.get(pid);
+  if (existing && existing.running && existing.localPort) {
+    existing.lastUsedAt = Date.now();
+    return `socks5://127.0.0.1:${existing.localPort}`;
+  }
+  if (clusterConnecting.has(pid)) {
+    return clusterConnecting.get(pid);
+  }
+
+  const job = (async () => {
+    const mode = profile.connectionMode === "socks5udp" ? "socks5udp" : "ssh";
+    if (!profile.vpsIp?.trim()) {
+      throw new Error(`Profil klaster "${profile.name}" belum memiliki alamat IP.`);
+    }
+
+    if (mode === "socks5udp") {
+      // Verify upstream SOCKS5 auth before binding local loopback port
+      const testSock = await dialViaUpstreamSocks5(profile, { addr: "api.ipify.org", port: 80 });
+      try { testSock.destroy(); } catch {}
+
+      const server = net.createServer((sock) =>
+        handleSocksClient(
+          sock,
+          (dest) => dialViaUpstreamSocks5(profile, dest),
+          () => createUpstreamUdpAssociate(profile)
+        )
+      );
+      const boundPort = await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+      });
+      clusterTunnels.set(pid, {
+        server,
+        sshClient: null,
+        localPort: boundPort,
+        running: true,
+        lastUsedAt: Date.now(),
+        profileName: profile.name || profile.vpsIp,
+        mode,
+      });
+      return `socks5://127.0.0.1:${boundPort}`;
+    }
+
+    // SSH mode cluster tunnel
+    const validation = validateProfileForConnect(profile);
+    if (validation) throw new Error(`Profil klaster "${profile.name}": ${validation}`);
+    const connectConfig = buildSshConnectConfig(profile);
+    const conn = new Client();
+
+    const boundPort = await new Promise((resolve, reject) => {
+      conn
+        .on("ready", () => {
+          const server = net.createServer((sock) => handleSocksClient(sock, (dest) => dialViaSsh(conn, dest)));
+          server.once("error", (err) => {
+            try { conn.end(); } catch {}
+            reject(err);
+          });
+          server.listen(0, "127.0.0.1", () => {
+            const port = server.address().port;
+            clusterTunnels.set(pid, {
+              server,
+              sshClient: conn,
+              localPort: port,
+              running: true,
+              lastUsedAt: Date.now(),
+              profileName: profile.name || profile.vpsIp,
+              mode,
+            });
+            resolve(port);
+          });
+        })
+        .on("error", (err) => {
+          disconnectClusterTunnel(pid);
+          reject(new Error(`Klaster "${profile.name}": ${String(err?.message || err)}`));
+        })
+        .on("close", () => {
+          disconnectClusterTunnel(pid);
+        });
+      conn.connect(connectConfig);
+    });
+
+    return `socks5://127.0.0.1:${boundPort}`;
+  })();
+
+  clusterConnecting.set(pid, job);
+  try {
+    return await job;
+  } finally {
+    clusterConnecting.delete(pid);
+  }
+}
+
+async function ensureProfileProxyRules(vpsProfileId) {
+  const pid = String(vpsProfileId || "").trim();
+  const activeId = vpsProfiles.getActiveProfileId();
+
+  // Default behavior (no custom profile bound, or matches currently connected active profile)
+  if (!pid || (pid === activeId && tunnelRunning)) {
+    const rules = getElectronProxyRules();
+    if (!rules) {
+      throw new Error("Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu (Mode Anti-Bocor Ketat).");
+    }
+    return { rules, profileId: activeId, isCluster: false };
+  }
+
+  const profile = vpsProfiles.getProfileById(pid);
+  if (!profile) {
+    // Fallback gracefully to active tunnel if bound profile was deleted
+    const rules = getElectronProxyRules();
+    if (!rules) {
+      throw new Error("Profil VPS yang diikat ke akun ini tidak ditemukan dan VPS utama belum aktif.");
+    }
+    return { rules, profileId: activeId, isCluster: false };
+  }
+
+  const rules = await startClusterTunnelForProfile(profile);
+  return { rules, profileId: profile.id, profileName: profile.name, isCluster: true };
 }
 
 function getElectronProxyRules(profile) {
@@ -512,7 +675,7 @@ async function connect(profile) {
     if (!profile.vpsIp?.trim()) return { ok: false, message: "Isi Alamat Server (IP VPS)." };
     const udpPort = Number(profile.udpPort) || 10808;
     const localPort = Number(profile.localPort) || DEFAULT_LOCAL_PORT;
-    await disconnect({ waitMs: 1200 });
+    await disconnect({ waitMs: 1200, includeClusters: false });
     stopRequested = false;
     tunnelError = "";
     try {
@@ -542,7 +705,7 @@ async function connect(profile) {
 
   const validation = validateProfileForConnect(profile);
   if (validation) return { ok: false, message: validation };
-  await disconnect({ waitMs: 1800 });
+  await disconnect({ waitMs: 1800, includeClusters: false });
 
   let connectConfig;
   try {
@@ -625,6 +788,9 @@ async function disconnect(options = {}) {
   tunnelRunning = false;
   activeProfile = null;
   clearLeakCheckCache();
+  if (options.includeClusters !== false) {
+    disconnectAllClusterTunnels();
+  }
   if (server) { try { server.close(); } catch {} }
   if (client) await closeSshClient(client, waitMs);
   return { ok: true, message: was ? "Koneksi diputuskan." : "Koneksi sudah nonaktif." };
@@ -758,6 +924,10 @@ module.exports = {
   normalizeMuseHomeUrl,
   getGeoViaProxy,
   getElectronProxyRules,
+  ensureProfileProxyRules,
+  isAccountNetworkReady,
+  disconnectAllClusterTunnels,
+  getClusterTunnelsStatus,
   getActiveProfile,
   verifyRelayReady,
   museSimpleModeEnabled,
@@ -767,6 +937,8 @@ module.exports = {
   assertMuseLeakGuard,
   onTunnelDrop,
   listVpsProfiles: () => vpsProfiles.listProfiles(),
+  getVpsProfileById: (id) => vpsProfiles.getProfileById(id),
+  bulkImportVpsProfiles: (rawText, opts) => vpsProfiles.bulkImportSocksProfiles(rawText, opts),
   setActiveVpsProfileId: (id) => vpsProfiles.setActiveProfileId(id),
   createVpsProfile: (name) => vpsProfiles.createProfile(name),
   deleteVpsProfile: (id) => vpsProfiles.deleteProfile(id),

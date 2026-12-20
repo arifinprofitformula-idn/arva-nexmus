@@ -320,7 +320,9 @@ async function runJobOnAccount(job, account) {
     });
   } finally {
     activeWorkers.delete(account.id);
-    lastAccountFinish.set(account.id, Date.now());
+    const finNow = Date.now();
+    lastAccountFinish.set(account.id, finNow);
+    lastClusterFinish.set(clusterKeyFor(account), finNow);
     emitEvent("job:finished", { jobId: job.id, accountId: account.id });
     setTimeout(() => void pumpQueue(), 400);
   }
@@ -555,21 +557,35 @@ function extractMentionTokens(text) {
   return { hasAll, tokens };
 }
 
+const lastClusterFinish = new Map();
+
+function clusterKeyFor(acc) {
+  return String(acc?.vpsProfileId || "").trim() || "__default__";
+}
+
 function pickBestAccountForAuto(eligibleAccounts = []) {
   if (!Array.isArray(eligibleAccounts) || !eligibleAccounts.length) return null;
+  const busyClusters = new Set();
+  for (const w of activeWorkers.values()) {
+    if (w?.clusterKey) busyClusters.add(w.clusterKey);
+  }
   const scored = eligibleAccounts.map((acc) => {
     const isIdle = !activeWorkers.has(acc.id);
+    const cKey = clusterKeyFor(acc);
+    const clusterIdle = !busyClusters.has(cKey);
     const pct =
       typeof acc.usageInfo?.percentRemaining === "number"
         ? acc.usageInfo.percentRemaining
         : 50;
     const lastFin = Number(lastAccountFinish.get(acc.id) || 0);
-    // Idle accounts always outrank busy ones; higher remaining quota wins; oldest lastFinish breaks ties
-    const score = (isIdle ? 10000 : 0) + pct * 10 - Math.min(999, Math.floor(lastFin / 1e10));
-    return { acc, score, lastFin };
+    const lastClusterFin = Number(lastClusterFinish.get(cKey) || 0);
+    // Priority: idle account > idle IP cluster (anti-velocity) > higher remaining quota > oldest cluster/account
+    const score = (isIdle ? 10000 : 0) + (clusterIdle ? 5000 : 0) + pct * 10;
+    return { acc, score, lastClusterFin, lastFin };
   });
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
+    if (a.lastClusterFin !== b.lastClusterFin) return a.lastClusterFin - b.lastClusterFin;
     return a.lastFin - b.lastFin;
   });
   return scored[0]?.acc || eligibleAccounts[0];
@@ -1381,7 +1397,9 @@ async function runChatReplyOnAccount({
     });
   } finally {
     activeWorkers.delete(account.id);
-    lastAccountFinish.set(account.id, Date.now());
+    const finNow = Date.now();
+    lastAccountFinish.set(account.id, finNow);
+    lastClusterFinish.set(clusterKeyFor(account), finNow);
     scheduleWorkerHibernate(account.id);
     emitEvent("chat:updated", { groupId });
     pumpChatQueue();
@@ -1704,7 +1722,9 @@ async function probeAccountVmCapacity(accountId) {
     return { ok: false, message: `Gagal cek VM ${account.label}: ${String(err?.message || err)}` };
   } finally {
     activeWorkers.delete(account.id);
-    lastAccountFinish.set(account.id, Date.now());
+    const finNow = Date.now();
+    lastAccountFinish.set(account.id, finNow);
+    lastClusterFinish.set(clusterKeyFor(account), finNow);
     scheduleWorkerHibernate(account.id);
   }
 }
@@ -1821,7 +1841,7 @@ async function probeAccountUsage(accountId, { force = false } = {}) {
   if (!account) {
     return { ok: false, message: "Akun tidak ditemukan." };
   }
-  if (!proxy.isConnected()) {
+  if (!proxy.isAccountNetworkReady(account)) {
     return { ok: false, message: "Hubungkan koneksi VPS terlebih dahulu sebelum cek kuota/token." };
   }
   if (account.status !== "ready") {
@@ -1988,7 +2008,9 @@ async function probeAccountUsage(accountId, { force = false } = {}) {
     return { ok: false, message: `Gagal cek kuota ${account.label}: ${String(err?.message || err)}` };
   } finally {
     activeWorkers.delete(account.id);
-    lastAccountFinish.set(account.id, Date.now());
+    const finNow = Date.now();
+    lastAccountFinish.set(account.id, finNow);
+    lastClusterFinish.set(clusterKeyFor(account), finNow);
     emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
     scheduleWorkerHibernate(account.id);
   }
@@ -2034,9 +2056,6 @@ function assignManagedTask({
   if (!cleanPrompt && kind !== "extend") {
     return { ok: false, message: "Prompt tugas wajib diisi." };
   }
-  if (!proxy.isConnected()) {
-    return { ok: false, message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu." };
-  }
 
   // Idempotency check BEFORE creating a new task (never double-spend Muse quota!)
   if (requestId) {
@@ -2049,6 +2068,9 @@ function assignManagedTask({
   const accRes = resolveAccountForManagedTask(account);
   if (!accRes.ok) return accRes;
   const targetAcc = accRes.account;
+  if (!proxy.isAccountNetworkReady(targetAcc)) {
+    return { ok: false, message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu." };
+  }
 
   const { task, deduplicated } = store.createManagedTask({
     requestId,
@@ -2114,6 +2136,7 @@ async function runManagedTask({ taskId, account }) {
   activeWorkers.set(account.id, {
     jobId: task.taskCode,
     accountLabel: account.label,
+    clusterKey: clusterKeyFor(account),
     prompt: task.prompt,
     startedAt: Date.now(),
   });
@@ -2226,7 +2249,9 @@ async function runManagedTask({ taskId, account }) {
   } finally {
     cancelledManagedTaskIds.delete(taskId);
     activeWorkers.delete(account.id);
-    lastAccountFinish.set(account.id, Date.now());
+    const finNow = Date.now();
+    lastAccountFinish.set(account.id, finNow);
+    lastClusterFinish.set(clusterKeyFor(account), finNow);
     emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
     emitEvent("tasks:updated", { taskId });
     scheduleWorkerHibernate(account.id);

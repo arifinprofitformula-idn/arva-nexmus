@@ -173,9 +173,114 @@ function listProfiles() {
   return loadConfig().vpsProfiles.map((p) => ({
     id: p.id,
     name: p.name,
+    connectionMode: p.connectionMode || "ssh",
     vpsIp: p.vpsIp || "",
+    udpPort: p.udpPort || 10808,
     localPort: p.localPort ?? DEFAULT_LOCAL_PORT,
   }));
+}
+
+function getProfileById(id) {
+  const target = String(id || "").trim();
+  if (!target) return null;
+  const cfg = loadConfig();
+  return cfg.vpsProfiles.find((p) => p.id === target) || null;
+}
+
+function bulkImportSocksProfiles(rawText, { prefix = "IP-Klaster" } = {}) {
+  const lines = String(rawText || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+  if (!lines.length) {
+    return { ok: false, imported: 0, message: "Daftar proxy kosong. Masukkan minimal 1 baris." };
+  }
+
+  const cfg = loadConfig();
+  const usedPorts = new Set(cfg.vpsProfiles.map((p) => Number(p.localPort) || DEFAULT_LOCAL_PORT));
+  const nextLocalPort = () => {
+    let port = DEFAULT_LOCAL_PORT + 1;
+    while (usedPorts.has(port) && port < 1900) port += 1;
+    usedPorts.add(port);
+    return port;
+  };
+
+  const created = [];
+  const skipped = [];
+  let seq = cfg.vpsProfiles.length;
+
+  for (const line of lines) {
+    let name = "";
+    let ip = "";
+    let port = 0;
+    let user = "";
+    let pass = "";
+
+    if (/^socks5?:\/\//i.test(line)) {
+      try {
+        const u = new URL(line);
+        ip = u.hostname;
+        port = Number(u.port) || 1080;
+        user = decodeURIComponent(u.username || "");
+        pass = decodeURIComponent(u.password || "");
+      } catch {
+        skipped.push(line);
+        continue;
+      }
+    } else if (line.includes("|")) {
+      const parts = line.split("|").map((s) => s.trim());
+      if (parts.length >= 2) {
+        name = parts[0];
+        const hp = parts[1].split(":");
+        ip = (hp[0] || "").trim();
+        port = Number(hp[1]) || 1080;
+        user = parts[2] || "";
+        pass = parts[3] || "";
+      }
+    } else {
+      const parts = line.split(":");
+      if (parts.length >= 2) {
+        ip = (parts[0] || "").trim();
+        port = Number(parts[1]) || 0;
+        user = (parts[2] || "").trim();
+        pass = parts.slice(3).join(":").trim();
+      }
+    }
+
+    if (!ip || !port || port < 1 || port > 65535) {
+      skipped.push(line);
+      continue;
+    }
+
+    seq += 1;
+    const cleanPrefix = String(prefix || "IP-Klaster").trim() || "IP-Klaster";
+    const entry = defaultVpsEntry(name || `${cleanPrefix} ${String(seq).padStart(2, "0")}`);
+    entry.connectionMode = "socks5udp";
+    entry.vpsIp = ip;
+    entry.udpPort = port;
+    entry.udpUser = user;
+    entry.udpPassword = pass;
+    entry.localPort = nextLocalPort();
+    cfg.vpsProfiles.push(entry);
+    created.push({ id: entry.id, name: entry.name, vpsIp: entry.vpsIp, udpPort: entry.udpPort });
+  }
+
+  if (!created.length) {
+    return {
+      ok: false,
+      imported: 0,
+      message: "Tidak ada baris proxy yang valid. Gunakan format IP:Port:User:Pass (1 baris per IP).",
+    };
+  }
+
+  writeConfigFile(cfg);
+  return {
+    ok: true,
+    imported: created.length,
+    skipped: skipped.length,
+    profiles: created,
+    message: `${created.length} profil IP klaster berhasil diimpor${skipped.length ? ` (${skipped.length} baris dilewati)` : ""}.`,
+  };
 }
 
 function setActiveProfileId(id) {
@@ -248,6 +353,8 @@ module.exports = {
   loadMergedProfile,
   saveMergedProfile,
   listProfiles,
+  getProfileById,
+  bulkImportSocksProfiles,
   setActiveProfileId,
   createProfile,
   deleteProfile,

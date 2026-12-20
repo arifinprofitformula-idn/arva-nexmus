@@ -491,6 +491,10 @@
     const popExpanded =
       ui.activePopover && ui.activePopover.type === "account" && ui.activePopover.accountId === acc.id;
 
+    const clusterProf = acc.vpsProfileId
+      ? (ui.vpsProfiles || []).find((p) => p.id === acc.vpsProfileId)
+      : null;
+
     return `
       <article class="ka-item" role="listitem" data-account-id="${esc(acc.id)}">
         <div class="ka-identity">
@@ -503,6 +507,7 @@
                 <span class="ka-name-text">${esc(acc.label)}</span>
                 ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
                 ${acc.autoApprove ? `<span class="ka-auto-tag" title="Mode Auto-Approve aktif">Auto</span>` : ""}
+                ${clusterProf ? `<span class="ka-auto-tag" style="background:rgba(37,99,235,0.12); color:#2563eb;" title="Klaster IP tetap: ${esc(clusterProf.name)}">${esc(clusterProf.name)}</span>` : ""}
               </button>
               ${renderUsageBadge(acc)}
             </div>
@@ -544,7 +549,10 @@
     const api = getApi();
     if (!api) return;
 
-    if (action !== "focus-window" && !ui.proxyOn) {
+    const hasBoundCluster = Boolean(
+      acc.vpsProfileId && (ui.vpsProfiles || []).some((p) => p.id === acc.vpsProfileId && p.vpsIp)
+    );
+    if (action !== "focus-window" && !ui.proxyOn && !hasBoundCluster) {
       showToast("Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu.");
       const banner = document.getElementById("kaVpsBanner");
       if (banner) {
@@ -903,17 +911,20 @@
 
     const nameInp = dlg.querySelector("#kaInputLabel");
     const emailInp = dlg.querySelector("#kaInputEmail");
+    const vpsSel = dlg.querySelector("#kaInputVpsProfile");
     const errEl = dlg.querySelector("#kaFormErr");
     const saveBtn = dlg.querySelector("#kaSaveBtn");
 
     const label = nameInp ? nameInp.value : "";
     const email = emailInp ? emailInp.value : "";
+    const vpsId = vpsSel ? String(vpsSel.value || "") : "";
     const av = ui.drawer.selectedAvatar;
 
     const orig = ui.drawer.original;
     const dirty =
       label.trim() !== orig.label ||
       email.trim() !== orig.email ||
+      vpsId !== orig.vpsProfileId ||
       av !== orig.avatar;
     ui.drawer.dirty = dirty;
 
@@ -962,6 +973,7 @@
       original: {
         label: String(acc.label || "").trim(),
         email: String(acc.email || "").trim(),
+        vpsProfileId: String(acc.vpsProfileId || "").trim(),
         avatar: initialAvatar,
       },
       selectedAvatar: initialAvatar,
@@ -1009,6 +1021,20 @@
             <input id="kaInputEmail" class="ka-input" type="email" value="${esc(acc.email || "")}" placeholder="nama@gmail.com (disarankan Gmail)" />
           </label>
 
+          <label class="ka-field">
+            Jalur VPS / Klaster IP (Opsional)
+            <select id="kaInputVpsProfile" class="ka-input">
+              <option value="">Ikuti Profil VPS Aktif (Default)</option>
+              ${(ui.vpsProfiles || [])
+                .map(
+                  (p) =>
+                    `<option value="${esc(p.id)}" ${String(acc.vpsProfileId || "") === p.id ? "selected" : ""}>${esc(p.name)}${p.vpsIp ? ` (${esc(p.vpsIp)})` : ""}</option>`
+                )
+                .join("")}
+            </select>
+            <span style="font-size:11.5px; color:var(--ka-sub); margin-top:3px;">Biarkan Default jika memakai 1 VPS utama. Pilih profil khusus agar akun ini selalu memakai IP tetap sendiri.</span>
+          </label>
+
           <div class="ka-field" style="margin-bottom:8px;">
             <span>Avatar akun</span>
             <div class="ka-picks" id="kaAvatarPicks" role="group" aria-label="Pilihan avatar">
@@ -1034,6 +1060,7 @@
 
     const labelInput = dlg.querySelector("#kaInputLabel");
     const emailInput = dlg.querySelector("#kaInputEmail");
+    const vpsSelect = dlg.querySelector("#kaInputVpsProfile");
 
     const updatePreview = () => {
       const curLabel = labelInput?.value.trim() || (isCreate ? "Akun baru" : acc.label);
@@ -1060,6 +1087,7 @@
 
     labelInput?.addEventListener("input", onFieldInput);
     emailInput?.addEventListener("input", onFieldInput);
+    vpsSelect?.addEventListener("change", onFieldInput);
 
     dlg.querySelector("#kaAvatarPicks")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-ka-pick]");
@@ -1095,6 +1123,7 @@
 
       const labelVal = (labelInput?.value || "").trim();
       const emailVal = (emailInput?.value || "").trim();
+      const vpsProfileIdVal = String(vpsSelect?.value || "").trim();
       const validationErr = validateAccountForm(ui.drawer.mode, labelVal, emailVal);
       if (validationErr) {
         const errEl = dlg.querySelector("#kaFormErr");
@@ -1120,9 +1149,10 @@
             throw new Error(res?.message || "Gagal membuat akun baru.");
           }
           const createdId = res.account?.id;
-          if (createdId && (emailVal || ui.drawer.selectedAvatar !== "muse")) {
+          if (createdId && (emailVal || vpsProfileIdVal || ui.drawer.selectedAvatar !== "muse")) {
             const patch = {};
             if (emailVal) patch.email = emailVal;
+            if (vpsProfileIdVal) patch.vpsProfileId = vpsProfileIdVal;
             if (ui.drawer.selectedAvatar) patch.avatar = ui.drawer.selectedAvatar;
             const upd = await api.updateAccount(createdId, patch);
             if (upd?.ok === false) {
@@ -1134,6 +1164,7 @@
           const patch = {
             label: labelVal,
             email: emailVal,
+            vpsProfileId: vpsProfileIdVal,
             avatar: ui.drawer.selectedAvatar,
           };
           const res = await api.updateAccount(ui.drawer.accountId, patch);
@@ -1597,6 +1628,7 @@
   window.__arvaAccountsRender = function renderFromAppState(d) {
     if (!d) return;
     ui.accounts = Array.isArray(d.accounts) ? d.accounts : [];
+    ui.vpsProfiles = Array.isArray(d.vpsProfiles) ? d.vpsProfiles : [];
     ui.openSet = new Set(Array.isArray(d.museWindowsOpen) ? d.museWindowsOpen : []);
     ui.workingSet = new Set(Array.isArray(d.busyAccountIds) ? d.busyAccountIds : []);
     ui.proxyOn = Boolean(d.proxyOn);

@@ -426,11 +426,15 @@
     const reveal = st.revealIps;
 
     const profLabel = active?.name || (list.length ? "Profil VPS" : "Belum ada profil");
-    const countryStr = cr?.geo?.country || d.vpsHeader?.country || "";
-    const countryCode = cr?.geo?.countryCode || d.vpsHeader?.countryCode || "";
-    const exitLocText = countryStr
-      ? `Alamat keluar jalur VPS · ${countryStr}${countryCode ? ` (${countryCode})` : ""}`
-      : "Alamat keluar jalur VPS saat ini";
+    const countryStr = String(cr?.geo?.country || d.vpsHeader?.country || "").trim();
+    const countryCode = String(cr?.geo?.countryCode || d.vpsHeader?.countryCode || "")
+      .replace(/[^A-Za-z]/g, "")
+      .toUpperCase();
+    const countryPillHtml = proxyOn ? renderCountryFlagPill(countryCode, countryStr) : "";
+    const exitLocHtml =
+      proxyOn && (countryStr || countryCode)
+        ? `<span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>Alamat keluar jalur VPS ·</span> ${renderCountryFlagInline(countryCode, countryStr)}</span>`
+        : esc("Alamat keluar jalur VPS saat ini");
 
     // Row 1: PC IP
     const pcVal = cr && isValidIp(cr.local) ? maskIp(cr.local, reveal) : "—";
@@ -450,7 +454,7 @@
     let vpsBadge = proxyOn
       ? `<span class="vps-badge vps-badge-neutral">Belum diperiksa</span>`
       : `<span class="vps-badge vps-badge-neutral">Terputus</span>`;
-    let vpsNote = proxyOn ? exitLocText : "Hubungkan VPS terlebih dahulu untuk melihat alamat keluarnya";
+    let vpsNoteHtml = proxyOn ? exitLocHtml : esc("Hubungkan VPS terlebih dahulu untuk melihat alamat keluarnya");
     if (proxyOn && cr) {
       if (isValidIp(cr.viaProxy)) {
         if (isValidIp(cr.local) && cr.viaProxy === cr.local) {
@@ -460,7 +464,7 @@
         }
       } else {
         vpsBadge = `<span class="vps-badge vps-badge-err">Gagal</span>`;
-        vpsNote = "Gagal membaca alamat keluar melalui jalur VPS.";
+        vpsNoteHtml = esc("Gagal membaca alamat keluar melalui jalur VPS.");
       }
     }
 
@@ -536,6 +540,7 @@
               <span class="vps-pill-dot" aria-hidden="true"></span>
               <span>${esc(cond.pillText)}</span>
             </span>
+            ${countryPillHtml}
           </div>
           <h2 class="vps-hero-title" id="vpsHeroTitle">${esc(cond.title)}</h2>
           <p class="vps-hero-desc" id="vpsHeroDesc">${esc(cond.desc)}</p>
@@ -625,7 +630,7 @@
               <div>
                 <div class="vps-check-label">IP koneksi VPS</div>
                 <div class="vps-check-val vps-mono" id="vpsRowVpsVal">${esc(vpsVal)}</div>
-                <div class="vps-check-note">${esc(vpsNote)}</div>
+                <div class="vps-check-note">${vpsNoteHtml}</div>
               </div>
               <div>${vpsBadge}</div>
             </div>
@@ -650,7 +655,10 @@
               <h3 class="vps-card-title" id="vpsProfileHeading">Profil VPS</h3>
               <p class="vps-card-sub">Pilih profil server aktif atau ubah pengaturannya</p>
             </div>
-            <div class="vps-card-tools">
+            <div class="vps-card-tools" style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="vps-btn vps-btn-secondary vps-btn-sm" id="vpsBulkImportBtn" ${st.busy ? "disabled" : ""} title="Impor banyak IP proxy sekaligus untuk klaster akun">
+                <span>Impor Proxy</span>
+              </button>
               <button type="button" class="vps-btn vps-btn-secondary vps-btn-sm" id="vpsNewProfileBtn" ${st.busy ? "disabled" : ""}>
                 ${ICO.plus}
                 <span>Profil baru</span>
@@ -1480,6 +1488,10 @@
           showGuideModal();
           return;
         }
+        if (btn.id === "vpsBulkImportBtn") {
+          showBulkImportProxyModal();
+          return;
+        }
         if (btn.id === "vpsNewProfileBtn" || btn.id === "vpsEmptyCreateBtn") {
           openSettingsDrawer("create");
           return;
@@ -1537,6 +1549,169 @@
         if (ev.target === modal) modal.close();
       });
     }
+  }
+
+  const COUNTRY_NAMES = {
+    US: "United States",
+    SG: "Singapore",
+    ID: "Indonesia",
+    GB: "United Kingdom",
+    UK: "United Kingdom",
+    DE: "Germany",
+    NL: "Netherlands",
+    FR: "France",
+    JP: "Japan",
+    AU: "Australia",
+    CA: "Canada",
+    HK: "Hong Kong",
+    KR: "South Korea",
+    IN: "India",
+    BR: "Brazil",
+    SE: "Sweden",
+    CH: "Switzerland",
+    FI: "Finland",
+    PL: "Poland",
+    ES: "Spain",
+    IT: "Italy",
+    MY: "Malaysia",
+    TH: "Thailand",
+    VN: "Vietnam",
+    AE: "United Arab Emirates",
+  };
+
+  function getFlagSvg(code) {
+    const c = String(code || "").toUpperCase();
+    const wrap = (inner) =>
+      `<svg width="18" height="12" viewBox="0 0 18 12" style="border-radius:2px; box-shadow:0 0 0 1px rgba(15,23,42,0.18); flex-shrink:0; display:inline-block; vertical-align:middle;" aria-hidden="true">${inner}</svg>`;
+    if (c === "US") {
+      return wrap(
+        `<rect width="18" height="12" fill="#B22234"/>` +
+          `<rect y="1.8" width="18" height="1.2" fill="#fff"/><rect y="4.2" width="18" height="1.2" fill="#fff"/>` +
+          `<rect y="6.6" width="18" height="1.2" fill="#fff"/><rect y="9.0" width="18" height="1.2" fill="#fff"/>` +
+          `<rect width="8" height="6.6" fill="#3C3B6E"/>` +
+          `<circle cx="2" cy="1.8" r="0.55" fill="#fff"/><circle cx="4" cy="1.8" r="0.55" fill="#fff"/><circle cx="6" cy="1.8" r="0.55" fill="#fff"/>` +
+          `<circle cx="3" cy="3.3" r="0.55" fill="#fff"/><circle cx="5" cy="3.3" r="0.55" fill="#fff"/>` +
+          `<circle cx="2" cy="4.8" r="0.55" fill="#fff"/><circle cx="4" cy="4.8" r="0.55" fill="#fff"/><circle cx="6" cy="4.8" r="0.55" fill="#fff"/>`
+      );
+    }
+    if (c === "ID") return wrap(`<rect width="18" height="6" fill="#CE1126"/><rect y="6" width="18" height="6" fill="#FFFFFF"/>`);
+    if (c === "SG") {
+      return wrap(
+        `<rect width="18" height="6" fill="#EF3340"/><rect y="6" width="18" height="6" fill="#FFFFFF"/>` +
+          `<circle cx="4.6" cy="3" r="1.9" fill="#FFFFFF"/><circle cx="5.3" cy="3" r="1.6" fill="#EF3340"/>`
+      );
+    }
+    if (c === "DE") return wrap(`<rect width="18" height="4" fill="#000"/><rect y="4" width="18" height="4" fill="#DD0000"/><rect y="8" width="18" height="4" fill="#FFCE00"/>`);
+    if (c === "NL") return wrap(`<rect width="18" height="4" fill="#AE1C28"/><rect y="4" width="18" height="4" fill="#FFFFFF"/><rect y="8" width="18" height="4" fill="#21468B"/>`);
+    if (c === "FR") return wrap(`<rect width="6" height="12" fill="#002395"/><rect x="6" width="6" height="12" fill="#FFFFFF"/><rect x="12" width="6" height="12" fill="#ED2939"/>`);
+    if (c === "IT") return wrap(`<rect width="6" height="12" fill="#009246"/><rect x="6" width="6" height="12" fill="#FFFFFF"/><rect x="12" width="6" height="12" fill="#CE2B37"/>`);
+    if (c === "JP") return wrap(`<rect width="18" height="12" fill="#FFFFFF"/><circle cx="9" cy="6" r="3.4" fill="#BC002D"/>`);
+    if (c === "GB" || c === "UK") {
+      return wrap(
+        `<rect width="18" height="12" fill="#012169"/>` +
+          `<path d="M0 0L18 12M18 0L0 12" stroke="#fff" stroke-width="2.2"/><path d="M0 0L18 12M18 0L0 12" stroke="#C8102E" stroke-width="1"/>` +
+          `<path d="M9 0V12M0 6H18" stroke="#fff" stroke-width="3.2"/><path d="M9 0V12M0 6H18" stroke="#C8102E" stroke-width="1.8"/>`
+      );
+    }
+    if (c === "CA") return wrap(`<rect width="4.5" height="12" fill="#FF0000"/><rect x="4.5" width="9" height="12" fill="#fff"/><rect x="13.5" width="4.5" height="12" fill="#FF0000"/><circle cx="9" cy="6" r="2.2" fill="#FF0000"/>`);
+    if (c === "AU") return wrap(`<rect width="18" height="12" fill="#00008B"/><rect width="8" height="6" fill="#012169"/><path d="M4 0V6M0 3H8" stroke="#fff" stroke-width="1.4"/><path d="M4 0V6M0 3H8" stroke="#C8102E" stroke-width="0.7"/><circle cx="13.5" cy="4" r="1" fill="#fff"/><circle cx="13.5" cy="8.5" r="1.2" fill="#fff"/>`);
+    if (c === "KR") return wrap(`<rect width="18" height="12" fill="#FFFFFF"/><circle cx="9" cy="6" r="3" fill="#CD2E3A"/><path d="M6 6a3 3 0 0 0 6 0z" fill="#0047A0"/>`);
+    if (c === "IN") return wrap(`<rect width="18" height="4" fill="#FF9933"/><rect y="4" width="18" height="4" fill="#fff"/><rect y="8" width="18" height="4" fill="#138808"/><circle cx="9" cy="6" r="1.4" fill="#000080"/>`);
+    if (c === "PL") return wrap(`<rect width="18" height="6" fill="#FFFFFF"/><rect y="6" width="18" height="6" fill="#DC143C"/>`);
+    if (c === "SE") return wrap(`<rect width="18" height="12" fill="#006AA7"/><rect x="5" width="2.4" height="12" fill="#FECC00"/><rect y="4.8" width="18" height="2.4" fill="#FECC00"/>`);
+    if (c === "FI") return wrap(`<rect width="18" height="12" fill="#FFFFFF"/><rect x="5" width="2.6" height="12" fill="#003580"/><rect y="4.7" width="18" height="2.6" fill="#003580"/>`);
+    if (c === "CH") return wrap(`<rect width="18" height="12" fill="#FF0000"/><rect x="7.6" y="2.5" width="2.8" height="7" fill="#fff"/><rect x="5.5" y="4.6" width="7" height="2.8" fill="#fff"/>`);
+    if (c === "VN") return wrap(`<rect width="18" height="12" fill="#DA251D"/><circle cx="9" cy="6" r="2.2" fill="#FFFF00"/>`);
+    if (c === "TH") return wrap(`<rect width="18" height="2" fill="#A51931"/><rect y="2" width="18" height="2" fill="#fff"/><rect y="4" width="18" height="4" fill="#2D2A4A"/><rect y="8" width="18" height="2" fill="#fff"/><rect y="10" width="18" height="2" fill="#A51931"/>`);
+    if (c === "MY") return wrap(`<rect width="18" height="12" fill="#CC0001"/><rect y="2" width="18" height="1.5" fill="#fff"/><rect y="5" width="18" height="1.5" fill="#fff"/><rect y="8" width="18" height="1.5" fill="#fff"/><rect width="8" height="6.5" fill="#010066"/><circle cx="4" cy="3.2" r="1.7" fill="#FFCC00"/>`);
+    if (c === "HK") return wrap(`<rect width="18" height="12" fill="#DE2910"/><circle cx="9" cy="6" r="2.4" fill="#fff"/>`);
+    if (c === "BR") return wrap(`<rect width="18" height="12" fill="#009C3B"/><polygon points="9,1.5 16,6 9,10.5 2,6" fill="#FFDF00"/><circle cx="9" cy="6" r="2.2" fill="#002776"/>`);
+    if (c === "ES") return wrap(`<rect width="18" height="3" fill="#AA151B"/><rect y="3" width="18" height="6" fill="#F1BF00"/><rect y="9" width="18" height="3" fill="#AA151B"/>`);
+    if (c === "AE") return wrap(`<rect width="4.5" height="12" fill="#FF0000"/><rect x="4.5" width="13.5" height="4" fill="#00732F"/><rect x="4.5" y="4" width="13.5" height="4" fill="#fff"/><rect x="4.5" y="8" width="13.5" height="4" fill="#000"/>`);
+    return wrap(
+      `<rect width="18" height="12" fill="#1e293b"/>` +
+        `<text x="9" y="8.8" text-anchor="middle" fill="#f8fafc" font-size="6.8" font-family="sans-serif" font-weight="700">${esc(c.slice(0, 2) || "IP")}</text>`
+    );
+  }
+
+  function resolveCountryName(code, rawName) {
+    const clean = String(rawName || "").trim();
+    if (clean && clean !== "—") return clean;
+    const c = String(code || "").toUpperCase();
+    return COUNTRY_NAMES[c] || c || "";
+  }
+
+  function renderCountryFlagInline(code, rawName) {
+    const name = resolveCountryName(code, rawName);
+    if (!name && !code) return "";
+    return `<span style="display:inline-flex; align-items:center; gap:6px;">${getFlagSvg(code)}<span style="opacity:0.45;">|</span><strong>${esc(name)}</strong></span>`;
+  }
+
+  function renderCountryFlagPill(code, rawName) {
+    const name = resolveCountryName(code, rawName);
+    if (!name && !code) return "";
+    return `<span class="vps-hero-prof-tag" style="display:inline-flex; align-items:center; gap:6px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.35); color:#ecfdf5;" title="Lokasi server VPS: ${esc(name)}${code ? ` (${esc(code)})` : ""}">${getFlagSvg(code)}<span style="opacity:0.55;">|</span><span>${esc(name)}</span></span>`;
+  }
+
+  function showBulkImportProxyModal() {
+    const dlg = $("vpsModal");
+    if (!dlg || typeof api?.bulkImportVpsProfiles !== "function") return;
+    dlg.innerHTML = `
+      <div class="vps-modal-head">
+        <h3>Impor Massal IP Proxy (Klaster Akun)</h3>
+        <button type="button" class="vps-icon-btn" id="vpsBulkClose" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="vps-modal-body" style="display:flex; flex-direction:column; gap:10px;">
+        <p style="margin:0; font-size:12.5px; opacity:0.85; line-height:1.5;">
+          Tempel daftar proxy (1 baris per IP) untuk membuat profil klaster sekaligus tanpa mengubah VPS aktif saat ini.
+          Format didukung: <code>IP:Port:User:Pass</code> (ekspor Webshare), <code>Nama | IP:Port | User | Pass</code>, atau <code>socks5://user:pass@ip:port</code>.
+        </p>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600;">
+          <span>Awalan Nama Klaster</span>
+          <input id="vpsBulkPrefix" class="vps-input" type="text" value="IP-US" placeholder="Contoh: IP-US" />
+        </label>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600;">
+          <span>Daftar Proxy (1 baris = 1 profil IP)</span>
+          <textarea id="vpsBulkList" class="vps-input" rows="7" style="font-family:monospace; font-size:12px; resize:vertical;" placeholder="198.23.243.101:6361:user1:pass1&#10;198.23.243.102:6361:user2:pass2"></textarea>
+        </label>
+        <div id="vpsBulkMsg" style="font-size:12.5px;"></div>
+      </div>
+      <div class="vps-modal-foot" style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+        <button type="button" class="vps-btn vps-btn-secondary" id="vpsBulkCancel">Batal</button>
+        <button type="button" class="vps-btn vps-btn-primary" id="vpsBulkSubmit">Impor Sekarang</button>
+      </div>
+    `;
+    if (!dlg.open) dlg.showModal();
+    dlg.querySelector("#vpsBulkClose")?.addEventListener("click", () => dlg.close());
+    dlg.querySelector("#vpsBulkCancel")?.addEventListener("click", () => dlg.close());
+    dlg.querySelector("#vpsBulkSubmit")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      const rawText = (dlg.querySelector("#vpsBulkList")?.value || "").trim();
+      const prefix = (dlg.querySelector("#vpsBulkPrefix")?.value || "IP-US").trim();
+      const msgEl = dlg.querySelector("#vpsBulkMsg");
+      if (!rawText) {
+        if (msgEl) msgEl.innerHTML = `<span style="color:#dc2626;">Tempel minimal 1 baris proxy terlebih dahulu.</span>`;
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Mengimpor…";
+      try {
+        const res = await api.bulkImportVpsProfiles({ rawText, prefix });
+        if (!res?.ok) {
+          if (msgEl) msgEl.innerHTML = `<span style="color:#dc2626;">${esc(res?.message || "Gagal mengimpor proxy.")}</span>`;
+          btn.disabled = false;
+          btn.textContent = "Impor Sekarang";
+          return;
+        }
+        dlg.close();
+        showToast(res.message || "Proxy berhasil diimpor.");
+        if (typeof window.__arvaRefresh === "function") await window.__arvaRefresh();
+      } catch (err) {
+        if (msgEl) msgEl.innerHTML = `<span style="color:#dc2626;">${esc(err?.message || "Gagal mengimpor.")}</span>`;
+        btn.disabled = false;
+        btn.textContent = "Impor Sekarang";
+      }
+    });
   }
 
   window.__arvaVpsOnState = onAppState;
