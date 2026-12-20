@@ -4,6 +4,10 @@
    ===================================================================== */
 
 const PAGE_META = {
+  welcome: {
+    title: "Mulai di Sini",
+    subtitle: "Panduan langkah awal aktivasi lisensi, instalasi aplikasi, dan akses penuh Arva Nexmus",
+  },
   "my-licenses": {
     title: "Produk & Lisensi",
     subtitle: "Status akses, kunci lisensi, perangkat terdaftar, dan aplikasi Anda",
@@ -289,7 +293,7 @@ function navigate(page, opts = {}) {
   ]);
   const isAdmin = state.data?.currentUser?.role === "admin";
   if (ADMIN_ONLY_PAGES.has(page) && state.data?.currentUser && !isAdmin) {
-    page = "my-licenses";
+    page = "welcome";
     if (!opts.silent) {
       toast("Gunakan aplikasi Arva Nexmus Desktop atau Android dari Pusat Instalasi untuk mengelola akun & koneksi.", "info");
     }
@@ -1259,7 +1263,7 @@ function applyState(data, refillForm = true) {
       "admin-affiliate",
     ]);
     if (blockedForMember.has(state.page)) {
-      navigate("my-licenses", { silent: true });
+      navigate("welcome", { silent: true });
     }
   }
   renderConnectionIndicators(data);
@@ -2212,8 +2216,8 @@ document.addEventListener("DOMContentLoaded", () => {
   bindEvents();
   initPWA();
 
-  const initialPage = window.location.hash.replace(/^#/, "") || "my-licenses";
-  navigate(PAGE_META[initialPage] ? initialPage : "my-licenses", { silent: true });
+  const initialPage = window.location.hash.replace(/^#/, "") || "welcome";
+  navigate(PAGE_META[initialPage] ? initialPage : "welcome", { silent: true });
   loadState(true);
   loadActivity();
 });

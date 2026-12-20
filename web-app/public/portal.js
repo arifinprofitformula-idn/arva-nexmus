@@ -751,6 +751,248 @@
     }
   }
 
+  function renderMemberWelcome(d) {
+    const root = $("memberWelcomeRoot");
+    if (!root || !d) return;
+
+    const user = d.user || {};
+    const isAdmin = user.role === "admin";
+    const displayName = user.name || (user.email ? user.email.split("@")[0] : "Member");
+    const licenses = Array.isArray(d.licenses) ? d.licenses : [];
+    const activeLicenses = licenses.filter((l) => l.active);
+    const hasLicense = isAdmin || activeLicenses.length > 0;
+    const primaryLic = activeLicenses[0] || licenses[0] || null;
+    const orders = Array.isArray(d.orders) ? d.orders : [];
+    const openOrder = getOpenOrder(orders);
+
+    const bonuses = Array.isArray(d.catalog?.bonuses) ? d.catalog.bonuses : [];
+    const readyModulesCount = bonuses.filter((m) => {
+      if (m.status === "preparing") return false;
+      const lessons = Array.isArray(m.lessons) ? m.lessons : [];
+      return lessons.length > 0 || m.status === "ready";
+    }).length;
+    const academyTier = isAdmin || d.hasAcademyVip ? "VIP Premium" : "Basic";
+
+    const desktopVer = d.releases?.latest ? `v${d.releases.latest}` : "Terbaru";
+    const androidVer = d.releases?.android?.version ? `v${d.releases.android.version}` : "Terbaru";
+
+    // Calculate onboarding readiness progress
+    const usedDevices = activeLicenses.reduce((sum, l) => sum + (Number(l.usedDevices) || 0), 0);
+    let completedSteps = 0;
+    if (hasLicense) completedSteps += 1;
+    if (usedDevices > 0 || isAdmin) completedSteps += 1;
+    const completedLessons = Array.isArray(d.academyState?.completedLessons) ? d.academyState.completedLessons.length : 0;
+    if (completedLessons > 0) completedSteps += 1;
+    const progressPct = Math.round((completedSteps / 3) * 100);
+
+    const maskedPrimaryKey = primaryLic?.key
+      ? `${primaryLic.key.slice(0, 9)}••••••${primaryLic.key.slice(-4)}`
+      : "";
+
+    const waRaw = String(d.paymentInfo?.adminWhatsapp || "").replace(/[^0-9]/g, "");
+    const waUrl = waRaw ? `https://wa.me/${waRaw}?text=${encodeURIComponent("Halo Admin Arva Nexmus, saya butuh bantuan aktivasi/penggunaan.")}` : "";
+
+    const primaryHeroCta = !hasLicense
+      ? openOrder
+        ? `<button type="button" class="wl-btn-glow" data-nav="my-licenses">Lihat Status Pesanan →</button>`
+        : `<button type="button" class="wl-btn-glow" data-nav="my-licenses">Aktifkan / Beli Lisensi →</button>`
+      : usedDevices === 0
+        ? `<button type="button" class="wl-btn-glow" data-nav="install">Unduh Aplikasi Sekarang →</button>`
+        : `<button type="button" class="wl-btn-glow" data-nav="bonuses">Buka Nexmus Academy →</button>`;
+
+    root.innerHTML = `
+      <!-- FUTURISTIC WELCOME HERO -->
+      <section class="wl-hero" aria-label="Selamat datang di Arva Nexmus">
+        <div class="wl-hero-copy">
+          <div class="wl-eyebrow">
+            <span class="wl-pulse-dot" aria-hidden="true"></span>
+            <span>Onboarding Member · Arva Nexmus</span>
+          </div>
+          <h2 class="wl-hero-title">Selamat datang, ${esc(displayName)}</h2>
+          <p class="wl-hero-sub">
+            Ikuti 4 langkah singkat di bawah ini untuk mengambil kunci lisensi, memasang aplikasi di Windows atau Android, serta memahami alur lengkap pengelolaan banyak akun Muse secara rapi dan terpisah.
+          </p>
+          <div class="wl-hero-actions">
+            ${primaryHeroCta}
+            ${
+              hasLicense
+                ? `<button type="button" class="wl-btn-glass" data-nav="my-licenses">Lihat Kunci Lisensi</button>
+                   <button type="button" class="wl-btn-glass" data-nav="bonuses">Panduan Video</button>`
+                : `<button type="button" class="wl-btn-glass" data-nav="settings">Pengaturan Akun</button>`
+            }
+          </div>
+        </div>
+
+        <aside class="wl-hero-status" aria-label="Ringkasan status akun">
+          <div class="wl-stat-head">
+            <span>Kesiapan Setup Anda</span>
+            <span style="color:#67e8f9;">${completedSteps}/3 inti</span>
+          </div>
+          <div class="wl-progress-track" aria-hidden="true">
+            <div class="wl-progress-fill" style="width:${Math.max(12, progressPct)}%"></div>
+          </div>
+          <div class="wl-stat-rows">
+            <div class="wl-stat-row">
+              <span>Status Lisensi</span>
+              <strong style="color:${hasLicense ? "#34d399" : "#fbbf24"};">${
+                isAdmin ? "Administrator" : activeLicenses.length ? `Aktif (${activeLicenses.length})` : openOrder ? "Menunggu Proses" : "Belum Aktif"
+              }</strong>
+            </div>
+            <div class="wl-stat-row">
+              <span>Perangkat Teraktivasi</span>
+              <strong>${usedDevices > 0 ? `${usedDevices} perangkat` : "Belum diaktivasi"}</strong>
+            </div>
+            <div class="wl-stat-row">
+              <span>Akses Nexmus Academy</span>
+              <strong>${hasLicense ? esc(academyTier) : "Terkunci (Butuh Lisensi)"}</strong>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- 4-STEP INTERACTIVE ROADMAP -->
+      <div class="wl-section-head">
+        <div>
+          <h3>Alur Mulai Cepat (4 Langkah Praktis)</h3>
+          <p>Kerjakan berurutan dari langkah 01 sampai 04 agar semua akses &amp; perangkat Anda siap dalam 5 menit.</p>
+        </div>
+      </div>
+
+      <div class="wl-steps-grid">
+        <!-- STEP 01: LISENSI -->
+        <article class="wl-step-card ${hasLicense ? "is-done" : ""}">
+          <div class="wl-step-top">
+            <span class="wl-step-num">01</span>
+            <span class="wl-pill ${hasLicense ? "is-ok" : "is-warn"}">${hasLicense ? "✓ Lisensi Aktif" : openOrder ? "Sedang Diproses" : "Langkah Wajib"}</span>
+          </div>
+          <h4 class="wl-step-title">Ambil &amp; Salin Kunci Lisensi</h4>
+          <p class="wl-step-desc">
+            ${
+              hasLicense
+                ? "Lisensi Anda sudah aktif. Salin kunci lisensi di bawah ini untuk dimasukkan saat pertama kali membuka aplikasi Arva Nexmus di Windows atau Android."
+                : "Selesaikan pembelian atau verifikasi pesanan lisensi terlebih dahulu untuk membuka akses aplikasi Desktop/Android dan Nexmus Academy."
+            }
+          </p>
+          ${
+            maskedPrimaryKey
+              ? `<div class="wl-key-chip">
+                   <span>${esc(maskedPrimaryKey)}</span>
+                   <button type="button" class="btn btn-secondary btn-xs" id="btnWlCopyKey" data-key="${esc(primaryLic.key)}">Salin Kunci</button>
+                 </div>`
+              : ""
+          }
+          <div class="wl-step-foot">
+            <button type="button" class="btn btn-primary btn-sm" data-nav="my-licenses">${hasLicense ? "Kelola Produk & Lisensi" : "Beli / Cek Pesanan"}</button>
+          </div>
+        </article>
+
+        <!-- STEP 02: INSTALASI -->
+        <article class="wl-step-card ${usedDevices > 0 ? "is-done" : ""}">
+          <div class="wl-step-top">
+            <span class="wl-step-num">02</span>
+            <span class="wl-pill ${usedDevices > 0 ? "is-ok" : hasLicense ? "is-next" : "is-opt"}">${
+              usedDevices > 0 ? "✓ Perangkat Aktif" : hasLicense ? "Langkah Berikutnya" : "Setelah Langkah 01"
+            }</span>
+          </div>
+          <h4 class="wl-step-title">Pasang Aplikasi di Windows atau Android</h4>
+          <p class="wl-step-desc">
+            Arva Nexmus dijalankan langsung melalui aplikasi <strong>Windows Desktop (${esc(desktopVer)})</strong> atau <strong>Android (${esc(androidVer)})</strong> — bukan di browser web — agar setiap akun Muse terisolasi aman, ringan, dan bebas bentrok.
+          </p>
+          <div class="wl-step-foot">
+            <button type="button" class="btn ${hasLicense ? "btn-primary" : "btn-secondary"} btn-sm" data-nav="install" ${hasLicense ? "" : "disabled"}>Buka Pusat Instalasi</button>
+          </div>
+        </article>
+
+        <!-- STEP 03: NEXMUS ACADEMY -->
+        <article class="wl-step-card ${completedLessons > 0 ? "is-done" : ""}">
+          <div class="wl-step-top">
+            <span class="wl-step-num">03</span>
+            <span class="wl-pill ${completedLessons > 0 ? "is-ok" : hasLicense ? "is-next" : "is-opt"}">${
+              completedLessons > 0 ? `✓ ${completedLessons} materi selesai` : `${readyModulesCount} modul siap dipelajari`
+            }</span>
+          </div>
+          <h4 class="wl-step-title">Pelajari Panduan di Nexmus Academy</h4>
+          <p class="wl-step-desc">
+            Tonton panduan singkat (3–5 menit/video) mulai dari aktivasi lisensi, pengaturan koneksi VPS anti-bocor IP, membuat banyak akun Muse terisolasi, hingga produksi cepat di NexPool.
+          </p>
+          <div class="wl-step-foot">
+            <button type="button" class="btn ${hasLicense ? "btn-primary" : "btn-secondary"} btn-sm" data-nav="bonuses" ${hasLicense ? "" : "disabled"}>Mulai Belajar di Academy</button>
+          </div>
+        </article>
+
+        <!-- STEP 04: AFFILIATE & UPGRADE -->
+        <article class="wl-step-card">
+          <div class="wl-step-top">
+            <span class="wl-step-num">04</span>
+            <span class="wl-pill is-opt">Opsional · Bonus</span>
+          </div>
+          <h4 class="wl-step-title">Komisi Affiliate 30% &amp; Akses VIP</h4>
+          <p class="wl-step-desc">
+            Bagikan link referral pribadi Anda untuk mendapatkan <strong>komisi 30%</strong> dari setiap pembelian lisensi. Anda juga bisa membuka seluruh modul lanjutan lewat akses <strong>VIP Premium Academy</strong>.
+          </p>
+          <div class="wl-step-foot">
+            <button type="button" class="btn btn-secondary btn-sm" data-nav="affiliate" ${hasLicense ? "" : "disabled"}>Buka Program Affiliate</button>
+            ${hasLicense && !d.hasAcademyVip && !isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="bonuses">Lihat Akses VIP</button>` : ""}
+          </div>
+        </article>
+      </div>
+
+      <!-- BOTTOM: FAQ PEMULA & BANTUAN -->
+      <div class="wl-bottom-grid">
+        <section class="wl-box" aria-label="Pertanyaan yang sering diajukan">
+          <h3>Pertanyaan Cepat Pengguna Baru</h3>
+          <div class="wl-faq-list">
+            <details class="wl-faq-item">
+              <summary>Kenapa Arva Nexmus dipakai lewat aplikasi Desktop / Android, bukan di browser web?</summary>
+              <p>Aplikasi Desktop &amp; Android menyediakan sesi browser terisolasi per akun langsung di perangkat Anda, sehingga performa jauh lebih ringan, sesi tidak mudah logout, dan koneksi VPS/proxy lebih stabil.</p>
+            </details>
+            <details class="wl-faq-item">
+              <summary>Bagaimana jika muncul peringatan Windows SmartScreen atau Play Protect saat instalasi?</summary>
+              <p>Itu notifikasi wajar untuk aplikasi baru yang diunduh langsung dari situs resmi. Di Windows klik <strong>More info → Run anyway</strong>; di Android pilih <strong>Tetap instal</strong>. Panduan visualnya juga tersedia di Pusat Instalasi.</p>
+            </details>
+            <details class="wl-faq-item">
+              <summary>Apa yang perlu disiapkan sebelum membuka akun Muse di aplikasi?</summary>
+              <p>Siapkan <strong>Kunci Lisensi aktif</strong> dari menu <em>Produk &amp; Lisensi</em> dan <strong>koneksi VPS / Proxy (US)</strong>. Semua langkah pengaturannya sudah dibahas tuntas di <em>Nexmus Academy</em>.</p>
+            </details>
+          </div>
+        </section>
+
+        <section class="wl-box wl-help-box" aria-label="Bantuan dan pintasan">
+          <div>
+            <h3>Butuh Bantuan atau Tambah Lisensi?</h3>
+            <p>
+              Jika mengalami kendala saat aktivasi, instalasi, atau membutuhkan tambahan lisensi perangkat untuk tim Anda, gunakan pintasan cepat di bawah ini.
+            </p>
+          </div>
+          <div class="wl-quick-links">
+            ${
+              waUrl
+                ? `<a class="btn btn-primary btn-sm" href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" style="text-align:center; justify-content:center;">Hubungi Admin via WhatsApp</a>`
+                : ""
+            }
+            ${
+              hasLicense
+                ? `<button type="button" class="btn btn-secondary btn-sm" data-nav="buy-license" style="justify-content:center;">Tambah / Beli Lisensi Baru</button>`
+                : ""
+            }
+            <button type="button" class="btn btn-ghost btn-sm" data-nav="settings" style="justify-content:center;">Pengaturan Akun &amp; Tema</button>
+          </div>
+        </section>
+      </div>
+    `;
+
+    root.querySelector("#btnWlCopyKey")?.addEventListener("click", async (ev) => {
+      const k = ev.currentTarget.dataset.key || "";
+      if (!k) return;
+      try {
+        await navigator.clipboard.writeText(k);
+        notify("Kunci lisensi berhasil disalin!", "success");
+      } catch {
+        notify("Gagal menyalin otomatis. Buka menu Produk & Lisensi untuk menyalin manual.", "info");
+      }
+    });
+  }
+
   function renderMemberDashboard(d) {
     portalState.dashboard = d;
     const isAdmin = d.user?.role === "admin";
@@ -763,7 +1005,7 @@
     ).length;
 
     const isRestricted = !isAdmin && !activeLicenses.length;
-    const allowedPages = isRestricted ? ["my-licenses", "settings"] : null;
+    const allowedPages = isRestricted ? ["welcome", "my-licenses", "settings"] : null;
     window.__arvaMemberAccess = {
       restricted: isRestricted,
       allowedPages: allowedPages || [],
@@ -784,24 +1026,24 @@
       activeHash === "admin-orders" || activeHash === "admin-portal" || activeHash === "admin-affiliate";
     $("sidebarFooterConn")?.classList.toggle("hidden", !isAdmin || onAdminPage);
 
-    // Auto-open Member Area for regular customers (honor valid deep-link hash like #bonuses or #bonuses/mod/lsn)
+    // Auto-open Welcome Onboarding page for regular customers (honor valid deep-link hash like #bonuses or #install)
     const currentHash = window.location.hash.replace(/^#/, "");
     const baseHash = currentHash.split("/")[0];
-    const validMemberPages = ["my-licenses", "buy-license", "bonuses", "affiliate", "install", "backup", "settings"];
+    const validMemberPages = ["welcome", "my-licenses", "buy-license", "bonuses", "affiliate", "install", "backup", "settings"];
     if (!portalState.initializedDefaultTab) {
       portalState.initializedDefaultTab = true;
       if (!isAdmin) {
         const target = isRestricted
-          ? baseHash === "settings"
-            ? "settings"
-            : "my-licenses"
+          ? allowedPages.includes(baseHash)
+            ? baseHash
+            : "welcome"
           : validMemberPages.includes(baseHash)
             ? baseHash
-            : "my-licenses";
+            : "welcome";
         goToPage(target, { silent: true });
       }
     } else if (isRestricted && baseHash && !allowedPages.includes(baseHash)) {
-      goToPage("my-licenses", { silent: true });
+      goToPage("welcome", { silent: true });
     }
 
     // Sidebar badges
@@ -817,7 +1059,8 @@
       histBadge.classList.toggle("hidden", openOrderCount === 0);
     }
 
-    // Render Produk & Lisensi
+    // Render Welcome Onboarding + Produk & Lisensi
+    renderMemberWelcome(d);
     renderMemberHero(d);
     renderMemberLicensesSection(d);
     renderMemberAppsAndInstallHub(d);

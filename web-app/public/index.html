@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="/affiliate.css?v=30" />
     <link rel="stylesheet" href="/admin-affiliate.css?v=31" />
     <link rel="stylesheet" href="/academy.css?v=36" />
+    <link rel="stylesheet" href="/welcome.css?v=1" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
@@ -64,6 +65,14 @@
         <nav class="sidebar-nav">
           <div class="nav-group">
             <span class="nav-group-label">Area Member</span>
+            <button type="button" class="nav-item" data-nav="welcome" id="navWelcomeBtn">
+              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+              </svg>
+              <span class="nav-label">Mulai di Sini</span>
+            </button>
+
             <button type="button" class="nav-item" data-nav="my-licenses">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="7.5" cy="15.5" r="5.5" />
@@ -1094,6 +1103,11 @@
             </div>
           </section>
 
+          <!-- ==================== MEMBER PAGE 0: WELCOME / ONBOARDING ==================== -->
+          <section class="page" id="page-welcome" data-page="welcome">
+            <div id="memberWelcomeRoot" class="wl-root"></div>
+          </section>
+
           <!-- ==================== MEMBER PAGE 1: PRODUK & LISENSI ==================== -->
           <section class="page" id="page-my-licenses" data-page="my-licenses">
             <div class="portal-stack">
@@ -1908,8 +1922,8 @@
     <dialog id="lrMobileModal" class="lr-modal-dialog" aria-label="Daftar materi modul"></dialog>
 
     <script src="/qr.js"></script>
-    <script src="/app.js?v=35"></script>
-    <script src="/portal.js?v=37"></script>
+    <script src="/app.js?v=36"></script>
+    <script src="/portal.js?v=38"></script>
     <script src="/academy.js?v=38"></script>
     <script src="/admin-portal.js?v=34"></script>
     <script src="/affiliate.js?v=34"></script>
