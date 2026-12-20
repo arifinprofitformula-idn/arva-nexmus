@@ -4,6 +4,7 @@ npm-debug.log*
 
 # Sensitive runtime data (credentials, accounts, activity logs, licenses)
 web-app/data/
+web-app/public/uploads/
 desktop-app/Arva-Nexmus-data/
 desktop-app/dist/
 desktop-app/release/

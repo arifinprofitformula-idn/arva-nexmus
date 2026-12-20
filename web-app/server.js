@@ -1712,6 +1712,42 @@ app.post("/api/member/bonuses/:id/toggle-complete", (req, res) => {
 
 // ==================== ADMIN ORDERS & PORTAL CONFIG APIs ====================
 
+app.post("/api/admin/bonuses/upload-image", requireAdmin, (req, res) => {
+  try {
+    const dataUrl = String(req.body?.dataUrl || "").trim();
+    const match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
+    if (!match) {
+      return res.status(400).json({
+        ok: false,
+        message: "Format gambar tidak didukung. Gunakan PNG, JPG, WebP, atau GIF.",
+      });
+    }
+    const rawExt = match[1].toLowerCase();
+    const ext = rawExt === "jpeg" ? "jpg" : rawExt;
+    const buf = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+    if (!buf.length || buf.length > 4 * 1024 * 1024) {
+      return res.status(400).json({
+        ok: false,
+        message: "Ukuran gambar maksimal 4 MB.",
+      });
+    }
+    const uploadDir = path.join(__dirname, "public", "uploads", "academy");
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const fileName = `cover_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+    fs.writeFileSync(path.join(uploadDir, fileName), buf);
+    res.json({
+      ok: true,
+      url: `/uploads/academy/${fileName}`,
+      sizeBytes: buf.length,
+    });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      message: `Gagal mengunggah gambar: ${String(err?.message || err)}`,
+    });
+  }
+});
+
 app.post("/api/admin/bonuses", requireAdmin, (req, res) => {
   const result = orderStore.createBonusModule(req.body || {});
   res.json(result);

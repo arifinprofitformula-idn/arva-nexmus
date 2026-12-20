@@ -247,6 +247,13 @@
     }
   }
 
+  function validThumbnailUrl(v) {
+    const s = String(v || "").trim();
+    if (!s) return true;
+    if (/^\/uploads\/[a-zA-Z0-9._\/-]+$/.test(s)) return true;
+    return validHttpsUrl(s);
+  }
+
   // ==================== PART 1: ACADEMY CATALOG & ADMIN ====================
 
   function getEffectiveContext() {
@@ -807,8 +814,23 @@
         <details ${d.thumbnailUrl ? "open" : ""}>
           <summary>Sampul khusus <span style="font-weight:400; color:var(--ac-sub);">· Opsional</span></summary>
           <div class="ac-field" style="margin-top:8px;">
-            <label for="acModThumb">Tautan gambar</label>
-            <input id="acModThumb" type="url" value="${esc(d.thumbnailUrl)}" placeholder="https://..." />
+            ${
+              d.thumbnailUrl
+                ? `<div style="position:relative; margin-bottom:10px; border-radius:10px; overflow:hidden; border:1px solid var(--ac-border); background:var(--ac-soft);">
+                     <img src="${esc(d.thumbnailUrl)}" alt="Preview sampul" style="display:block; width:100%; max-height:170px; object-fit:cover;" />
+                     <button type="button" id="btnAcModThumbClear" class="ac-btn ac-btn-ghost" style="position:absolute; top:8px; right:8px; background:rgba(15,23,42,0.72); color:#fff; border:none; padding:4px 10px; font-size:12px;">Hapus gambar</button>
+                   </div>`
+                : ""
+            }
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <button type="button" id="btnAcModThumbUpload" class="ac-btn ac-btn-secondary" ${ac.uploadingThumb ? "disabled" : ""}>
+                ${ac.uploadingThumb ? "Mengunggah…" : "📤 Upload gambar dari PC"}
+              </button>
+              <input id="acModThumbFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+              <span style="font-size:11.5px; color:var(--ac-sub);">PNG / JPG / WebP · maks 4 MB</span>
+            </div>
+            <label for="acModThumb">Tautan gambar (URL atau hasil upload)</label>
+            <input id="acModThumb" type="text" value="${esc(d.thumbnailUrl)}" placeholder="https://... atau klik Upload gambar di atas" />
           </div>
         </details>
         ${
@@ -994,10 +1016,10 @@
       renderModuleDrawer();
       return showDrawerErr("Isi judul modul.", "acModTitle");
     }
-    if (d.thumbnailUrl.trim() && !validHttpsUrl(d.thumbnailUrl)) {
+    if (d.thumbnailUrl.trim() && !validThumbnailUrl(d.thumbnailUrl)) {
       ac.editTab = "Detail";
       renderModuleDrawer();
-      return showDrawerErr("Periksa tautan sampul khusus (harus https://).", "acModThumb");
+      return showDrawerErr("Periksa tautan sampul khusus (harus https:// atau hasil upload gambar).", "acModThumb");
     }
     for (let i = 0; i < d.lessons.length; i++) {
       if (!validateLessonItem(i)) return;
@@ -2263,8 +2285,47 @@
       }
     });
 
-    // Playback speed change
-    document.addEventListener("change", (e) => {
+    // Playback speed change & thumbnail file upload
+    document.addEventListener("change", async (e) => {
+      if (e.target.id === "acModThumbFile") {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file || ac.drawerKind !== "module" || !ac.draft) return;
+        if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type || "")) {
+          return showDrawerErr("Format file harus PNG, JPG, WebP, atau GIF.", "acModThumb");
+        }
+        if (file.size > 4 * 1024 * 1024) {
+          return showDrawerErr("Ukuran gambar maksimal 4 MB.", "acModThumb");
+        }
+        ac.uploadingThumb = true;
+        renderModuleDrawer();
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.readAsDataURL(file);
+          });
+          const res = await fetch("/api/admin/bonuses/upload-image", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ dataUrl, fileName: file.name }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.ok || !data?.url) {
+            throw new Error(data?.message || "Gagal mengunggah gambar sampul.");
+          }
+          ac.draft.thumbnailUrl = data.url;
+          notify("Gambar sampul berhasil diunggah!", "success");
+        } catch (err) {
+          showDrawerErr(String(err?.message || "Gagal mengunggah gambar."), "acModThumb");
+        } finally {
+          ac.uploadingThumb = false;
+          renderModuleDrawer();
+        }
+        return;
+      }
       if (e.target.id === "lrSpeedSel") {
         ac.speed = Number(e.target.value) || 1;
         ac.activePlayer?.setPlaybackRate(ac.speed);
@@ -2365,6 +2426,17 @@
       }
       if (target.closest("#btnAcSaveMod")) {
         await saveModuleDrawer();
+        return;
+      }
+      if (target.closest("#btnAcModThumbUpload")) {
+        $("acModThumbFile")?.click();
+        return;
+      }
+      if (target.closest("#btnAcModThumbClear")) {
+        if (ac.draft) {
+          ac.draft.thumbnailUrl = "";
+          renderModuleDrawer();
+        }
         return;
       }
       if (target.closest("#btnAcDeleteMod")) {
