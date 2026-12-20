@@ -751,246 +751,660 @@
     }
   }
 
-  function renderMemberWelcome(d) {
-    const root = $("memberWelcomeRoot");
-    if (!root || !d) return;
+  /* =====================================================================
+     MULAI DI SINI — persiapan awal member (Lisensi → Pasang → Aktivasi)
+     Sumber status: /api/member/dashboard (lisensi, perangkat, rilis, Academy).
+     Progres dihitung per tujuan (lisensi + platform). Unduh / salin kunci
+     tidak pernah menambah progres; hanya konfirmasi pemasangan (lokal, ID
+     nonrahasia) dan perangkat aktif dari server yang menggerakkannya.
+     ===================================================================== */
+  const WL_PLATFORMS = {
+    windows: { label: "Windows", installTab: "windows" },
+    android: { label: "Android", installTab: "android-apk" },
+  };
 
+  const WL_ICONS = {
+    win: "M3 4l18-2v20L3 20ZM11 3v18M3 12h18",
+    phone: "M6 2h12v20H6zM11 19h2",
+    download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+    copy: "M9 8h12v13H9zM15 5V3H3v12h3",
+    arrow: "M4 12h16m-6-6 6 6-6 6",
+    right: "M9 6l6 6-6 6",
+    tick: "M5 12l5 5L20 6",
+    book: "M4 19V5q0-2 2-2h14v14H6a2 2 0 0 0 0 4h14M18 17v4M8 7h8",
+    play: "M8 5v14l11-7z",
+    share: "M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 11l7-5M8 13l7 5",
+    gem: "M6 4h12l4 6-10 11L2 10zM2 10h20M9 4l-2 6 5 11 5-11-2-6",
+    refresh: "M3 4v6h6M4 9a9 9 0 1 1 1 9",
+  };
+
+  function wlIcon(name) {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${WL_ICONS[name] || ""}"/></svg>`;
+  }
+
+  const wlState = {
+    status: "loading", // loading | error | ready
+    errorMsg: "",
+    licenseId: null,
+    platform: null,
+    view: null, // null = langkah berikutnya; 1..3 = langkah dibuka kembali; 4 = siap
+    feedback: "",
+    feedbackKind: "info",
+    checking: false,
+    focusTask: false,
+    userId: "",
+  };
+
+  /* ---- Penyimpanan lokal: hanya ID nonrahasia, per member ---- */
+  function wlStoreGet(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+  function wlStoreSet(key, value) {
+    try {
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+    } catch {
+      /* penyimpanan tidak tersedia: abaikan */
+    }
+  }
+  const wlInstallKey = (uid, licId, platform) => `arva.wl.installed.${uid}.${licId}.${platform}`;
+  const wlSelectionKey = (uid) => `arva.wl.selection.${uid}`;
+
+  function wlIsExpired(lic) {
+    if (!lic?.expiresAt) return false;
+    const t = new Date(lic.expiresAt).getTime();
+    return Number.isFinite(t) && t < Date.now();
+  }
+
+  function wlDevicePlatform(dev) {
+    return /android/i.test(String(dev?.platform || "")) ? "android" : "windows";
+  }
+
+  function wlLicensePlatforms(lic) {
+    return lic?.includeAndroid ? ["windows", "android"] : ["windows"];
+  }
+
+  function wlDeviceActive(lic, platform) {
+    return (Array.isArray(lic?.devices) ? lic.devices : []).some((dev) => wlDevicePlatform(dev) === platform);
+  }
+
+  function wlStageFor(uid, lic, platform) {
+    if (!lic) return 0;
+    if (wlDeviceActive(lic, platform)) return 3;
+    return wlStoreGet(wlInstallKey(uid, lic.id, platform)) === "1" ? 2 : 1;
+  }
+
+  function wlFirstGuide(d) {
+    const mods = Array.isArray(d.catalog?.bonuses) ? d.catalog.bonuses : [];
+    for (const mod of mods) {
+      if (mod.locked || mod.isPreparing || mod.status === "preparing") continue;
+      const lessons = Array.isArray(mod.lessons) ? mod.lessons : [];
+      for (const lesson of lessons) {
+        if (lesson.locked) continue;
+        const hasVideo = Boolean(lesson.videoUrl);
+        if (hasVideo || lesson.contentText) {
+          return { modId: mod.id, lessonId: lesson.id, title: lesson.title || mod.title, duration: lesson.duration || "", hasVideo };
+        }
+      }
+    }
+    return null;
+  }
+
+  function wlBuildModel(d) {
     const user = d.user || {};
+    const uid = String(user.id || "");
     const isAdmin = user.role === "admin";
-    const displayName = user.name || (user.email ? user.email.split("@")[0] : "Member");
-    const licenses = Array.isArray(d.licenses) ? d.licenses : [];
-    const activeLicenses = licenses.filter((l) => l.active);
-    const hasLicense = isAdmin || activeLicenses.length > 0;
-    const primaryLic = activeLicenses[0] || licenses[0] || null;
+    const all = Array.isArray(d.licenses) ? d.licenses : [];
+    const active = all.filter((l) => l.active && !wlIsExpired(l));
     const orders = Array.isArray(d.orders) ? d.orders : [];
     const openOrder = getOpenOrder(orders);
+    const meta = resolveReleasesMeta(d);
 
-    const bonuses = Array.isArray(d.catalog?.bonuses) ? d.catalog.bonuses : [];
-    const readyModulesCount = bonuses.filter((m) => {
-      if (m.status === "preparing") return false;
-      const lessons = Array.isArray(m.lessons) ? m.lessons : [];
-      return lessons.length > 0 || m.status === "ready";
-    }).length;
-    const academyTier = isAdmin || d.hasAcademyVip ? "VIP Premium" : "Basic";
+    // Lisensi tujuan: pilihan pengguna → tersimpan → lisensi yang masih perlu dikerjakan
+    let stored = null;
+    try {
+      stored = JSON.parse(wlStoreGet(wlSelectionKey(uid)) || "null");
+    } catch {
+      stored = null;
+    }
+    const pickLic = (id) => active.find((l) => l.id === id) || null;
+    let lic =
+      pickLic(wlState.licenseId) ||
+      pickLic(stored?.licenseId) ||
+      active.find((l) => wlLicensePlatforms(l).some((p) => wlStageFor(uid, l, p) < 3)) ||
+      active[0] ||
+      null;
 
-    const desktopVer = d.releases?.latest ? `v${d.releases.latest}` : "Terbaru";
-    const androidVer = d.releases?.android?.version ? `v${d.releases.android.version}` : "Terbaru";
+    const platforms = lic ? wlLicensePlatforms(lic) : [];
+    let platform = null;
+    if (lic) {
+      const prefer = (p) => (platforms.includes(p) ? p : null);
+      const uaDefault = /android/i.test(navigator.userAgent || "") ? "android" : "windows";
+      platform = prefer(wlState.platform) || prefer(stored?.platform) || prefer(uaDefault) || platforms[0];
+    }
 
-    // Calculate onboarding readiness progress
-    const usedDevices = activeLicenses.reduce((sum, l) => sum + (Number(l.usedDevices) || 0), 0);
-    let completedSteps = 0;
-    if (hasLicense) completedSteps += 1;
-    if (usedDevices > 0 || isAdmin) completedSteps += 1;
-    const completedLessons = Array.isArray(d.academyState?.completedLessons) ? d.academyState.completedLessons.length : 0;
-    if (completedLessons > 0) completedSteps += 1;
-    const progressPct = Math.round((completedSteps / 3) * 100);
-
-    const maskedPrimaryKey = primaryLic?.key
-      ? `${primaryLic.key.slice(0, 9)}••••••${primaryLic.key.slice(-4)}`
-      : "";
+    const stage = lic ? wlStageFor(uid, lic, platform) : 0;
+    const used = lic && Array.isArray(lic.devices) ? lic.devices.length : 0;
+    const max = lic ? Number(lic.maxDevices) || 0 : 0;
 
     const waRaw = String(d.paymentInfo?.adminWhatsapp || "").replace(/[^0-9]/g, "");
-    const waUrl = waRaw ? `https://wa.me/${waRaw}?text=${encodeURIComponent("Halo Admin Arva Nexmus, saya butuh bantuan aktivasi/penggunaan.")}` : "";
+    return {
+      d,
+      uid,
+      isAdmin,
+      name: user.name || (user.email ? user.email.split("@")[0] : "Member"),
+      all,
+      active,
+      lic,
+      platform,
+      platforms,
+      stage,
+      used,
+      max,
+      quotaFull: Boolean(lic) && stage < 3 && max > 0 && used >= max,
+      openOrder,
+      revoked: !active.length && all.length > 0,
+      meta,
+      guide: wlFirstGuide(d),
+      restricted: Boolean(window.__arvaMemberAccess?.restricted),
+      waUrl: waRaw ? `https://wa.me/${waRaw}?text=${encodeURIComponent("Halo, saya butuh bantuan memulai Arva Nexmus.")}` : "",
+    };
+  }
 
-    const primaryHeroCta = !hasLicense
-      ? openOrder
-        ? `<button type="button" class="wl-btn-glow" data-nav="my-licenses">Lihat Status Pesanan →</button>`
-        : `<button type="button" class="wl-btn-glow" data-nav="my-licenses">Aktifkan / Beli Lisensi →</button>`
-      : usedDevices === 0
-        ? `<button type="button" class="wl-btn-glow" data-nav="install">Unduh Aplikasi Sekarang →</button>`
-        : `<button type="button" class="wl-btn-glow" data-nav="bonuses">Buka Nexmus Academy →</button>`;
+  const wlTarget = (stage) => (stage >= 3 ? 4 : stage + 1);
 
-    root.innerHTML = `
-      <!-- FUTURISTIC WELCOME HERO -->
-      <section class="wl-hero" aria-label="Selamat datang di Arva Nexmus">
-        <div class="wl-hero-copy">
-          <div class="wl-eyebrow">
-            <span class="wl-pulse-dot" aria-hidden="true"></span>
-            <span>Onboarding Member · Arva Nexmus</span>
-          </div>
-          <h2 class="wl-hero-title">Selamat datang, ${esc(displayName)}</h2>
-          <p class="wl-hero-sub">
-            Ikuti 4 langkah singkat di bawah ini untuk mengambil kunci lisensi, memasang aplikasi di Windows atau Android, serta memahami alur lengkap pengelolaan banyak akun Muse secara rapi dan terpisah.
-          </p>
-          <div class="wl-hero-actions">
-            ${primaryHeroCta}
-            ${
-              hasLicense
-                ? `<button type="button" class="wl-btn-glass" data-nav="my-licenses">Lihat Kunci Lisensi</button>
-                   <button type="button" class="wl-btn-glass" data-nav="bonuses">Panduan Video</button>`
-                : `<button type="button" class="wl-btn-glass" data-nav="settings">Pengaturan Akun</button>`
-            }
-          </div>
+  function wlDownloadFor(m) {
+    const info = m.platform === "android" ? m.meta.android : m.meta.desktop;
+    const allowed = Boolean(m.lic) || m.isAdmin;
+    return {
+      allowed,
+      available: allowed && info.available,
+      href: info.href,
+      fileName: info.fileName,
+      label: `Unduh untuk ${WL_PLATFORMS[m.platform || "windows"].label}`,
+    };
+  }
+
+  /* ---- Potongan tampilan ---- */
+  function wlPickers(m) {
+    const multiLic = m.active.length > 1;
+    const multiPlat = m.platforms.length > 1;
+    if (!multiLic && !multiPlat) return "";
+    let html = '<div class="wl-pickers">';
+    if (multiLic) {
+      const opts = m.active
+        .map((l, i) => {
+          const tail = String(l.key || "").slice(-4);
+          const plat = l.includeAndroid ? "Windows + Android" : "Windows";
+          return `<option value="${esc(l.id)}"${l.id === m.lic.id ? " selected" : ""}>Lisensi ${i + 1} · ${plat}${tail ? ` · …${esc(tail)}` : ""}</option>`;
+        })
+        .join("");
+      html += `<label class="wl-select"><span>Lisensi</span><select data-wl-license>${opts}</select></label>`;
+    }
+    if (multiPlat) {
+      html += `<div class="wl-seg" role="group" aria-label="Pilih perangkat">${m.platforms
+        .map(
+          (p) =>
+            `<button type="button" data-wl-platform="${p}" aria-pressed="${p === m.platform}">${wlIcon(p === "android" ? "phone" : "win")}${WL_PLATFORMS[p].label}</button>`
+        )
+        .join("")}</div>`;
+    }
+    return html + "</div>";
+  }
+
+  function wlKeyRow(m, soft) {
+    const key = m.lic?.key || "";
+    return `
+      <div class="wl-keyrow">
+        <code aria-label="Kunci lisensi tersamarkan">${esc(maskLicenseKey(key))}</code>
+        <button type="button" class="${soft ? "wl-soft" : "wl-mint"}" data-wl-action="copy-key">${wlIcon("copy")}Salin kunci</button>
+      </div>`;
+  }
+
+  function wlFeedback() {
+    return `<div class="wl-feedback is-${wlState.feedbackKind}" role="status" aria-live="polite" data-wl-feedback>${esc(wlState.feedback)}</div>`;
+  }
+
+  function wlHeroContent(m, view) {
+    const device = WL_PLATFORMS[m.platform || "windows"].label;
+    const kicker = `Selamat datang, ${esc(m.name)}`;
+    const head = (title, text) =>
+      `<div class="wl-kicker">${kicker}</div><h2 id="wlTask" tabindex="-1">${esc(title)}</h2><p>${text}</p>`;
+
+    // Belum ada lisensi aktif
+    if (!m.lic) {
+      if (m.isAdmin) {
+        return (
+          head("Akun administrator", "Akun administrator tidak memerlukan lisensi untuk membuka portal. Unduh aplikasi dari Pusat Instalasi.") +
+          `<div class="wl-ctas"><button type="button" class="wl-mint" data-wl-action="install-center">${wlIcon("download")}Buka Pusat Instalasi</button></div>`
+        );
+      }
+      if (m.revoked) {
+        return (
+          head("Akses lisensi dinonaktifkan", "Lisensi Anda sedang tidak aktif atau masa berlakunya telah berakhir. Periksa detailnya, atau hubungi dukungan bila Anda merasa ini keliru.") +
+          `<div class="wl-ctas">
+            <button type="button" class="wl-mint" data-nav="my-licenses">Lihat lisensi${wlIcon("arrow")}</button>
+            ${m.waUrl ? `<a class="wl-soft" href="${esc(m.waUrl)}" target="_blank" rel="noopener noreferrer">Hubungi dukungan</a>` : ""}
+          </div>`
+        );
+      }
+      if (m.openOrder) {
+        const map = {
+          pending_payment: ["Selesaikan pembayaran", "Pesanan Anda sudah dibuat dan menunggu pembayaran. Lisensi aktif setelah pembayaran terkonfirmasi."],
+          awaiting_verification: ["Pembayaran sedang diperiksa", "Kami sedang memeriksa pembayaran Anda. Lisensi aktif setelah pemeriksaan selesai."],
+          needs_followup: ["Pesanan perlu tindak lanjut", "Ada informasi yang perlu dilengkapi pada pesanan Anda. Buka detail pesanan untuk melihat langkahnya."],
+          rejected: ["Pesanan perlu diperbaiki", "Pembayaran belum dapat dikonfirmasi. Buka detail pesanan untuk melihat alasannya."],
+        };
+        const [t, p] = map[m.openOrder.status] || map.pending_payment;
+        return (
+          head(t, p) +
+          `<div class="wl-ctas">
+            <button type="button" class="wl-mint" data-nav="my-licenses">Lihat detail pesanan${wlIcon("arrow")}</button>
+            <a class="wl-soft" href="/checkout">Lihat pilihan lisensi</a>
+          </div>`
+        );
+      }
+      return (
+        head("Pilih lisensi Arva Nexmus", "Lisensi membuka aplikasi Windows atau Android dan panduan Nexmus Academy. Pilih paket yang sesuai kebutuhan Anda.") +
+        `<div class="wl-ctas"><a class="wl-mint" href="/checkout">Lihat pilihan lisensi${wlIcon("arrow")}</a></div>`
+      );
+    }
+
+    const picker = wlPickers(m);
+    const ready = m.stage === 3;
+
+    if (view === 1) {
+      return (
+        head("Lisensi Anda aktif", "Gunakan kunci ini saat membuka Arva Nexmus untuk pertama kali. Jangan bagikan kunci lewat chat atau tangkapan layar.") +
+        picker +
+        wlKeyRow(m, false) +
+        wlFeedback() +
+        `<div class="wl-ctas"><button type="button" class="wl-soft" data-wl-view="${wlTarget(m.stage)}">${m.stage >= 3 ? "Lihat ringkasan" : "Lanjut ke langkah berikutnya"}${wlIcon("arrow")}</button></div>`
+      );
+    }
+
+    if (view === 2) {
+      const dl = wlDownloadFor(m);
+      const text =
+        m.stage === 1
+          ? "Lisensi Anda aktif. Pilih perangkat, lalu unduh aplikasi dari sumber resmi."
+          : ready
+            ? `Perangkat ${device} sudah aktif. Anda masih bisa mengunduh ulang aplikasi bila perlu.`
+            : "Anda sudah memasang aplikasi. Lanjutkan ke aktivasi perangkat.";
+      const downloadBtn = dl.available
+        ? `<a class="${m.stage === 1 ? "wl-mint" : "wl-soft"}" href="${esc(dl.href)}" download="${esc(dl.fileName)}">${wlIcon("download")}${m.stage === 1 ? esc(dl.label) : `Unduh ulang untuk ${device}`}</a>`
+        : `<button type="button" class="${m.stage === 1 ? "wl-mint" : "wl-soft"}" data-wl-action="install-center">${wlIcon("download")}Buka Pusat Instalasi</button>`;
+      const note =
+        m.stage === 1
+          ? dl.available
+            ? `<p class="wl-hint">Setelah memasang, kembali ke sini lalu pilih “Sudah terpasang”.</p>`
+            : `<p class="wl-hint">Tautan langsung belum tersedia. Pilih berkas ${device} di Pusat Instalasi.</p>`
+          : "";
+      let ctas;
+      if (m.stage === 1) {
+        ctas = `${downloadBtn}<button type="button" class="wl-soft" data-wl-action="installed">Sudah terpasang${wlIcon("right")}</button>`;
+      } else {
+        ctas = `<button type="button" class="wl-mint" data-wl-view="${wlTarget(m.stage)}">${ready ? "Lihat ringkasan" : "Lanjut ke aktivasi"}${wlIcon("arrow")}</button>${downloadBtn}`;
+      }
+      return head("Pasang Arva Nexmus", text) + picker + `<div class="wl-ctas">${ctas}</div>` + note;
+    }
+
+    if (view === 3) {
+      const quota = m.quotaFull
+        ? `<div class="wl-alert" role="alert"><strong>Kuota perangkat penuh (${m.used} dari ${m.max}).</strong> Lepas perangkat lama di Produk &amp; Lisensi agar ${esc(device)} ini bisa diaktifkan.<button type="button" class="wl-soft" data-nav="my-licenses">Kelola perangkat${wlIcon("arrow")}</button></div>`
+        : "";
+      return (
+        head("Aktifkan perangkat", `Buka Arva Nexmus di ${esc(device)}, tempel kunci, lalu pilih Aktifkan perangkat. Setelah itu periksa statusnya di sini.`) +
+        picker +
+        wlKeyRow(m, true) +
+        quota +
+        wlFeedback() +
+        `<div class="wl-ctas">
+          <button type="button" class="wl-mint" data-wl-action="check"${wlState.checking ? " disabled" : ""}>${wlState.checking ? "Memeriksa…" : `Periksa status aktivasi${wlIcon("right")}`}</button>
+          <button type="button" class="wl-soft" data-wl-view="2">Kembali ke unduhan</button>
+          <button type="button" class="wl-soft" data-wl-action="not-installed">Belum terpasang</button>
+        </div>`
+      );
+    }
+
+    // view 4 — siap mulai
+    return (
+      head("Anda siap mulai", `Perangkat ${esc(device)} sudah aktif. Buka aplikasi dan pilih Kelola Akun untuk memulai.`) +
+      picker +
+      `<div class="wl-ctas">
+        ${
+          m.guide
+            ? `<button type="button" class="wl-mint" data-wl-action="open-guide">${wlIcon("book")}Buka panduan pertama</button>`
+            : `<button type="button" class="wl-mint" data-nav="my-licenses">Lihat lisensi${wlIcon("arrow")}</button>`
+        }
+        ${m.guide ? `<button type="button" class="wl-soft" data-nav="my-licenses">Lihat lisensi</button>` : ""}
+        <button type="button" class="wl-soft" data-wl-view="2">Pasang ulang</button>
+      </div>`
+    );
+  }
+
+  function wlSteps(m, view) {
+    const device = WL_PLATFORMS[m.platform || "windows"].label;
+    const target = m.lic ? wlTarget(m.stage) : 0;
+    const labels = ["Lisensi aktif", "Pasang aplikasi", "Aktivasi perangkat"];
+    const subs = [
+      m.lic ? "Lihat dan salin kunci" : "Pilih lisensi untuk memulai",
+      m.lic ? (m.stage >= 2 ? `${device} · Sudah terpasang` : `${device} · Unduh aplikasi`) : "Setelah lisensi aktif",
+      m.lic ? (m.stage === 3 ? `${device} · Aktif` : m.stage === 2 ? "Salin kunci dan aktifkan" : "Setelah aplikasi terpasang") : "Setelah aplikasi terpasang",
+    ];
+    return labels
+      .map((label, i) => {
+        const n = i + 1;
+        const done = n <= m.stage;
+        const current = view === n;
+        const locked = n > target;
+        const state = done ? "Selesai" : current ? "Sedang dibuka" : locked ? "Belum tersedia" : "Berikutnya";
+        return `
+          <button type="button" class="wl-step${done ? " is-done" : ""}" data-wl-view="${n}" ${current ? 'aria-current="step"' : ""} ${locked ? "disabled" : ""}>
+            <span class="wl-bubble">${done ? wlIcon("tick") : n}</span>
+            <span class="wl-step-text">${esc(label)}<small>${esc(subs[i])}</small><span class="wl-sr"> — ${state}</span></span>
+            ${locked ? "" : wlIcon("right")}
+          </button>`;
+      })
+      .join("");
+  }
+
+  function wlGuideCard(m) {
+    const g = m.guide;
+    const canOpenAcademy = Boolean(m.lic) || m.isAdmin;
+    const body = g
+      ? `<p>${esc(g.title)}${g.duration ? ` · ${esc(g.duration)}` : ""}</p>
+         <button type="button" class="wl-link" data-wl-action="open-guide">${wlIcon(g.hasVideo ? "play" : "book")}${g.hasVideo ? "Tonton panduan" : "Baca panduan"}</button>`
+      : `<p>Materi pertama belum diterbitkan. Berikut langkah ringkasnya:</p>
+         <ol class="wl-quick">
+           <li>Unduh aplikasi sesuai perangkat dari Pusat Instalasi.</li>
+           <li>Buka aplikasi, tempel kunci lisensi, lalu aktifkan perangkat.</li>
+           <li>Periksa status aktivasi di halaman ini.</li>
+           <li>Buka Kelola Akun di aplikasi untuk menambahkan akun Anda.</li>
+         </ol>
+         ${canOpenAcademy ? `<button type="button" class="wl-link" data-nav="bonuses">Buka Nexmus Academy${wlIcon("arrow")}</button>` : ""}`;
+    return `
+      <section class="wl-box wl-study" aria-labelledby="wlGuideTitle">
+        <div class="wl-siera"><img src="/brand/avatar-siera.webp" alt="" loading="lazy" width="180" height="180"><strong>SIERA</strong></div>
+        <div class="wl-study-body">
+          <div class="wl-kicker wl-kicker-accent">Nexmus Academy</div>
+          <h2 id="wlGuideTitle">Panduan pertama Anda</h2>
+          ${body}
         </div>
+      </section>`;
+  }
 
-        <aside class="wl-hero-status" aria-label="Ringkasan status akun">
-          <div class="wl-stat-head">
-            <span>Kesiapan Setup Anda</span>
-            <span style="color:#67e8f9;">${completedSteps}/3 inti</span>
-          </div>
-          <div class="wl-progress-track" aria-hidden="true">
-            <div class="wl-progress-fill" style="width:${Math.max(12, progressPct)}%"></div>
-          </div>
-          <div class="wl-stat-rows">
-            <div class="wl-stat-row">
-              <span>Status Lisensi</span>
-              <strong style="color:${hasLicense ? "#34d399" : "#fbbf24"};">${
-                isAdmin ? "Administrator" : activeLicenses.length ? `Aktif (${activeLicenses.length})` : openOrder ? "Menunggu Proses" : "Belum Aktif"
-              }</strong>
-            </div>
-            <div class="wl-stat-row">
-              <span>Perangkat Teraktivasi</span>
-              <strong>${usedDevices > 0 ? `${usedDevices} perangkat` : "Belum diaktivasi"}</strong>
-            </div>
-            <div class="wl-stat-row">
-              <span>Akses Nexmus Academy</span>
-              <strong>${hasLicense ? esc(academyTier) : "Terkunci (Butuh Lisensi)"}</strong>
-            </div>
-          </div>
-        </aside>
-      </section>
+  function wlFaqCard(m) {
+    const supportSentence = m.waUrl
+      ? `<a class="wl-inline-link" href="${esc(m.waUrl)}" target="_blank" rel="noopener noreferrer">Hubungi dukungan</a>.`
+      : "Hubungi dukungan resmi.";
+    return `
+      <section class="wl-box wl-faq" aria-labelledby="wlFaqTitle">
+        <h2 id="wlFaqTitle">Bantuan cepat</h2>
+        <details name="wl-faq">
+          <summary>Di mana kunci lisensi saya?</summary>
+          <p>Buka Produk &amp; Lisensi, pilih lisensi yang sesuai dengan perangkat Anda, lalu tekan Salin kunci. Kunci juga bisa disalin dari langkah Lisensi aktif di halaman ini. Jangan kirim kunci lewat chat atau tangkapan layar.</p>
+          ${m.lic ? `<button type="button" class="wl-link" data-nav="my-licenses">Lihat lisensi</button>` : ""}
+        </details>
+        <details name="wl-faq">
+          <summary>Mengapa perangkat belum terdeteksi aktif?</summary>
+          <p>Lisensi aktif berarti akses sudah tersedia, belum berarti perangkat aktif. Buka aplikasi di perangkat tujuan, tempel kunci, lalu pilih Aktifkan perangkat. Setelah itu tekan Periksa status aktivasi. Jika belum terdeteksi, pastikan perangkat terhubung ke internet dan platform yang dipilih sudah benar. ${supportSentence}</p>
+        </details>
+        <details name="wl-faq">
+          <summary>Ada peringatan keamanan saat instalasi?</summary>
+          <p>Hentikan instalasi sejenak. Pastikan berkas diunduh dari portal ini atau Pusat Instalasi resmi, lalu periksa nama penerbit pada peringatan. Jika berbeda atau Anda ragu, jangan lanjutkan. ${supportSentence} Jangan bagikan kunci lisensi, dan biarkan perlindungan perangkat tetap aktif.</p>
+        </details>
+      </section>`;
+  }
 
-      <!-- 4-STEP INTERACTIVE ROADMAP -->
-      <div class="wl-section-head">
-        <div>
-          <h3>Alur Mulai Cepat (4 Langkah Praktis)</h3>
-          <p>Kerjakan berurutan dari langkah 01 sampai 04 agar semua akses &amp; perangkat Anda siap dalam 5 menit.</p>
-        </div>
-      </div>
+  function wlFooter(m) {
+    const items = [];
+    if (!m.restricted) items.push(`<button type="button" data-nav="affiliate">${wlIcon("share")}Affiliate</button>`);
+    if (m.lic && !m.isAdmin && !m.d.hasAcademyVip) items.push(`<button type="button" data-nav="bonuses">${wlIcon("gem")}Academy VIP</button>`);
+    if (!items.length) return "";
+    return `<footer class="wl-foot"><span>Jelajahi juga</span>${items.join("")}</footer>`;
+  }
 
-      <div class="wl-steps-grid">
-        <!-- STEP 01: LISENSI -->
-        <article class="wl-step-card ${hasLicense ? "is-done" : ""}">
-          <div class="wl-step-top">
-            <span class="wl-step-num">01</span>
-            <span class="wl-pill ${hasLicense ? "is-ok" : "is-warn"}">${hasLicense ? "✓ Lisensi Aktif" : openOrder ? "Sedang Diproses" : "Langkah Wajib"}</span>
-          </div>
-          <h4 class="wl-step-title">Ambil &amp; Salin Kunci Lisensi</h4>
-          <p class="wl-step-desc">
-            ${
-              hasLicense
-                ? "Lisensi Anda sudah aktif. Salin kunci lisensi di bawah ini untuk dimasukkan saat pertama kali membuka aplikasi Arva Nexmus di Windows atau Android."
-                : "Selesaikan pembelian atau verifikasi pesanan lisensi terlebih dahulu untuk membuka akses aplikasi Desktop/Android dan Nexmus Academy."
-            }
-          </p>
-          ${
-            maskedPrimaryKey
-              ? `<div class="wl-key-chip">
-                   <span>${esc(maskedPrimaryKey)}</span>
-                   <button type="button" class="btn btn-secondary btn-xs" id="btnWlCopyKey" data-key="${esc(primaryLic.key)}">Salin Kunci</button>
-                 </div>`
+  function wlRender(m) {
+    const root = $("memberWelcomeRoot");
+    if (!root) return;
+    const target = m.lic ? wlTarget(m.stage) : 0;
+    let view = wlState.view == null ? target : Math.min(wlState.view, target);
+    if (m.lic && view < 1) view = target;
+    wlState.view = wlState.view == null ? null : view;
+
+    const hadFocus = root.contains(document.activeElement) ? document.activeElement : null;
+    const focusSig = hadFocus
+      ? hadFocus.dataset.wlAction
+        ? `[data-wl-action="${hadFocus.dataset.wlAction}"]`
+        : hadFocus.dataset.wlView
+          ? `[data-wl-view="${hadFocus.dataset.wlView}"]`
+          : hadFocus.dataset.wlPlatform
+            ? `[data-wl-platform="${hadFocus.dataset.wlPlatform}"]`
+            : hadFocus.hasAttribute("data-wl-license")
+              ? "[data-wl-license]"
               : ""
-          }
-          <div class="wl-step-foot">
-            <button type="button" class="btn btn-primary btn-sm" data-nav="my-licenses">${hasLicense ? "Kelola Produk & Lisensi" : "Beli / Cek Pesanan"}</button>
-          </div>
-        </article>
+      : "";
 
-        <!-- STEP 02: INSTALASI -->
-        <article class="wl-step-card ${usedDevices > 0 ? "is-done" : ""}">
-          <div class="wl-step-top">
-            <span class="wl-step-num">02</span>
-            <span class="wl-pill ${usedDevices > 0 ? "is-ok" : hasLicense ? "is-next" : "is-opt"}">${
-              usedDevices > 0 ? "✓ Perangkat Aktif" : hasLicense ? "Langkah Berikutnya" : "Setelah Langkah 01"
-            }</span>
-          </div>
-          <h4 class="wl-step-title">Pasang Aplikasi di Windows atau Android</h4>
-          <p class="wl-step-desc">
-            Arva Nexmus dijalankan langsung melalui aplikasi <strong>Windows Desktop (${esc(desktopVer)})</strong> atau <strong>Android (${esc(androidVer)})</strong> — bukan di browser web — agar setiap akun Muse terisolasi aman, ringan, dan bebas bentrok.
-          </p>
-          <div class="wl-step-foot">
-            <button type="button" class="btn ${hasLicense ? "btn-primary" : "btn-secondary"} btn-sm" data-nav="install" ${hasLicense ? "" : "disabled"}>Buka Pusat Instalasi</button>
-          </div>
-        </article>
-
-        <!-- STEP 03: NEXMUS ACADEMY -->
-        <article class="wl-step-card ${completedLessons > 0 ? "is-done" : ""}">
-          <div class="wl-step-top">
-            <span class="wl-step-num">03</span>
-            <span class="wl-pill ${completedLessons > 0 ? "is-ok" : hasLicense ? "is-next" : "is-opt"}">${
-              completedLessons > 0 ? `✓ ${completedLessons} materi selesai` : `${readyModulesCount} modul siap dipelajari`
-            }</span>
-          </div>
-          <h4 class="wl-step-title">Pelajari Panduan di Nexmus Academy</h4>
-          <p class="wl-step-desc">
-            Tonton panduan singkat (3–5 menit/video) mulai dari aktivasi lisensi, pengaturan koneksi VPS anti-bocor IP, membuat banyak akun Muse terisolasi, hingga produksi cepat di NexPool.
-          </p>
-          <div class="wl-step-foot">
-            <button type="button" class="btn ${hasLicense ? "btn-primary" : "btn-secondary"} btn-sm" data-nav="bonuses" ${hasLicense ? "" : "disabled"}>Mulai Belajar di Academy</button>
-          </div>
-        </article>
-
-        <!-- STEP 04: AFFILIATE & UPGRADE -->
-        <article class="wl-step-card">
-          <div class="wl-step-top">
-            <span class="wl-step-num">04</span>
-            <span class="wl-pill is-opt">Opsional · Bonus</span>
-          </div>
-          <h4 class="wl-step-title">Komisi Affiliate 30% &amp; Akses VIP</h4>
-          <p class="wl-step-desc">
-            Bagikan link referral pribadi Anda untuk mendapatkan <strong>komisi 30%</strong> dari setiap pembelian lisensi. Anda juga bisa membuka seluruh modul lanjutan lewat akses <strong>VIP Premium Academy</strong>.
-          </p>
-          <div class="wl-step-foot">
-            <button type="button" class="btn btn-secondary btn-sm" data-nav="affiliate" ${hasLicense ? "" : "disabled"}>Buka Program Affiliate</button>
-            ${hasLicense && !d.hasAcademyVip && !isAdmin ? `<button type="button" class="btn btn-ghost btn-sm" data-nav="bonuses">Lihat Akses VIP</button>` : ""}
-          </div>
-        </article>
-      </div>
-
-      <!-- BOTTOM: FAQ PEMULA & BANTUAN -->
-      <div class="wl-bottom-grid">
-        <section class="wl-box" aria-label="Pertanyaan yang sering diajukan">
-          <h3>Pertanyaan Cepat Pengguna Baru</h3>
-          <div class="wl-faq-list">
-            <details class="wl-faq-item">
-              <summary>Kenapa Arva Nexmus dipakai lewat aplikasi Desktop / Android, bukan di browser web?</summary>
-              <p>Aplikasi Desktop &amp; Android menyediakan sesi browser terisolasi per akun langsung di perangkat Anda, sehingga performa jauh lebih ringan, sesi tidak mudah logout, dan koneksi VPS/proxy lebih stabil.</p>
-            </details>
-            <details class="wl-faq-item">
-              <summary>Bagaimana jika muncul peringatan Windows SmartScreen atau Play Protect saat instalasi?</summary>
-              <p>Itu notifikasi wajar untuk aplikasi baru yang diunduh langsung dari situs resmi. Di Windows klik <strong>More info → Run anyway</strong>; di Android pilih <strong>Tetap instal</strong>. Panduan visualnya juga tersedia di Pusat Instalasi.</p>
-            </details>
-            <details class="wl-faq-item">
-              <summary>Apa yang perlu disiapkan sebelum membuka akun Muse di aplikasi?</summary>
-              <p>Siapkan <strong>Kunci Lisensi aktif</strong> dari menu <em>Produk &amp; Lisensi</em> dan <strong>koneksi VPS / Proxy (US)</strong>. Semua langkah pengaturannya sudah dibahas tuntas di <em>Nexmus Academy</em>.</p>
-            </details>
+    const sceneClass = m.platform === "android" ? "wl-scene is-android" : "wl-scene";
+    root.setAttribute("aria-busy", "false");
+    root.innerHTML = `
+      <div class="wl-deck">
+        <section class="wl-hero" aria-labelledby="wlTask">
+          <div class="wl-copy">${wlHeroContent(m, view)}</div>
+          <div class="${sceneClass}" aria-hidden="true">
+            <div class="wl-orbit"></div>
+            <div class="wl-laptop"><div class="wl-screen"><img src="/brand/arva-nexmus-logo-square.png" alt=""></div></div>
+            <div class="wl-phone"><div class="wl-screen"><img src="/brand/arva-nexmus-logo-square.png" alt=""></div></div>
           </div>
         </section>
-
-        <section class="wl-box wl-help-box" aria-label="Bantuan dan pintasan">
-          <div>
-            <h3>Butuh Bantuan atau Tambah Lisensi?</h3>
-            <p>
-              Jika mengalami kendala saat aktivasi, instalasi, atau membutuhkan tambahan lisensi perangkat untuk tim Anda, gunakan pintasan cepat di bawah ini.
-            </p>
-          </div>
-          <div class="wl-quick-links">
-            ${
-              waUrl
-                ? `<a class="btn btn-primary btn-sm" href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" style="text-align:center; justify-content:center;">Hubungi Admin via WhatsApp</a>`
-                : ""
-            }
-            ${
-              hasLicense
-                ? `<button type="button" class="btn btn-secondary btn-sm" data-nav="buy-license" style="justify-content:center;">Tambah / Beli Lisensi Baru</button>`
-                : ""
-            }
-            <button type="button" class="btn btn-ghost btn-sm" data-nav="settings" style="justify-content:center;">Pengaturan Akun &amp; Tema</button>
-          </div>
+        <section class="wl-box wl-track" aria-labelledby="wlTrackTitle">
+          <div class="wl-pair"><h2 id="wlTrackTitle">Persiapan awal</h2><span class="wl-fraction" aria-live="polite">${m.lic ? m.stage : 0} dari 3</span></div>
+          <div class="wl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${m.lic ? m.stage : 0}" aria-label="Progres persiapan awal"><div style="width:${((m.lic ? m.stage : 0) / 3) * 100}%"></div></div>
+          <div class="wl-steps">${wlSteps(m, view)}</div>
         </section>
       </div>
-    `;
+      <div class="wl-support">${wlGuideCard(m)}${wlFaqCard(m)}</div>
+      ${wlFooter(m)}`;
 
-    root.querySelector("#btnWlCopyKey")?.addEventListener("click", async (ev) => {
-      const k = ev.currentTarget.dataset.key || "";
-      if (!k) return;
-      try {
-        await navigator.clipboard.writeText(k);
-        notify("Kunci lisensi berhasil disalin!", "success");
-      } catch {
-        notify("Gagal menyalin otomatis. Buka menu Produk & Lisensi untuk menyalin manual.", "info");
+    if (wlState.focusTask) root.querySelector("#wlTask")?.focus({ preventScroll: true });
+    else if (focusSig) root.querySelector(focusSig)?.focus({ preventScroll: true });
+    wlState.focusTask = false;
+  }
+
+  function wlRenderLoading() {
+    wlState.status = "loading";
+    const root = $("memberWelcomeRoot");
+    if (!root) return;
+    root.setAttribute("aria-busy", "true");
+    root.innerHTML = `
+      <div class="wl-deck">
+        <section class="wl-hero" aria-labelledby="wlTask">
+          <div class="wl-copy" role="status"><div class="wl-kicker">Arva Nexmus</div><h2 id="wlTask">Memuat status Anda…</h2><p>Kami sedang memeriksa lisensi dan perangkat Anda.</p><span class="wl-spinner" aria-hidden="true"></span></div>
+        </section>
+        <section class="wl-box wl-track"><div class="wl-pair"><h2>Persiapan awal</h2><span class="wl-fraction">…</span></div><div class="wl-bar" aria-hidden="true"><div style="width:0"></div></div></section>
+      </div>`;
+  }
+
+  function wlRenderError(message) {
+    wlState.status = "error";
+    const root = $("memberWelcomeRoot");
+    if (!root) return;
+    root.setAttribute("aria-busy", "false");
+    root.innerHTML = `
+      <div class="wl-deck">
+        <section class="wl-hero" aria-labelledby="wlTask">
+          <div class="wl-copy">
+            <div class="wl-kicker">Arva Nexmus</div>
+            <h2 id="wlTask" tabindex="-1">Status belum bisa dimuat</h2>
+            <p>Kami belum bisa memeriksa lisensi dan perangkat Anda. Ini bukan berarti lisensi Anda belum ada. Periksa koneksi internet, lalu coba lagi.</p>
+            <div class="wl-ctas"><button type="button" class="wl-mint" data-wl-action="retry">${wlIcon("refresh")}Coba lagi</button></div>
+            ${message ? `<p class="wl-hint">${esc(message)}</p>` : ""}
+          </div>
+        </section>
+        <section class="wl-box wl-track"><div class="wl-pair"><h2>Persiapan awal</h2><span class="wl-fraction">Belum diperiksa</span></div><div class="wl-bar" aria-hidden="true"><div style="width:0"></div></div></section>
+      </div>`;
+    root.querySelector("#wlTask")?.focus({ preventScroll: true });
+  }
+
+  function renderMemberWelcome(d) {
+    if (!$("memberWelcomeRoot") || !d) return;
+    wlState.status = "ready";
+    wlState.userId = String(d.user?.id || "");
+    wlRender(wlBuildModel(d));
+  }
+
+  function wlRerender() {
+    if (portalState.dashboard) renderMemberWelcome(portalState.dashboard);
+  }
+
+  function wlSaveSelection(m) {
+    if (m.lic && m.platform) {
+      wlStoreSet(wlSelectionKey(m.uid), JSON.stringify({ licenseId: m.lic.id, platform: m.platform }));
+    }
+  }
+
+  function wlSetView(n) {
+    wlState.view = n;
+    wlState.feedback = "";
+    wlState.focusTask = true;
+    wlRerender();
+  }
+
+  async function wlCopyKey(btn) {
+    const m = wlBuildModel(portalState.dashboard);
+    const key = m.lic?.key || "";
+    const out = $("memberWelcomeRoot")?.querySelector("[data-wl-feedback]");
+    const say = (text, kind) => {
+      wlState.feedback = text;
+      wlState.feedbackKind = kind;
+      if (out) {
+        out.textContent = text;
+        out.className = `wl-feedback is-${kind}`;
+      }
+    };
+    if (!key) return say("Kunci belum tersedia. Buka Produk & Lisensi untuk memeriksanya.", "error");
+    try {
+      // Batas waktu agar tidak menggantung bila izin papan klip tidak dijawab
+      await Promise.race([
+        navigator.clipboard.writeText(key),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
+      ]);
+      say("Kunci disalin. Tempel di layar aktivasi aplikasi.", "success");
+    } catch {
+      say("Kunci belum bisa disalin otomatis. Buka Produk & Lisensi untuk menyalinnya secara manual.", "error");
+    }
+    btn?.focus({ preventScroll: true });
+  }
+
+  async function wlCheck() {
+    if (wlState.checking) return;
+    wlState.checking = true;
+    wlState.feedback = "";
+    wlRerender();
+    const ok = await loadMemberDashboard();
+    wlState.checking = false;
+    if (!ok) {
+      wlState.feedback = "Status belum bisa diperiksa. Periksa koneksi internet Anda, lalu coba lagi.";
+      wlState.feedbackKind = "error";
+    } else {
+      const m = wlBuildModel(portalState.dashboard);
+      if (m.stage === 3) {
+        wlState.view = null;
+        wlState.feedback = "";
+        wlState.focusTask = true;
+      } else {
+        wlState.feedback = "Perangkat belum aktif. Masukkan kunci di aplikasi, lalu periksa lagi.";
+        wlState.feedbackKind = "error";
+      }
+    }
+    wlRerender();
+  }
+
+  function wlOpenGuide() {
+    const g = wlBuildModel(portalState.dashboard).guide;
+    if (!g) return goToPage("bonuses");
+    goToPage("bonuses");
+    history.pushState(null, "", `#bonuses/${encodeURIComponent(g.modId)}/${encodeURIComponent(g.lessonId)}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
+
+  function wlWire() {
+    const root = $("memberWelcomeRoot");
+    if (!root || root.dataset.wlWired) return;
+    root.dataset.wlWired = "1";
+
+    root.addEventListener("click", (e) => {
+      const platBtn = e.target.closest("[data-wl-platform]");
+      if (platBtn) {
+        wlState.platform = platBtn.dataset.wlPlatform;
+        wlState.view = null;
+        wlState.feedback = "";
+        wlRerender();
+        wlSaveSelection(wlBuildModel(portalState.dashboard));
+        return;
+      }
+      const viewBtn = e.target.closest("[data-wl-view]");
+      if (viewBtn && !viewBtn.disabled) return wlSetView(Number(viewBtn.dataset.wlView));
+
+      const actionBtn = e.target.closest("[data-wl-action]");
+      if (!actionBtn || !portalState.dashboard && actionBtn.dataset.wlAction !== "retry") return;
+      const action = actionBtn.dataset.wlAction;
+      const m = portalState.dashboard ? wlBuildModel(portalState.dashboard) : null;
+
+      if (action === "retry") {
+        wlRenderLoading();
+        void loadMemberDashboard();
+      } else if (action === "copy-key") {
+        void wlCopyKey(actionBtn);
+      } else if (action === "installed" && m?.lic) {
+        wlStoreSet(wlInstallKey(m.uid, m.lic.id, m.platform), "1");
+        wlState.view = null;
+        wlState.feedback = "";
+        wlState.focusTask = true;
+        wlRerender();
+      } else if (action === "not-installed" && m?.lic) {
+        wlStoreSet(wlInstallKey(m.uid, m.lic.id, m.platform), null);
+        wlState.view = null;
+        wlState.feedback = "";
+        wlState.focusTask = true;
+        wlRerender();
+      } else if (action === "check") {
+        void wlCheck();
+      } else if (action === "install-center") {
+        goToInstallTab(WL_PLATFORMS[m?.platform || "windows"].installTab);
+      } else if (action === "open-guide") {
+        wlOpenGuide();
       }
     });
+
+    root.addEventListener("change", (e) => {
+      const sel = e.target.closest("[data-wl-license]");
+      if (!sel) return;
+      wlState.licenseId = sel.value;
+      wlState.platform = null;
+      wlState.view = null;
+      wlState.feedback = "";
+      wlRerender();
+      wlSaveSelection(wlBuildModel(portalState.dashboard));
+    });
+
+    // Cadangan untuk peramban tanpa <details name>: buka satu pertanyaan sekali waktu
+    root.addEventListener(
+      "toggle",
+      (e) => {
+        const el = e.target;
+        if (!el.matches?.("details[name='wl-faq']") || !el.open) return;
+        root.querySelectorAll("details[name='wl-faq']").forEach((o) => {
+          if (o !== el) o.open = false;
+        });
+      },
+      true
+    );
   }
 
   function renderMemberDashboard(d) {
@@ -1832,6 +2246,7 @@
     }
   }
 
+  /** Memuat dasbor member. Mengembalikan true bila berhasil, false bila gagal. */
   async function loadMemberDashboard() {
     try {
       const data = await apiJson("/api/member/dashboard");
@@ -1839,8 +2254,11 @@
       if (data.user?.role === "admin" && typeof window.__arvaAdminBootstrap === "function") {
         window.__arvaAdminBootstrap(data.user);
       }
-    } catch {
-      /* ignore if unauthenticated */
+      return true;
+    } catch (err) {
+      // Pemuatan pertama gagal: tampilkan status gagal + Coba lagi (jangan menyimpulkan lisensi belum ada).
+      if (!portalState.dashboard) wlRenderError("");
+      return false;
     }
   }
 
@@ -2276,6 +2694,8 @@
       }
     });
 
+    wlWire();
+    wlRenderLoading();
     void loadMemberDashboard();
   });
 })();
