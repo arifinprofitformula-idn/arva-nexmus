@@ -2052,7 +2052,7 @@ app.get("/api/activity", (req, res) => {
 
 // --- Connection / VPS Profiles (Scoped to req.user.userId) ---
 
-app.post("/api/proxy/profile", async (req, res) => {
+app.post("/api/proxy/profile", requireAdmin, async (req, res) => {
   try {
     const uid = req.user.userId;
     const current = userData.loadMergedProfile(uid);
@@ -2103,7 +2103,7 @@ app.post("/api/proxy/profile", async (req, res) => {
   }
 });
 
-app.post("/api/proxy/start", async (req, res) => {
+app.post("/api/proxy/start", requireAdmin, async (req, res) => {
   try {
     const uid = req.user.userId;
     if (proxy.isConnected() && activeTunnelOwnerId && activeTunnelOwnerId !== uid) {
@@ -2139,7 +2139,7 @@ app.post("/api/proxy/start", async (req, res) => {
   }
 });
 
-app.post("/api/proxy/stop", async (req, res) => {
+app.post("/api/proxy/stop", requireAdmin, async (req, res) => {
   try {
     const uid = req.user.userId;
     remoteBrowser.closeAllForUser(uid);
@@ -2157,7 +2157,7 @@ app.post("/api/proxy/stop", async (req, res) => {
   }
 });
 
-app.get("/api/proxy/check-ip", async (req, res) => {
+app.get("/api/proxy/check-ip", requireAdmin, async (req, res) => {
   try {
     const uid = req.user.userId;
     const proof = await buildEgressProof(uid);
@@ -2258,11 +2258,11 @@ app.delete("/api/vps-profiles/:id", (req, res) => {
 
 // --- Accounts CRUD (Strictly Isolated per req.user.userId) ---
 
-app.get("/api/accounts", (req, res) => {
+app.get("/api/accounts", requireAdmin, (req, res) => {
   res.json({ ok: true, accounts: userData.listAccounts(req.user.userId) });
 });
 
-app.post("/api/accounts", (req, res) => {
+app.post("/api/accounts", requireAdmin, (req, res) => {
   try {
     const uid = req.user.userId;
     const { label, email, status, notes } = req.body || {};
@@ -2286,7 +2286,7 @@ app.post("/api/accounts", (req, res) => {
   }
 });
 
-app.patch("/api/accounts/:id", (req, res) => {
+app.patch("/api/accounts/:id", requireAdmin, (req, res) => {
   const uid = req.user.userId;
   const { label, email, status, notes } = req.body || {};
   const patch = {};
@@ -2303,7 +2303,7 @@ app.patch("/api/accounts/:id", (req, res) => {
   res.json({ ok: true, account: updated, accounts: userData.listAccounts(uid) });
 });
 
-app.delete("/api/accounts/:id", (req, res) => {
+app.delete("/api/accounts/:id", requireAdmin, (req, res) => {
   const uid = req.user.userId;
   const removed = userData.deleteAccount(uid, req.params.id);
   if (!removed) {
@@ -2316,11 +2316,11 @@ app.delete("/api/accounts/:id", (req, res) => {
 
 // ==================== CLOUD REMOTE BROWSER APIs ====================
 
-app.get("/api/browser/status", (req, res) => {
+app.get("/api/browser/status", requireAdmin, (req, res) => {
   res.json({ ok: true, browserRuntime: remoteBrowser.getRuntimeStats(req.user.userId) });
 });
 
-app.post("/api/browser/:accountId/open", async (req, res) => {
+app.post("/api/browser/:accountId/open", requireAdmin, async (req, res) => {
   try {
     const uid = req.user.userId;
     const acc = userData.findAccount(uid, req.params.accountId);
@@ -2371,13 +2371,13 @@ app.post("/api/browser/:accountId/open", async (req, res) => {
   }
 });
 
-app.post("/api/browser/:accountId/close", (req, res) => {
+app.post("/api/browser/:accountId/close", requireAdmin, (req, res) => {
   const uid = req.user.userId;
   remoteBrowser.closeSession(uid, req.params.accountId);
   res.json({ ok: true, message: "Sesi browser ditutup.", browserRuntime: remoteBrowser.getRuntimeStats(uid) });
 });
 
-app.post("/api/browser/:accountId/reset", (req, res) => {
+app.post("/api/browser/:accountId/reset", requireAdmin, (req, res) => {
   const uid = req.user.userId;
   const acc = userData.findAccount(uid, req.params.accountId);
   if (!acc) return res.status(404).json({ ok: false, message: "Akun tidak ditemukan." });
@@ -2386,7 +2386,7 @@ app.post("/api/browser/:accountId/reset", (req, res) => {
   res.json({ ...result, browserRuntime: remoteBrowser.getRuntimeStats(uid) });
 });
 
-app.post("/api/browser/close-all", (req, res) => {
+app.post("/api/browser/close-all", requireAdmin, (req, res) => {
   const uid = req.user.userId;
   const count = remoteBrowser.closeAllForUser(uid);
   userData.recordActivity(uid, "system", "Semua sesi browser ditutup", `${count} sesi dihentikan.`, "info");
@@ -2397,7 +2397,7 @@ app.post("/api/browser/close-all", (req, res) => {
   });
 });
 
-app.post("/api/browser/prune", (req, res) => {
+app.post("/api/browser/prune", requireAdmin, (req, res) => {
   const uid = req.user.userId;
   const result = remoteBrowser.pruneUserCaches(uid);
   userData.recordActivity(uid, "system", "Cache browser dibersihkan", result.message, "info");

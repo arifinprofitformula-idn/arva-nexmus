@@ -277,10 +277,22 @@ function navigate(page, opts = {}) {
       toast("Selesaikan pembayaran dan aktifkan lisensi untuk membuka menu lainnya.", "info");
     }
   }
-  // Protect admin-only pages from non-admin hash navigation
+  // Protect admin-only & heavy web-workspace pages from non-admin access
+  const ADMIN_ONLY_PAGES = new Set([
+    "overview",
+    "accounts",
+    "connection",
+    "activity",
+    "admin-orders",
+    "admin-portal",
+    "admin-affiliate",
+  ]);
   const isAdmin = state.data?.currentUser?.role === "admin";
-  if ((page === "admin-orders" || page === "admin-portal" || page === "admin-affiliate") && state.data?.currentUser && !isAdmin) {
+  if (ADMIN_ONLY_PAGES.has(page) && state.data?.currentUser && !isAdmin) {
     page = "my-licenses";
+    if (!opts.silent) {
+      toast("Gunakan aplikasi Arva Nexmus Desktop atau Android dari Pusat Instalasi untuk mengelola akun & koneksi.", "info");
+    }
   }
 
   state.page = page;
@@ -1235,6 +1247,21 @@ function renderBrowserRuntime(rt) {
 function applyState(data, refillForm = true) {
   state.data = data;
   renderUserIdentity(data);
+  const isAdmin = data?.currentUser?.role === "admin";
+  if (data?.currentUser && !isAdmin) {
+    const blockedForMember = new Set([
+      "overview",
+      "accounts",
+      "connection",
+      "activity",
+      "admin-orders",
+      "admin-portal",
+      "admin-affiliate",
+    ]);
+    if (blockedForMember.has(state.page)) {
+      navigate("my-licenses", { silent: true });
+    }
+  }
   renderConnectionIndicators(data);
   renderOverview(data);
   renderBrowserRuntime(data.browserRuntime);
@@ -2185,8 +2212,8 @@ document.addEventListener("DOMContentLoaded", () => {
   bindEvents();
   initPWA();
 
-  const initialPage = window.location.hash.replace(/^#/, "") || "overview";
-  navigate(PAGE_META[initialPage] ? initialPage : "overview");
+  const initialPage = window.location.hash.replace(/^#/, "") || "my-licenses";
+  navigate(PAGE_META[initialPage] ? initialPage : "my-licenses", { silent: true });
   loadState(true);
   loadActivity();
 });
