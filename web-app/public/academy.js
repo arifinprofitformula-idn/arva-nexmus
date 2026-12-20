@@ -262,7 +262,7 @@
     const isAdmin = d.user?.role === "admin";
     const isPreviewing = isAdmin && ac.adminPreview;
     const effectiveTier = isPreviewing ? ac.adminPreviewTier : d.hasAcademyVip || isAdmin ? "vip" : "basic";
-    const hasAccess = isPreviewing ? true : Boolean(d.hasActiveLicense || isAdmin);
+    const hasAccess = isPreviewing ? true : Boolean(d.hasActiveLicense || d.hasAcademyModuleAccess || isAdmin);
     const modules = Array.isArray(d.catalog?.bonuses) ? d.catalog.bonuses : [];
     const vipCfg = d.academySettings || d.catalog?.academySettings || {
       vipTitle: "Nexmus Academy VIP",

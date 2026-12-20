@@ -7,6 +7,23 @@ const orderStore = require("./order-store");
 const FILE = path.join(APP_DIR, "digital-products.json");
 const CATEGORIES = new Set(["account", "ecourse", "ebook", "license"]);
 const id = () => crypto.randomUUID();
+function validHttpUrl(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname);
+  } catch { return false; }
+}
+function validCoverImageUrl(value) {
+  const url = String(value || "").trim();
+  if (!url) return true;
+  return /^\/uploads\/digital-products\/[a-zA-Z0-9._-]+$/.test(url) || validHttpUrl(url);
+}
+function validDateOnly(value) {
+  const date = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
 
 function load() {
   ensureAppDir();
@@ -25,13 +42,18 @@ function save(db) {
   fs.renameSync(tmp, FILE);
 }
 function expired(access) {
-  return access.status === "expired" || (access.expiresAt && Date.parse(access.expiresAt) <= Date.now());
+  if (access.status === "expired") return true;
+  if (!access.expiresAt) return false;
+  const dateOnly = String(access.expiresAt).slice(0, 10);
+  const endOfDay = Date.parse(`${dateOnly}T23:59:59.999`);
+  return Number.isFinite(endOfDay) && endOfDay < Date.now();
 }
 function availableCount(product) { return (product.accesses || []).filter((a) => a.status === "available" && !expired(a)).length; }
 function safeProduct(p) {
   return {
     id: p.id, name: p.name, description: p.description, price: p.price, active: p.active,
     category: p.category || "account", stock: availableCount(p), academyModuleId: p.academyModuleId || "",
+    coverImageUrl: p.coverImageUrl || "",
     createdAt: p.createdAt,
   };
 }
@@ -41,8 +63,8 @@ function listAdmin() {
 }
 function validateCategoryProduct(category, { deliverableUrl = "", academyModuleId = "" } = {}) {
   if (!CATEGORIES.has(category)) return "Kategori produk tidak valid.";
-  if (category === "ebook" && !/^https?:\/\//i.test(deliverableUrl)) return "Ebook memerlukan tautan file atau halaman akses yang valid.";
-  if (category === "ecourse" && !orderStore.loadBonuses().some((m) => m.id === academyModuleId)) return "Pilih modul Nexmus Academy yang valid.";
+  if (category === "ebook" && !validHttpUrl(deliverableUrl)) return "Ebook memerlukan tautan file atau halaman akses yang valid.";
+  if (category === "ecourse" && !orderStore.loadBonuses().some((m) => m.id === academyModuleId && !m.isPreparing)) return "Pilih modul Nexmus Academy yang sudah siap diakses.";
   return "";
 }
 function createProduct(input) {
@@ -53,12 +75,14 @@ function createProduct(input) {
   const category = String(input.category || "account").trim();
   const deliverableUrl = String(input.deliverableUrl || "").trim().slice(0, 1000);
   const academyModuleId = String(input.academyModuleId || "").trim().slice(0, 80);
+  const coverImageUrl = String(input.coverImageUrl || "").trim().slice(0, 1000);
+  if (!validCoverImageUrl(coverImageUrl)) return { ok: false, message: "Cover harus memakai URL HTTP/HTTPS atau gambar yang diunggah." };
   const categoryError = validateCategoryProduct(category, { deliverableUrl, academyModuleId });
   if (categoryError) return { ok: false, message: categoryError };
   if (name.length < 2 || !description || !Number.isSafeInteger(price) || price < 1 || !variantUniqueId) return { ok: false, message: "Nama, deskripsi, harga, dan Variant Unique ID Scalev wajib diisi dengan benar." };
   const db = load();
   if (db.products.some((p) => p.variantUniqueId === variantUniqueId)) return { ok: false, message: "Variant Unique ID Scalev sudah dipakai produk lain." };
-  const product = { id: id(), name, description, price, variantUniqueId, category, deliverableUrl, academyModuleId, active: input.active !== false, accesses: [], createdAt: new Date().toISOString() };
+  const product = { id: id(), name, description, price, variantUniqueId, category, deliverableUrl, academyModuleId, coverImageUrl, active: input.active !== false, accesses: [], createdAt: new Date().toISOString() };
   db.products.push(product); save(db); return { ok: true, product: safeProduct(product) };
 }
 function updateProduct(productId, input) {
@@ -75,10 +99,12 @@ function updateProduct(productId, input) {
     category: nextCategory,
     deliverableUrl: input.deliverableUrl === undefined ? p.deliverableUrl || "" : String(input.deliverableUrl).trim().slice(0, 1000),
     academyModuleId: input.academyModuleId === undefined ? p.academyModuleId || "" : String(input.academyModuleId).trim().slice(0, 80),
+    coverImageUrl: input.coverImageUrl === undefined ? p.coverImageUrl || "" : String(input.coverImageUrl).trim().slice(0, 1000),
     active: input.active === undefined ? p.active : Boolean(input.active),
   };
   const categoryError = validateCategoryProduct(next.category, next);
   if (categoryError) return { ok: false, message: categoryError };
+  if (!validCoverImageUrl(next.coverImageUrl)) return { ok: false, message: "Cover harus memakai URL HTTP/HTTPS atau gambar yang diunggah." };
   if (!next.name || !next.description || !Number.isSafeInteger(next.price) || next.price < 1 || !next.variantUniqueId) return { ok: false, message: "Periksa kembali nama, deskripsi, harga, dan varian Scalev." };
   if (db.products.some((x) => x.id !== p.id && x.variantUniqueId === next.variantUniqueId)) return { ok: false, message: "Variant Unique ID Scalev sudah digunakan." };
   Object.assign(p, next); save(db); return { ok: true, product: safeProduct(p) };
@@ -97,8 +123,10 @@ function addAccesses(productId, accesses) {
     url: String(x.url || "").trim().slice(0, 1000), licenseKey: String(x.licenseKey || "").trim().slice(0, 500),
     expiresAt: String(x.expiresAt || "").trim().slice(0, 40),
   }));
-  if (category === "account" && clean.some((a) => !a.email || !a.password || !/^https?:\/\//i.test(a.url))) return { ok: false, message: "Setiap akses akun harus berisi email, password, dan link http/https yang valid." };
+  if (category === "account" && clean.some((a) => !a.email || !a.password || !validHttpUrl(a.url))) return { ok: false, message: "Setiap akses akun harus berisi email, password, dan link http/https yang valid." };
   if (category === "license" && clean.some((a) => !a.licenseKey)) return { ok: false, message: "Setiap unit lisensi harus berisi kode lisensi." };
+  if (category === "license" && clean.some((a) => a.url && !validHttpUrl(a.url))) return { ok: false, message: "Link petunjuk lisensi harus menggunakan http atau https." };
+  if (clean.some((a) => a.expiresAt && !validDateOnly(a.expiresAt))) return { ok: false, message: "Tanggal kedaluwarsa harus valid." };
   const signatures = new Set(db.products.flatMap((prod) => (prod.accesses || []).map((a) => accessSignature(a, prod.category || "account"))));
   for (const access of clean) {
     const signature = accessSignature(access, category);
@@ -117,13 +145,15 @@ function updateAccess(productId, accessId, patch) {
     next.email = String(patch.email ?? a.email ?? "").trim().slice(0, 254);
     if (patch.password !== undefined && String(patch.password).trim()) next.password = String(patch.password).trim().slice(0, 500);
     next.url = String(patch.url ?? a.url ?? "").trim().slice(0, 1000);
-    if (!next.email || !next.password || !/^https?:\/\//i.test(next.url)) return { ok: false, message: "Email, password, dan link akses harus valid." };
+    if (!next.email || !next.password || !validHttpUrl(next.url)) return { ok: false, message: "Email, password, dan link akses harus valid." };
   } else if (category === "license") {
     next.licenseKey = String(patch.licenseKey ?? a.licenseKey ?? "").trim().slice(0, 500);
     next.url = String(patch.url ?? a.url ?? "").trim().slice(0, 1000);
     if (!next.licenseKey) return { ok: false, message: "Kode lisensi wajib diisi." };
+    if (next.url && !validHttpUrl(next.url)) return { ok: false, message: "Link petunjuk lisensi harus menggunakan http atau https." };
   } else return { ok: false, message: "Kategori ini tidak menggunakan unit stok." };
   next.expiresAt = String(patch.expiresAt ?? a.expiresAt ?? "").trim().slice(0, 40);
+  if (next.expiresAt && !validDateOnly(next.expiresAt)) return { ok: false, message: "Tanggal kedaluwarsa harus valid." };
   const signature = accessSignature(next, category);
   if (p.accesses.some((other) => other.id !== a.id && accessSignature(other, category) === signature)) return { ok: false, message: "Detail ini sama dengan unit akses lain." };
   Object.assign(a, next, { updatedAt: new Date().toISOString() }); save(db); return { ok: true, access: a };

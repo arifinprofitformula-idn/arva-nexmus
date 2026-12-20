@@ -12,13 +12,9 @@ const PAGE_META = {
     title: "Produk & Lisensi",
     subtitle: "Status akses, kunci lisensi, perangkat terdaftar, dan aplikasi Anda",
   },
-  "buy-license": {
-    title: "Beli Lisensi",
-    subtitle: "Pilih paket sekali bayar atau pantau riwayat pesanan Anda",
-  },
   "digital-products": {
-    title: "Produk Digital",
-    subtitle: "Jelajahi produk, beli akses, dan buka detail akun Anda",
+    title: "Order Produk",
+    subtitle: "Jelajahi akses akun, materi digital, dan lisensi tambahan",
   },
   "admin-products": {
     title: "Produk & Stok",
@@ -272,6 +268,8 @@ function setSettingsTab(tab) {
 }
 
 function navigate(page, opts = {}) {
+  const openLicenseCategory = page === "buy-license";
+  if (openLicenseCategory) page = "digital-products";
   if (!PAGE_META[page]) page = "overview";
   // Guard unsaved changes on Pengaturan Portal
   if (
@@ -354,7 +352,10 @@ function navigate(page, opts = {}) {
   if (page === "admin-orders" && typeof window.__arvaAdminOnShowOrders === "function") {
     window.__arvaAdminOnShowOrders();
   }
-  if (page === "digital-products" && typeof window.__arvaDigitalProductsOnShow === "function") window.__arvaDigitalProductsOnShow();
+  if (page === "digital-products") {
+    if (openLicenseCategory && typeof window.__arvaSelectDigitalProductTab === "function") window.__arvaSelectDigitalProductTab("license");
+    if (typeof window.__arvaDigitalProductsOnShow === "function") window.__arvaDigitalProductsOnShow();
+  }
   if (page === "admin-products" && typeof window.__arvaAdminProductsOnShow === "function") window.__arvaAdminProductsOnShow();
   if (page === "admin-portal" && typeof window.__arvaAdminOnShowPortal === "function") {
     window.__arvaAdminOnShowPortal();
@@ -2049,7 +2050,7 @@ function bindEvents() {
 
   window.addEventListener("hashchange", () => {
     const hash = window.location.hash.replace(/^#/, "");
-    if (PAGE_META[hash] && hash !== state.page) navigate(hash);
+    if ((PAGE_META[hash] || hash === "buy-license") && hash !== state.page) navigate(hash);
   });
 }
 

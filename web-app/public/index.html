@@ -23,7 +23,7 @@
     <link rel="stylesheet" href="/admin-affiliate.css?v=31" />
     <link rel="stylesheet" href="/academy.css?v=36" />
     <link rel="stylesheet" href="/welcome.css?v=3" />
-    <link rel="stylesheet" href="/digital-products.css?v=1" />
+    <link rel="stylesheet" href="/digital-products.css?v=4" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
@@ -93,18 +93,9 @@
               <span class="nav-label">Pusat Instalasi</span>
             </button>
 
-            <button type="button" class="nav-item" data-nav="buy-license" id="navBuyLicenseBtn">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="8" cy="21" r="1" />
-                <circle cx="19" cy="21" r="1" />
-                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-              </svg>
-              <span class="nav-label">Beli Lisensi</span>
-            </button>
-
             <button type="button" class="nav-item" data-nav="digital-products">
               <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h18v14H3zM7 7V5a5 5 0 0 1 10 0v2M8 12h8M8 16h5" /></svg>
-              <span class="nav-label">Produk Digital</span>
+              <span class="nav-label">Order Produk</span>
             </button>
 
             <button type="button" class="nav-item" data-nav="bonuses" id="navBonusesBtn">
@@ -1181,8 +1172,18 @@
             </div>
           </section>
 
-          <!-- ==================== MEMBER PAGE 2: BELI LISENSI & RIWAYAT PESANAN ==================== -->
-          <section class="page" id="page-buy-license" data-page="buy-license">
+
+
+          <section class="page" id="page-digital-products" data-page="digital-products">
+            <div class="dp-heading">
+              <span class="dp-eyebrow">ARVA NEXMUS STORE</span>
+              <h2>Order Produk</h2>
+              <p>Pilih akses akun, e-course, ebook, atau lisensi tambahan. Produk digital tersedia setelah pembayaran Scalev terkonfirmasi.</p>
+              <div class="dp-tabs" role="tablist" aria-label="Kategori Order Produk"><button type="button" class="dp-tab active" role="tab" aria-selected="true" data-dp-tab="shop">Jelajahi produk</button><button type="button" class="dp-tab" role="tab" aria-selected="false" data-dp-tab="mine">Pembelian saya</button><button type="button" class="dp-tab" role="tab" aria-selected="false" data-dp-tab="license">Lisensi Tambahan</button></div>
+            </div>
+            <div id="dpShopPanel"><div id="dpProductGrid" class="dp-product-grid"></div></div>
+            <div id="dpMinePanel" class="hidden"><div id="dpPurchasedList" class="dp-purchased-list"></div></div>
+            <div id="dpLicensePanel" class="hidden" aria-label="Pembelian lisensi tambahan">
             <div class="portal-stack">
               <!-- Top Tab Switcher + Admin Optional Notice -->
               <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
@@ -1301,17 +1302,7 @@
                 </article>
               </div>
             </div>
-          </section>
-
-          <section class="page" id="page-digital-products" data-page="digital-products">
-            <div class="dp-heading">
-              <span class="dp-eyebrow">ARVA NEXMUS STORE</span>
-              <h2>Produk digital untuk Anda</h2>
-              <p>Pilih produk, tentukan jumlah akses, lalu akses detailnya setelah pembayaran Scalev terkonfirmasi.</p>
-              <div class="dp-tabs"><button type="button" class="dp-tab active" data-dp-tab="shop">Jelajahi produk</button><button type="button" class="dp-tab" data-dp-tab="mine">Pembelian saya</button></div>
             </div>
-            <div id="dpShopPanel"><div id="dpProductGrid" class="dp-product-grid"></div></div>
-            <div id="dpMinePanel" class="hidden"><div id="dpPurchasedList" class="dp-purchased-list"></div></div>
           </section>
 
           <!-- ==================== MEMBER PAGE 3: NEXMUS ACADEMY (v3 REDESIGN) ==================== -->
@@ -1432,15 +1423,19 @@
           <section class="page" id="page-admin-products" data-page="admin-products">
             <div class="dp-heading">
               <span class="dp-eyebrow">ADMINISTRASI • INVENTARIS</span>
-              <h2>Produk digital &amp; stok akses</h2>
-              <p>Kelola harga katalog, pemetaan varian Scalev, dan kredensial unik yang akan dibagikan otomatis setelah pembayaran.</p>
+              <h2>Order Produk &amp; stok akses</h2>
+              <p>Atur cara setiap produk diberikan: akses akun, e-course Nexmus Academy, ebook, atau lisensi tambahan.</p>
             </div>
             <div class="dp-admin-layout">
               <form id="dpCreateForm" class="card dp-admin-form">
                 <h3>Tambah produk</h3>
                 <label>Nama produk<input class="input" name="name" required maxlength="100" placeholder="Contoh: Akun Premium 1 Bulan"></label>
                 <label>Deskripsi<textarea class="input" name="description" required rows="3" placeholder="Jelaskan produk yang diterima pembeli"></textarea></label>
-                <label>Harga per akses (Rp)<input class="input" name="price" required type="number" min="1" step="1" placeholder="150000"></label>
+                <div class="dp-cover-control"><label>Cover image URL<input class="input" name="coverImageUrl" placeholder="https:// atau unggah dari perangkat"></label><label class="dp-cover-upload">Unggah cover<input type="file" data-dp-cover-file accept="image/png,image/jpeg,image/webp"></label><img class="dp-cover-preview" data-dp-cover-preview hidden alt="Pratinjau cover produk"><small data-dp-cover-status>PNG, JPG, atau WebP · maksimal 4 MB</small></div>
+                <label>Kategori deliverable<select class="input" name="category" id="dpCreateCategory"><option value="account">Akses Akun</option><option value="ecourse">E-course · Nexmus Academy</option><option value="ebook">Ebook</option><option value="license">Lisensi tambahan produk</option></select></label>
+                <label class="dp-create-module hidden">Modul Nexmus Academy<select class="input" name="academyModuleId" id="dpCreateModule"></select></label>
+                <label class="dp-create-ebook hidden">Link file atau halaman ebook<input class="input" name="deliverableUrl" type="url" placeholder="https://"></label>
+                <label><span id="dpCreatePriceText">Harga per akses (Rp)</span><input class="input" name="price" required type="number" min="1" step="1" placeholder="150000"></label>
                 <label>Scalev Variant Unique ID<input class="input" name="variantUniqueId" required placeholder="var_xxxxxxxxx"></label>
                 <p class="dp-note">Pastikan harga dan varian ini sudah dikonfigurasi sama di katalog Scalev. Scalev menentukan nominal tagihan aktual.</p>
                 <button class="btn btn-primary" type="submit">Simpan produk</button>
@@ -1965,12 +1960,12 @@
     <dialog id="lrMobileModal" class="lr-modal-dialog" aria-label="Daftar materi modul"></dialog>
 
     <script src="/qr.js"></script>
-    <script src="/app.js?v=37"></script>
-    <script src="/portal.js?v=41"></script>
-    <script src="/academy.js?v=38"></script>
+    <script src="/app.js?v=38"></script>
+    <script src="/portal.js?v=43"></script>
+    <script src="/academy.js?v=39"></script>
     <script src="/admin-portal.js?v=34"></script>
     <script src="/affiliate.js?v=34"></script>
     <script src="/admin-affiliate.js?v=34"></script>
-    <script src="/digital-products.js?v=1"></script>
+    <script src="/digital-products.js?v=5"></script>
   </body>
 </html>

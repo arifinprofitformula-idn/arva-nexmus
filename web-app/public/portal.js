@@ -1419,7 +1419,7 @@
     ).length;
 
     const isRestricted = !isAdmin && !activeLicenses.length;
-    const allowedPages = isRestricted ? ["welcome", "my-licenses", "digital-products", "settings"] : null;
+    const allowedPages = isRestricted ? ["welcome", "my-licenses", "digital-products", "bonuses", "settings"] : null;
     window.__arvaMemberAccess = {
       restricted: isRestricted,
       allowedPages: allowedPages || [],
@@ -1428,8 +1428,7 @@
     // Role & license-based navigation visibility
     $("adminNavGroup")?.classList.toggle("hidden", !isAdmin);
     $("workspaceNavGroup")?.classList.toggle("hidden", !isAdmin);
-    $("navBuyLicenseBtn")?.classList.toggle("hidden", isRestricted);
-    $("navBonusesBtn")?.classList.toggle("hidden", isRestricted);
+    $("navBonusesBtn")?.classList.toggle("hidden", isRestricted && !d.hasAcademyModuleAccess);
     $("navAffiliateBtn")?.classList.toggle("hidden", isRestricted);
     $("navBackupBtn")?.classList.toggle("hidden", isRestricted);
     $("navInstallBtn")?.classList.toggle("hidden", isRestricted);
@@ -1443,7 +1442,7 @@
     // Auto-open Welcome Onboarding page for regular customers (honor valid deep-link hash like #bonuses or #install)
     const currentHash = window.location.hash.replace(/^#/, "");
     const baseHash = currentHash.split("/")[0];
-    const validMemberPages = ["welcome", "my-licenses", "buy-license", "bonuses", "affiliate", "install", "backup", "settings"];
+    const validMemberPages = ["welcome", "my-licenses", "digital-products", "bonuses", "affiliate", "install", "backup", "settings"];
     if (!portalState.initializedDefaultTab) {
       portalState.initializedDefaultTab = true;
       if (!isAdmin) {
@@ -2264,7 +2263,8 @@
 
   window.__arvaRefreshMemberDashboard = loadMemberDashboard;
   window.__arvaOpenBuyHistoryTab = () => {
-    goToPage("buy-license");
+    goToPage("digital-products");
+    window.__arvaSelectDigitalProductTab?.("license");
     setBuyTab("history");
   };
 
@@ -2566,6 +2566,8 @@
         return;
       }
       if (e.target.closest("#btnEmptyOrdersSeePlans")) {
+        goToPage("digital-products");
+        window.__arvaSelectDigitalProductTab?.("license");
         setBuyTab("plans");
         return;
       }

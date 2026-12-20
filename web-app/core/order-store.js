@@ -235,16 +235,48 @@ function getUserAcademyTier(userId) {
   return map[userId]?.tier === "vip" ? "vip" : "basic";
 }
 
+function getUserAcademyModuleIds(userId) {
+  if (!userId) return [];
+  const modules = loadAcademyEntitlements()[userId]?.modules;
+  return modules && typeof modules === "object" ? Object.keys(modules) : [];
+}
+
+function hasUserAcademyModule(userId, moduleId) {
+  if (!userId || !moduleId) return false;
+  return Boolean(loadAcademyEntitlements()[userId]?.modules?.[moduleId]);
+}
+
+function grantUserAcademyModule(userId, moduleId, meta = {}) {
+  if (!userId || !moduleId) return { ok: false, message: "Pembeli atau modul Academy tidak valid." };
+  if (!loadBonuses().some((mod) => mod.id === moduleId)) return { ok: false, message: "Modul Nexmus Academy tidak ditemukan." };
+  const map = loadAcademyEntitlements();
+  const current = map[userId] && typeof map[userId] === "object" ? map[userId] : {};
+  const modules = current.modules && typeof current.modules === "object" ? current.modules : {};
+  const existing = modules[moduleId];
+  modules[moduleId] = {
+    unlockedAt: existing?.unlockedAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    orderId: meta.orderId || existing?.orderId || "",
+    orderCode: meta.orderCode || existing?.orderCode || "",
+    grantedBy: meta.grantedBy || "digital_product_payment",
+  };
+  map[userId] = { ...current, modules };
+  saveAcademyEntitlements(map);
+  return { ok: true, alreadyGranted: Boolean(existing), entitlement: modules[moduleId] };
+}
+
 function grantUserAcademyVip(userId, meta = {}) {
   if (!userId) return { ok: false, message: "User ID tidak valid." };
   const map = loadAcademyEntitlements();
-  const alreadyVip = map[userId]?.tier === "vip";
+  const current = map[userId] && typeof map[userId] === "object" ? map[userId] : {};
+  const alreadyVip = current.tier === "vip";
   map[userId] = {
+    ...current,
     tier: "vip",
-    unlockedAt: map[userId]?.unlockedAt || new Date().toISOString(),
+    unlockedAt: current.unlockedAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    orderId: meta.orderId || map[userId]?.orderId || "",
-    orderCode: meta.orderCode || map[userId]?.orderCode || "",
+    orderId: meta.orderId || current.orderId || "",
+    orderCode: meta.orderCode || current.orderCode || "",
     grantedBy: meta.grantedBy || "payment",
   };
   saveAcademyEntitlements(map);
@@ -1983,6 +2015,9 @@ module.exports = {
   loadAcademySettings,
   updateAcademySettings,
   getUserAcademyTier,
+  getUserAcademyModuleIds,
+  hasUserAcademyModule,
+  grantUserAcademyModule,
   grantUserAcademyVip,
   loadBonuses,
   createBonusModule,

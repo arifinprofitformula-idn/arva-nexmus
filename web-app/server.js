@@ -101,6 +101,13 @@ app.post("/api/webhooks/scalev", express.raw({ type: "*/*", limit: "2mb" }), (re
     if (parsed.isPaidEvent) {
       const fulfilledProduct = digitalProducts.fulfill(parsed.scalevOrderId);
       if (!fulfilledProduct.ok) return res.status(500).json({ ok: false, message: fulfilledProduct.message });
+      if (fulfilledProduct.order.category === "ecourse" && fulfilledProduct.order.academyModuleId) {
+        const entitlement = orderStore.grantUserAcademyModule(fulfilledProduct.order.buyerId, fulfilledProduct.order.academyModuleId, {
+          orderId: fulfilledProduct.order.id,
+          grantedBy: "scalev_webhook",
+        });
+        if (!entitlement.ok) return res.status(500).json({ ok: false, message: entitlement.message });
+      }
       scalevWebhook.markEventProcessed(parsed.eventKey, { status: "digital_product_fulfilled", orderId: digitalOrder.id });
       return res.status(200).json({ ok: true, fulfilled: true, productOrderId: digitalOrder.id, alreadyFulfilled: Boolean(fulfilledProduct.alreadyFulfilled) });
     }
@@ -1236,6 +1243,11 @@ app.post("/api/digital-products/checkout", async (req, res) => {
       digitalProducts.release(reserved.order.id);
       return res.status(502).json({ ok: false, message: paid.message || "Gagal membuat pembayaran Scalev." });
     }
+    const scalevAmount = Number(paid.totalAmount);
+    if (Number.isFinite(scalevAmount) && scalevAmount > 0 && scalevAmount !== reserved.order.totalAmount) {
+      digitalProducts.release(reserved.order.id);
+      return res.status(409).json({ ok: false, message: "Harga varian Scalev tidak sama dengan harga produk. Admin perlu menyamakan harga katalog sebelum checkout dapat dilanjutkan." });
+    }
     const attached = digitalProducts.attachPayment(reserved.order.id, { externalOrderId: paid.externalOrderId, paymentUrl: paid.redirectUrl, totalAmount: paid.totalAmount });
     if (!attached.ok) return res.status(500).json(attached);
     return res.json({ ok: true, order: { id: reserved.order.id, productName: product.name, quantity: reserved.order.quantity, totalAmount: paid.totalAmount || reserved.order.totalAmount }, paymentUrl: paid.redirectUrl });
@@ -1245,7 +1257,34 @@ app.post("/api/digital-products/checkout", async (req, res) => {
     return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Coba lagi." });
   }
 });
-app.get("/api/admin/digital-products", requireAdmin, (_req, res) => res.json({ ok: true, products: digitalProducts.listAdmin(), orders: digitalProducts.listOrders() }));
+app.get("/api/admin/digital-products", requireAdmin, (_req, res) => res.json({
+  ok: true,
+  products: digitalProducts.listAdmin(),
+  orders: digitalProducts.listOrders(),
+  academyModules: orderStore.loadBonuses().filter((mod) => !mod.isPreparing).map(({ id, title, accessTier }) => ({ id, title, accessTier })),
+}));
+app.post("/api/admin/digital-products/upload-cover", requireAdmin, (req, res) => {
+  try {
+    const dataUrl = String(req.body?.dataUrl || "").trim();
+    const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
+    if (!match) return res.status(400).json({ ok: false, message: "Gunakan gambar PNG, JPG, atau WebP." });
+    const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+    const buf = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+    if (!buf.length || buf.length > 4 * 1024 * 1024) return res.status(400).json({ ok: false, message: "Ukuran cover maksimal 4 MB." });
+    const isPng = ext === "png" && buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const isJpeg = ext === "jpg" && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isWebp = ext === "webp" && buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP";
+    if (!isPng && !isJpeg && !isWebp) return res.status(400).json({ ok: false, message: "Isi file tidak sesuai format gambar yang dipilih." });
+    const uploadDir = path.join(__dirname, "public", "uploads", "digital-products");
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const randHex = require("crypto").randomBytes(6).toString("hex");
+    const fileName = `cover_${Date.now().toString(36)}_${randHex}.${ext}`;
+    fs.writeFileSync(path.join(uploadDir, fileName), buf);
+    res.json({ ok: true, url: `/uploads/digital-products/${fileName}`, sizeBytes: buf.length });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: `Gagal mengunggah cover: ${String(err?.message || err)}` });
+  }
+});
 app.post("/api/admin/digital-products", requireAdmin, (req, res) => {
   const result = digitalProducts.createProduct(req.body || {});
   res.status(result.ok ? 201 : 400).json(result);
@@ -1256,6 +1295,10 @@ app.patch("/api/admin/digital-products/:id", requireAdmin, (req, res) => {
 });
 app.post("/api/admin/digital-products/:id/accesses", requireAdmin, (req, res) => {
   const result = digitalProducts.addAccesses(req.params.id, req.body?.accesses);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+app.patch("/api/admin/digital-products/:id/accesses/:accessId", requireAdmin, (req, res) => {
+  const result = digitalProducts.updateAccess(req.params.id, req.params.accessId, req.body || {});
   res.status(result.ok ? 200 : 400).json(result);
 });
 app.post("/api/admin/digital-products/orders/:id/release", requireAdmin, (req, res) => {
@@ -1281,11 +1324,13 @@ app.get("/api/member/dashboard", (req, res) => {
   const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
   const userAcademyTier = isAdmin ? "vip" : orderStore.getUserAcademyTier(uid);
   const hasAcademyVip = userAcademyTier === "vip";
+  const purchasedAcademyModules = new Set(orderStore.getUserAcademyModuleIds(uid));
   const rawCatalog = orderStore.getCatalog();
 
   // Strip locked VIP lesson URLs/content for Basic members so VIP content cannot be leaked via API/DevTools
   const safeBonuses = (rawCatalog.bonuses || []).map((mod) => {
-    const isLockedForUser = !isAdmin && (!hasActiveLicense || (mod.accessTier === "vip" && !hasAcademyVip));
+    const hasPurchasedModule = purchasedAcademyModules.has(mod.id);
+    const isLockedForUser = !isAdmin && !hasPurchasedModule && (!hasActiveLicense || (mod.accessTier === "vip" && !hasAcademyVip));
     const lessons = Array.isArray(mod.lessons) ? mod.lessons : [];
     const safeLessons = lessons.map((l) =>
       isLockedForUser
@@ -1337,6 +1382,7 @@ app.get("/api/member/dashboard", (req, res) => {
       avatarUrl: req.user.avatarUrl || "",
     },
     hasActiveLicense,
+    hasAcademyModuleAccess: purchasedAcademyModules.size > 0,
     academyTier: userAcademyTier,
     hasAcademyVip,
     academySettings: rawCatalog.academySettings,
@@ -1363,15 +1409,16 @@ function checkUserAcademyModuleAccess(req, moduleId, lessonId = "") {
   const licenses = licenseStore.listLicensesByUser(uid);
   const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
   const hasAcademyVip = isAdmin || orderStore.getUserAcademyTier(uid) === "vip";
+  const hasPurchasedModule = orderStore.hasUserAcademyModule(uid, moduleId);
   const mod = orderStore.loadBonuses().find((m) => m.id === moduleId);
   if (!mod) return { ok: false, status: 404, message: "Modul tidak ditemukan." };
   if (!isAdmin && mod.isPreparing) {
     return { ok: false, status: 403, message: "Modul ini sedang disiapkan dan belum tersedia." };
   }
-  if (!isAdmin && !hasActiveLicense) {
+  if (!isAdmin && !hasActiveLicense && !hasPurchasedModule) {
     return { ok: false, status: 403, message: "Lisensi aktif diperlukan untuk membuka materi." };
   }
-  if (!isAdmin && mod.accessTier === "vip" && !hasAcademyVip) {
+  if (!isAdmin && !hasPurchasedModule && mod.accessTier === "vip" && !hasAcademyVip) {
     return { ok: false, status: 403, message: "Modul ini khusus member VIP Premium." };
   }
   if (lessonId) {
