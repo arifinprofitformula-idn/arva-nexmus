@@ -555,6 +555,26 @@ function extractMentionTokens(text) {
   return { hasAll, tokens };
 }
 
+function pickBestAccountForAuto(eligibleAccounts = []) {
+  if (!Array.isArray(eligibleAccounts) || !eligibleAccounts.length) return null;
+  const scored = eligibleAccounts.map((acc) => {
+    const isIdle = !activeWorkers.has(acc.id);
+    const pct =
+      typeof acc.usageInfo?.percentRemaining === "number"
+        ? acc.usageInfo.percentRemaining
+        : 50;
+    const lastFin = Number(lastAccountFinish.get(acc.id) || 0);
+    // Idle accounts always outrank busy ones; higher remaining quota wins; oldest lastFinish breaks ties
+    const score = (isIdle ? 10000 : 0) + pct * 10 - Math.min(999, Math.floor(lastFin / 1e10));
+    return { acc, score, lastFin };
+  });
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.lastFin - b.lastFin;
+  });
+  return scored[0]?.acc || eligibleAccounts[0];
+}
+
 function resolveMentionedTargets(text, eligibleAccounts = [], explicitIds = [], allGroupAccounts = []) {
   if (!eligibleAccounts.length) {
     return {
@@ -567,6 +587,12 @@ function resolveMentionedTargets(text, eligibleAccounts = [], explicitIds = [], 
   }
 
   if (Array.isArray(explicitIds) && explicitIds.length > 0) {
+    if (explicitIds.includes("auto")) {
+      const best = pickBestAccountForAuto(eligibleAccounts);
+      return best
+        ? { ok: true, targets: [best], mode: "auto", invalidMentions: [] }
+        : { ok: false, targets: [], mode: "auto", invalidMentions: [], message: "Tidak ada akun siap." };
+    }
     const idSet = new Set(explicitIds);
     const chosen = eligibleAccounts.filter((a) => idSet.has(a.id));
     if (!chosen.length) {
@@ -586,6 +612,14 @@ function resolveMentionedTargets(text, eligibleAccounts = [], explicitIds = [], 
     return { ok: true, targets: [...eligibleAccounts], mode: "all", invalidMentions: [] };
   }
 
+  // @auto smart routing: pick idle account with highest remaining quota
+  if (tokens.some((t) => t.norm === "auto")) {
+    const best = pickBestAccountForAuto(eligibleAccounts);
+    if (best) {
+      return { ok: true, targets: [best], mode: "auto", invalidMentions: [] };
+    }
+  }
+
   if (tokens.length > 0) {
     const matched = [];
     const seen = new Set();
@@ -594,13 +628,21 @@ function resolveMentionedTargets(text, eligibleAccounts = [], explicitIds = [], 
 
     for (const tokObj of tokens) {
       const tok = tokObj.norm;
-      // 1. Exact normalized match first
-      let hits = eligibleAccounts.filter((acc) => normalizeMentionToken(acc.label) === tok);
+      // 1. Exact handle or normalized label match first
+      let hits = eligibleAccounts.filter(
+        (acc) =>
+          (acc.poolHandle && normalizeMentionToken(acc.poolHandle) === tok) ||
+          normalizeMentionToken(acc.label) === tok
+      );
       // 2. Prefix/substring match only if exact found nothing
       if (!hits.length) {
         hits = eligibleAccounts.filter((acc) => {
           const normLabel = normalizeMentionToken(acc.label);
-          return normLabel && (normLabel.startsWith(tok) || normLabel.includes(tok));
+          const normHandle = normalizeMentionToken(acc.poolHandle || "");
+          return (
+            (normHandle && (normHandle.startsWith(tok) || normHandle.includes(tok))) ||
+            (normLabel && (normLabel.startsWith(tok) || normLabel.includes(tok)))
+          );
         });
       }
       if (hits.length) {
@@ -1162,10 +1204,82 @@ function downloadVideoViaSession(ses, videoUrl, account, groupId, promptText) {
   });
 }
 
-async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, account }) {
+async function attachFilesToMuseComposer(targetWin, filePaths = []) {
+  const validFiles = (Array.isArray(filePaths) ? filePaths : [])
+    .map((p) => String(p || "").trim())
+    .filter((p) => p && fs.existsSync(p));
+  if (!validFiles.length || !targetWin || targetWin.isDestroyed()) return { ok: false, attached: 0 };
+
+  const wc = targetWin.webContents;
+  let attachedDebugger = false;
+  try {
+    if (!wc.debugger.isAttached()) {
+      wc.debugger.attach("1.3");
+      attachedDebugger = true;
+    }
+    const { root } = await wc.debugger.sendCommand("DOM.getDocument", { depth: -1, pierce: true });
+    const { nodeId } = await wc.debugger.sendCommand("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: 'input[type="file"]',
+    });
+    if (!nodeId) {
+      return { ok: false, attached: 0, reason: "no_file_input" };
+    }
+    await wc.debugger.sendCommand("DOM.setFileInputFiles", {
+      nodeId,
+      files: validFiles,
+    });
+    await new Promise((r) => setTimeout(r, 900));
+    return { ok: true, attached: validFiles.length };
+  } catch (err) {
+    return { ok: false, attached: 0, reason: String(err?.message || err) };
+  } finally {
+    if (attachedDebugger) {
+      try { wc.debugger.detach(); } catch {}
+    }
+  }
+}
+
+async function detectFollowUpOptionButtons(targetWin) {
+  if (!targetWin || targetWin.isDestroyed()) return [];
+  try {
+    return await targetWin.webContents.executeJavaScript(`(() => {
+      const isVis = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return r.width > 36 && r.height > 20 && r.height < 64 && s.display !== "none" && s.visibility !== "hidden";
+      };
+      const dangerRe = /delete|hapus|remove|logout|sign\\s*out|pay|bayar|purchase|cancel|batal|reset|settings|pengaturan|new\\s*chat|share|bagikan|copy|salin/i;
+      const btns = Array.from(document.querySelectorAll('main button, [role="main"] button, article button')).filter(isVis);
+      const tail = btns.slice(-6);
+      const opts = [];
+      for (const b of tail) {
+        if (b.disabled) continue;
+        const t = String(b.innerText || "").replace(/\\s+/g, " ").trim();
+        if (t.length < 3 || t.length > 72 || dangerRe.test(t)) continue;
+        if (/^(send|kirim|stop|berhenti|regenerate|ulang|like|dislike)$/i.test(t)) continue;
+        opts.push(t);
+      }
+      return opts.slice(0, 4);
+    })()`, true);
+  } catch {
+    return [];
+  }
+}
+
+async function runChatReplyOnAccount({
+  groupId,
+  msgId,
+  rawPrompt,
+  skillId,
+  account,
+  attachments = [],
+  autonomous = false,
+}) {
   const cfg = store.getSettings();
   const effectiveSkillId = skillId || account.poolSkillId || "";
-  const finalPrompt = store.composePromptWithSkill(rawPrompt, effectiveSkillId);
+  const finalPrompt = store.composePromptWithSkillAndMemory(rawPrompt, effectiveSkillId, account.poolMemoryNotes || "");
   const wasAlreadyOpen = Boolean(museWindow.getOpenWindow(account.id));
   cancelWorkerHibernate(account.id);
 
@@ -1209,7 +1323,33 @@ async function runChatReplyOnAccount({ groupId, msgId, rawPrompt, skillId, accou
       throw new Error("Jendela sesi Muse tidak ditemukan.");
     }
 
-    const res = await dispatchPromptViaTrustedInput(targetWin, finalPrompt, { readReply: true });
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      await attachFilesToMuseComposer(targetWin, attachments);
+    }
+
+    let res = await dispatchPromptViaTrustedInput(targetWin, finalPrompt, { readReply: true });
+    let autoTurns = 0;
+
+    // Fase 3: Autonomous Option Follow-Up (up to 4 safe turns when autonomous=true)
+    if (res?.ok && autonomous) {
+      while (autoTurns < 4) {
+        const opts = await detectFollowUpOptionButtons(targetWin);
+        if (!opts || opts.length < 2) break;
+        const chosenOpt = opts[0];
+        autoTurns += 1;
+        store.updateGroupMessage(groupId, msgId, {
+          status: "thinking",
+          text: `Mode otonom (putaran ${autoTurns}/4): melanjutkan pilihan "${chosenOpt}"…`,
+        });
+        const followRes = await dispatchPromptViaTrustedInput(
+          targetWin,
+          `Lanjutkan dengan pilihan: ${chosenOpt}`,
+          { readReply: true }
+        );
+        if (!followRes?.ok) break;
+        res = followRes;
+      }
+    }
 
     if (!res?.ok) {
       store.updateGroupMessage(groupId, msgId, {
@@ -1271,6 +1411,8 @@ function sendGroupChatMessage({
   targetAccountIds = [],
   skillId = "",
   retryMsgId = "",
+  attachments = [],
+  autonomous = false,
 } = {}) {
   const cleanText = String(text || "").trim();
   if (!cleanText) {
@@ -1318,6 +1460,8 @@ function sendGroupChatMessage({
         rawPrompt: promptBody,
         skillId,
         account: acc,
+        attachments,
+        autonomous,
       });
       pumpChatQueue();
       emitEvent("chat:updated", { groupId });
@@ -1362,6 +1506,8 @@ function sendGroupChatMessage({
       rawPrompt: promptBody,
       skillId,
       account: acc,
+      attachments,
+      autonomous,
     });
     return m;
   });
@@ -1569,16 +1715,21 @@ function getBusyAccountIds() {
   return [...activeWorkers.keys()];
 }
 
-function parseUsageSnapshot(rawText) {
-  const txt = String(rawText || "").replace(/\s+/g, " ").trim();
+function parseUsageSnapshot(rawInput) {
   const checkedAt = new Date().toISOString();
-  if (!txt) {
+  const isObj = rawInput && typeof rawInput === "object";
+  const txt = String(isObj ? rawInput.text || "" : rawInput || "").replace(/\s+/g, " ").trim();
+  const loggedIn = isObj ? Boolean(rawInput.loggedIn) : Boolean(txt);
+  const loginWall = isObj ? Boolean(rawInput.loginWall) : false;
+  const progressPct = isObj && typeof rawInput.progressPct === "number" ? rawInput.progressPct : null;
+
+  if (loginWall && !loggedIn) {
     return {
       status: "unavailable",
       percentRemaining: null,
       remainingText: "",
       resetText: "",
-      reason: "Panel Usage/Penggunaan tidak ditemukan di sesi Muse ini.",
+      reason: "Sesi akun Muse perlu login ulang. Buka jendela Muse akun ini terlebih dahulu.",
       checkedAt,
     };
   }
@@ -1603,13 +1754,28 @@ function parseUsageSnapshot(rawText) {
     const p = Math.max(0, Math.min(100, Number(anyPct[1])));
     percentRemaining = /used|terpakai|digunakan/i.test(txt) ? 100 - p : p;
     remainingText = `${percentRemaining}% tersisa`;
+  } else if (progressPct !== null && Number.isFinite(progressPct)) {
+    const clamped = Math.max(0, Math.min(100, Math.round(progressPct)));
+    percentRemaining = /used|terpakai|digunakan/i.test(txt) ? 100 - clamped : clamped;
+    remainingText = `${percentRemaining}% tersisa`;
   }
 
   // Match fraction like "420 / 500", "1.2K / 5K tokens", "120 of 200"
-  const frac = /([\d.,]+\s*[kKmM]?)\s*(?:\/|of|dari)\s*([\d.,]+\s*[kKmM]?)(?:\s*(?:tokens?|credits?|messages?|pesan|kredit))?/i.exec(txt);
+  const frac = /([\d.,]+\s*[kKmM]?)\s*(?:\/|of|dari)\s*([\d.,]+\s*[kKmM]?)(?:\s*(?:tokens?|credits?|messages?|pesan|kredit|generations?))?/i.exec(txt);
   if (frac) {
     const numStr = `${frac[1].trim()} / ${frac[2].trim()}`;
     remainingText = remainingText ? `${remainingText} (${numStr})` : numStr;
+  }
+
+  // Match standalone credits/tokens/unlimited mention
+  if (!remainingText) {
+    const creditMatch = /(\d[\d.,]*\s*[kKmM]?)\s*(?:credits?|kredit|tokens?|messages?\s*left|generations?\s*left)/i.exec(txt);
+    if (creditMatch) {
+      remainingText = creditMatch[0].trim();
+    } else if (/\b(unlimited|tanpa batas)\b/i.test(txt)) {
+      percentRemaining = 100;
+      remainingText = "Unlimited / Tanpa batas";
+    }
   }
 
   const resetMatch = /(?:resets?|renews?|diperbarui|reset)\s*(?:in|on|at|dalam|pada)?\s*([a-z0-9:,.\- ]{3,32})/i.exec(txt);
@@ -1628,12 +1794,23 @@ function parseUsageSnapshot(rawText) {
     };
   }
 
+  if (loggedIn) {
+    return {
+      status: "partial",
+      percentRemaining: null,
+      remainingText: "Sesi aktif · Tanpa angka batas tampil",
+      resetText: "",
+      reason: "",
+      checkedAt,
+    };
+  }
+
   return {
     status: "unavailable",
     percentRemaining: null,
     remainingText: "",
     resetText: "",
-    reason: "Muse tidak menampilkan angka kuota/token pada sesi ini.",
+    reason: "Halaman Muse belum menampilkan status sesi atau kuota. Coba buka jendela Muse akun ini lalu cek ulang.",
     checkedAt,
   };
 }
@@ -1676,7 +1853,7 @@ async function probeAccountUsage(accountId, { force = false } = {}) {
     prompt: "Cek sisa kuota / token Muse",
     startedAt: Date.now(),
   });
-  emit({ type: "workers_changed", busyAccountIds: getBusyAccountIds() });
+  emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
 
   try {
     const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
@@ -1707,47 +1884,94 @@ async function probeAccountUsage(accountId, { force = false } = {}) {
         if (!el) return false;
         const r = el.getBoundingClientRect();
         const s = getComputedStyle(el);
-        return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+        return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0";
       };
       const clean = (s) => String(s || "").replace(/\\s+/g, " ").trim();
 
+      const queryAllDeep = (selector) => {
+        const out = [];
+        const walk = (root) => {
+          if (!root) return;
+          try { out.push(...root.querySelectorAll(selector)); } catch {}
+          for (const el of root.querySelectorAll ? root.querySelectorAll("*") : []) {
+            if (el.shadowRoot) walk(el.shadowRoot);
+          }
+        };
+        walk(document);
+        return out;
+      };
+
+      // Wait up to 4.5s for Muse SPA to finish initial hydration
+      for (let i = 0; i < 15; i += 1) {
+        const bodyLen = clean(document.body?.innerText || "").length;
+        if (document.readyState === "complete" && bodyLen > 20) break;
+        await wait(300);
+      }
+
+      const detectSessionState = () => {
+        const bodyTxt = clean(document.body?.innerText || "");
+        const hasComposer = queryAllDeep('textarea, [contenteditable="true"], [role="textbox"]').some(isVisible);
+        const hasLoginForm = /\\b(sign in|log in|continue with email|enter your email|verify your email|get started with muse)\\b/i.test(bodyTxt) && !hasComposer;
+        return { loggedIn: hasComposer || (bodyTxt.length > 40 && !hasLoginForm), loginWall: hasLoginForm };
+      };
+
       const findUsageBox = () => {
-        const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"], aside, section, main')).filter(isVisible);
-        for (const box of dialogs) {
+        const containers = queryAllDeep('[role="dialog"], [aria-modal="true"], [role="menu"], [role="tabpanel"], aside, section, main, nav, footer, header').filter(isVisible);
+        for (const box of containers) {
           const t = clean(box.innerText);
-          if (/\\b(usage|penggunaan|token|credits?|kuota|quota|limit|batas)\\b/i.test(t) && (/\\d+\\s*%/.test(t) || /\\d+\\s*(?:\\/|of|dari)\\s*\\d+/i.test(t))) {
-            return t.slice(0, 800);
+          const hasKw = /\\b(usage|penggunaan|token|credits?|kredit|kuota|quota|limit|batas|remaining|tersisa|messages?\\s*left|unlimited)\\b/i.test(t);
+          const hasNum = /\\d+\\s*%/.test(t) || /\\d+\\s*(?:\\/|of|dari)\\s*\\d+/i.test(t) || /\\d+\\s*(?:credits?|kredit|tokens?|messages?\\s*left)/i.test(t) || /\\b(unlimited|tanpa batas)\\b/i.test(t);
+          if (hasKw && hasNum) {
+            return { text: t.slice(0, 900), progressPct: null };
           }
         }
-        return "";
+        // Check ARIA progressbars with usage/quota context
+        const bars = queryAllDeep('[role="progressbar"]').filter(isVisible);
+        for (const bar of bars) {
+          const now = Number(bar.getAttribute("aria-valuenow"));
+          const max = Number(bar.getAttribute("aria-valuemax")) || 100;
+          const parentTxt = clean(bar.closest('section, aside, [role="dialog"], div')?.innerText || bar.getAttribute("aria-label") || "");
+          if (Number.isFinite(now) && max > 0 && /\\b(usage|penggunaan|token|credits?|kuota|quota|limit|batas)\\b/i.test(parentTxt)) {
+            return { text: parentTxt.slice(0, 600), progressPct: (now / max) * 100 };
+          }
+        }
+        return null;
       };
 
       let found = findUsageBox();
       let openedSettings = false;
       if (!found) {
-        const settingsBtn = Array.from(document.querySelectorAll('button, [role="button"], a')).filter(isVisible).find((el) => {
+        const clickables = queryAllDeep('button, [role="button"], a').filter(isVisible);
+        const settingsBtn = clickables.find((el) => {
           const lbl = clean(el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText);
-          return /^(settings|pengaturan|account|akun|profile|profil|usage|penggunaan)$/i.test(lbl) || /settings|pengaturan/i.test(lbl);
+          return /^(settings|pengaturan|account|akun|profile|profil|usage|penggunaan|billing|plan)$/i.test(lbl) || /settings|pengaturan|usage|penggunaan|account settings|profile/i.test(lbl);
         });
         if (settingsBtn) {
           settingsBtn.click();
           openedSettings = true;
-          await wait(700);
-          const usageTab = Array.from(document.querySelectorAll('button, [role="tab"], [role="menuitem"], a')).filter(isVisible).find((el) => {
-            return /\\b(usage|penggunaan|billing|plan|quota|kuota|token)\\b/i.test(clean(el.innerText || el.getAttribute("aria-label")));
+          await wait(900);
+          const subClickables = queryAllDeep('button, [role="tab"], [role="menuitem"], a').filter(isVisible);
+          const usageTab = subClickables.find((el) => {
+            return /\\b(usage|penggunaan|billing|plan|quota|kuota|token|credits?|limits?|subscription)\\b/i.test(clean(el.innerText || el.getAttribute("aria-label")));
           });
           if (usageTab) {
             usageTab.click();
-            await wait(700);
+            await wait(900);
           }
           found = findUsageBox();
         }
       }
 
+      const sess = detectSessionState();
       if (openedSettings) {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       }
-      return found;
+      return {
+        text: found?.text || "",
+        progressPct: found?.progressPct ?? null,
+        loggedIn: sess.loggedIn,
+        loginWall: sess.loginWall,
+      };
     })()`, true);
 
     const usageInfo = parseUsageSnapshot(rawUsage);
@@ -1765,9 +1989,265 @@ async function probeAccountUsage(accountId, { force = false } = {}) {
   } finally {
     activeWorkers.delete(account.id);
     lastAccountFinish.set(account.id, Date.now());
-    emit({ type: "workers_changed", busyAccountIds: getBusyAccountIds() });
+    emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
     scheduleWorkerHibernate(account.id);
   }
+}
+
+const managedTaskQueue = [];
+const cancelledManagedTaskIds = new Set();
+
+function resolveAccountForManagedTask(accountSelector = "auto") {
+  const full = store.getFullState(accounts.listAccounts());
+  const ready = full.poolAccounts.filter((a) => a.status === "ready");
+  if (!ready.length) return { ok: false, message: "Belum ada akun Muse berstatus Siap Pakai (Live)." };
+  const sel = String(accountSelector || "auto").trim();
+  if (!sel || sel.toLowerCase() === "auto") {
+    const best = pickBestAccountForAuto(ready);
+    return best ? { ok: true, account: best } : { ok: false, message: "Tidak ada akun siap." };
+  }
+  const norm = normalizeMentionToken(sel);
+  const hit = ready.find(
+    (a) =>
+      a.id === sel ||
+      (a.poolHandle && normalizeMentionToken(a.poolHandle) === norm) ||
+      normalizeMentionToken(a.label) === norm
+  );
+  if (!hit) {
+    return { ok: false, message: `Akun "${sel}" tidak ditemukan atau belum berstatus Siap Pakai.` };
+  }
+  return { ok: true, account: hit };
+}
+
+function assignManagedTask({
+  requestId = "",
+  kind = "chat",
+  prompt = "",
+  account = "auto",
+  skillId = "",
+  attachments = [],
+  autonomous = false,
+  extendSteps = 0,
+  sourceMediaId = "",
+} = {}) {
+  const cleanPrompt = String(prompt || "").trim();
+  if (!cleanPrompt && kind !== "extend") {
+    return { ok: false, message: "Prompt tugas wajib diisi." };
+  }
+  if (!proxy.isConnected()) {
+    return { ok: false, message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu." };
+  }
+
+  // Idempotency check BEFORE creating a new task (never double-spend Muse quota!)
+  if (requestId) {
+    const dup = store.findManagedTaskByRequestId(requestId);
+    if (dup) {
+      return { ok: true, task: dup, deduplicated: true };
+    }
+  }
+
+  const accRes = resolveAccountForManagedTask(account);
+  if (!accRes.ok) return accRes;
+  const targetAcc = accRes.account;
+
+  const { task, deduplicated } = store.createManagedTask({
+    requestId,
+    kind,
+    prompt: cleanPrompt || "Perpanjang video secara halus dan konsisten dengan adegan sebelumnya.",
+    accountId: targetAcc.id,
+    accountLabel: targetAcc.label,
+    skillId: skillId || targetAcc.poolSkillId || "",
+    attachments,
+    autonomous,
+    extendSteps,
+    sourceMediaId,
+  });
+
+  if (!deduplicated) {
+    managedTaskQueue.push({ taskId: task.id, account: targetAcc });
+    void pumpManagedTaskQueue();
+  }
+  return { ok: true, task, deduplicated };
+}
+
+function cancelManagedTask(idOrCode) {
+  const task = store.getManagedTask(idOrCode);
+  if (!task) return { ok: false, message: "Tugas tidak ditemukan." };
+  if (["succeeded", "failed", "cancelled"].includes(task.status)) {
+    return { ok: true, task, message: `Tugas ${task.taskCode} sudah selesai (${task.status}).` };
+  }
+  cancelledManagedTaskIds.add(task.id);
+  const idx = managedTaskQueue.findIndex((q) => q.taskId === task.id);
+  if (idx >= 0) managedTaskQueue.splice(idx, 1);
+  const updated = store.updateManagedTask(task.id, { status: "cancelled", error: "Dibatalkan oleh pengguna/agent." });
+  emitEvent("tasks:updated", { taskId: task.id });
+  return { ok: true, task: updated };
+}
+
+async function pumpManagedTaskQueue() {
+  if (!managedTaskQueue.length) return;
+  const cfg = store.getSettings();
+  const limit = getEffectiveConcurrency(cfg);
+  let idx = 0;
+  while (idx < managedTaskQueue.length && activeWorkers.size < limit) {
+    const item = managedTaskQueue[idx];
+    if (activeWorkers.has(item.account.id)) {
+      idx += 1;
+      continue;
+    }
+    managedTaskQueue.splice(idx, 1);
+    void runManagedTask(item);
+  }
+}
+
+async function runManagedTask({ taskId, account }) {
+  const task = store.getManagedTask(taskId);
+  if (!task || cancelledManagedTaskIds.has(taskId)) {
+    cancelledManagedTaskIds.delete(taskId);
+    return;
+  }
+
+  const cfg = store.getSettings();
+  const wasAlreadyOpen = Boolean(museWindow.getOpenWindow(account.id));
+  cancelWorkerHibernate(account.id);
+  store.updateManagedTask(taskId, { status: "running", error: "" });
+  activeWorkers.set(account.id, {
+    jobId: task.taskCode,
+    accountLabel: account.label,
+    prompt: task.prompt,
+    startedAt: Date.now(),
+  });
+  emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
+  emitEvent("tasks:updated", { taskId });
+
+  try {
+    const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const hideWorker = !cfg.showWorkerWindow;
+    const openRes = await museWindow.openMuseWindow({
+      account,
+      portalUrl,
+      hideWindow: hideWorker,
+      reuseWithoutReload: true,
+    });
+    if (!openRes?.ok) {
+      throw new Error(openRes?.message || "Gagal membuka sesi akun Muse.");
+    }
+    if (!wasAlreadyOpen && hideWorker) {
+      hiddenByPool.add(account.id);
+    }
+
+    const ses = electronSession.fromPartition(museWindow.partitionForAccount(account));
+    attachVaultCapture(ses, account);
+    const targetWin = BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.webContents?.session === ses
+    );
+    if (!targetWin) throw new Error("Jendela sesi Muse tidak ditemukan.");
+
+    const filesToAttach = [...(task.attachments || [])];
+    if (task.kind === "extend" && task.sourceMediaId) {
+      const srcMedia = store.listMedia().find((m) => m.id === task.sourceMediaId);
+      if (srcMedia?.filePath && fs.existsSync(srcMedia.filePath)) {
+        filesToAttach.unshift(srcMedia.filePath);
+      }
+    }
+    if (filesToAttach.length > 0) {
+      await attachFilesToMuseComposer(targetWin, filesToAttach);
+    }
+
+    const composedPrompt = store.composePromptWithSkillAndMemory(
+      task.prompt,
+      task.skillId,
+      account.poolMemoryNotes || ""
+    );
+
+    const stepsTotal = task.kind === "extend" ? Math.max(1, Math.min(4, task.extendSteps || 1)) : 1;
+    let lastReplyText = "";
+    const mediaIds = [];
+    const mediaPaths = [];
+    let autoReplyCount = 0;
+
+    for (let stepIdx = 0; stepIdx < stepsTotal; stepIdx += 1) {
+      if (cancelledManagedTaskIds.has(taskId)) {
+        store.updateManagedTask(taskId, { status: "cancelled" });
+        return;
+      }
+      const stepPrompt =
+        stepIdx === 0
+          ? composedPrompt
+          : `Lanjutkan dan perpanjang klip video sebelumnya secara mulus (langkah ${stepIdx + 1}/${stepsTotal}): ${task.prompt}`;
+
+      let res = await dispatchPromptViaTrustedInput(targetWin, stepPrompt, { readReply: true });
+      if (!res?.ok) {
+        store.updateManagedTask(taskId, {
+          status: "needs_review",
+          error: "Kolom chat Muse belum terdeteksi. Periksa sesi login akun ini di Arva Nexmus.",
+        });
+        return;
+      }
+
+      if (task.autonomous) {
+        while (autoReplyCount < 4 && !cancelledManagedTaskIds.has(taskId)) {
+          const opts = await detectFollowUpOptionButtons(targetWin);
+          if (!opts || opts.length < 2) break;
+          autoReplyCount += 1;
+          const nextRes = await dispatchPromptViaTrustedInput(
+            targetWin,
+            `Lanjutkan dengan pilihan: ${opts[0]}`,
+            { readReply: true }
+          );
+          if (!nextRes?.ok) break;
+          res = nextRes;
+        }
+      }
+
+      if (res.replyText) lastReplyText = res.replyText;
+      if (res.videoUrl) {
+        const media = await downloadVideoViaSession(ses, res.videoUrl, account, "grp_default", stepPrompt);
+        if (media) {
+          mediaIds.push(media.id);
+          mediaPaths.push(media.filePath);
+        }
+      }
+    }
+
+    store.updateManagedTask(taskId, {
+      status: "succeeded",
+      resultText: lastReplyText || "Tugas selesai diproses oleh Muse.",
+      mediaIds,
+      mediaPaths,
+      autoReplyCount,
+    });
+    store.setPoolMember(account.id, { lastUsedAt: new Date().toISOString() });
+  } catch (err) {
+    store.updateManagedTask(taskId, {
+      status: "failed",
+      error: String(err?.message || err),
+    });
+  } finally {
+    cancelledManagedTaskIds.delete(taskId);
+    activeWorkers.delete(account.id);
+    lastAccountFinish.set(account.id, Date.now());
+    emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
+    emitEvent("tasks:updated", { taskId });
+    scheduleWorkerHibernate(account.id);
+    void pumpManagedTaskQueue();
+  }
+}
+
+function extendVideoChain({ mediaId = "", accountId = "", directive = "", steps = 1, requestId = "" } = {}) {
+  const media = mediaId ? store.listMedia().find((m) => m.id === mediaId) : null;
+  const targetAccount = accountId || media?.accountId || "auto";
+  const prompt =
+    String(directive || "").trim() ||
+    "Perpanjang video ini secara mulus dengan kontinuitas karakter, pencahayaan, dan gaya yang sama.";
+  return assignManagedTask({
+    requestId,
+    kind: "extend",
+    prompt,
+    account: targetAccount,
+    extendSteps: Math.max(1, Math.min(4, Number(steps) || 1)),
+    sourceMediaId: media?.id || "",
+  });
 }
 
 module.exports = {
@@ -1778,6 +2258,10 @@ module.exports = {
   getSystemResourceStats,
   probeAccountVmCapacity,
   probeAccountUsage,
+  pickBestAccountForAuto,
+  assignManagedTask,
+  cancelManagedTask,
+  extendVideoChain,
   extractMentionTokens,
   resolveMentionedTargets,
   stripMentionsFromPrompt,

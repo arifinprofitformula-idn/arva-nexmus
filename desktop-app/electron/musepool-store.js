@@ -85,11 +85,14 @@ function defaultState() {
         createdAt: now,
       },
     ],
-    // { [accountId]: { groupId, enabled, skillId, totalRenders, lastUsedAt } }
+    // { [accountId]: { groupId, enabled, skillId, memoryNotes, handle, totalRenders, lastUsedAt } }
     poolMembers: {},
     skills: defaultSkills(),
     // { [groupId]: [ { id, groupId, senderType, senderId, senderName, senderAvatar, text, mentions, skillId, mediaId, mediaPath, status, createdAt, updatedAt } ] }
     messagesByGroup: {},
+    // Managed Tasks (NX-0001, ...) for NexPool, MCP & REST API with requestId deduplication
+    managedTasks: [],
+    managedTaskSeq: 0,
     // newest first
     jobs: [],
     // newest first
@@ -129,6 +132,8 @@ function loadState() {
       poolMembers: parsed.poolMembers && typeof parsed.poolMembers === "object" ? parsed.poolMembers : {},
       skills: Array.isArray(parsed.skills) && parsed.skills.length ? parsed.skills : defaultSkills(),
       messagesByGroup: parsed.messagesByGroup && typeof parsed.messagesByGroup === "object" ? parsed.messagesByGroup : {},
+      managedTasks: Array.isArray(parsed.managedTasks) ? parsed.managedTasks : [],
+      managedTaskSeq: Number(parsed.managedTaskSeq) || 0,
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
       media: Array.isArray(parsed.media) ? parsed.media : [],
     };
@@ -231,6 +236,8 @@ function setPoolMember(accountId, patch = {}) {
     groupId: "grp_default",
     enabled: true,
     skillId: "",
+    memoryNotes: "",
+    handle: "",
     totalRenders: 0,
     lastUsedAt: "",
   };
@@ -238,6 +245,14 @@ function setPoolMember(accountId, patch = {}) {
     groupId: patch.groupId ? String(patch.groupId) : cur.groupId,
     enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
     skillId: patch.skillId !== undefined ? String(patch.skillId) : (cur.skillId || ""),
+    memoryNotes:
+      patch.memoryNotes !== undefined
+        ? String(patch.memoryNotes || "").trim().slice(0, 2000)
+        : (cur.memoryNotes || ""),
+    handle:
+      patch.handle !== undefined
+        ? String(patch.handle || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32)
+        : (cur.handle || ""),
     totalRenders: patch.totalRenders !== undefined ? Number(patch.totalRenders) || 0 : cur.totalRenders,
     lastUsedAt: patch.lastUsedAt !== undefined ? String(patch.lastUsedAt) : cur.lastUsedAt,
   };
@@ -260,6 +275,8 @@ function getPoolAccounts(allAccounts = []) {
       poolGroupId: pm.groupId || "grp_default",
       poolEnabled: Boolean(pm.enabled),
       poolSkillId: pm.skillId || "",
+      poolMemoryNotes: pm.memoryNotes || "",
+      poolHandle: pm.handle || "",
       poolEligible: eligible,
       totalRenders: Number(pm.totalRenders) || 0,
       lastUsedAt: pm.lastUsedAt || "",
@@ -490,6 +507,99 @@ function clearGroupMessages(groupId = "grp_default") {
   return { ok: true };
 }
 
+function composePromptWithSkillAndMemory(rawPrompt, skillId, memoryNotes = "") {
+  const base = composePromptWithSkill(rawPrompt, skillId);
+  const mem = String(memoryNotes || "").trim();
+  if (!mem) return base;
+  return `[Konteks & Memori Tetap]: ${mem}\n\n${base}`;
+}
+
+// ==================== MANAGED TASKS (NX-0001 + REQUEST_ID DEDUP) ====================
+
+function findManagedTaskByRequestId(requestId) {
+  const key = String(requestId || "").trim();
+  if (!key) return null;
+  const st = loadState();
+  const list = Array.isArray(st.managedTasks) ? st.managedTasks : [];
+  return list.find((t) => t.requestId && t.requestId === key) || null;
+}
+
+function createManagedTask({
+  requestId = "",
+  kind = "chat",
+  prompt = "",
+  accountId = "",
+  accountLabel = "",
+  skillId = "",
+  attachments = [],
+  autonomous = false,
+  extendSteps = 0,
+  sourceMediaId = "",
+} = {}) {
+  const st = loadState();
+  if (!Array.isArray(st.managedTasks)) st.managedTasks = [];
+  const cleanReqId = String(requestId || "").trim().slice(0, 80);
+  if (cleanReqId) {
+    const existing = st.managedTasks.find((t) => t.requestId === cleanReqId);
+    if (existing) return { task: existing, deduplicated: true };
+  }
+  const nextSeq = (Number(st.managedTaskSeq) || 0) + 1;
+  st.managedTaskSeq = nextSeq;
+  const taskCode = `NX-${String(nextSeq).padStart(4, "0")}`;
+  const now = new Date().toISOString();
+  const task = {
+    id: `tsk_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`,
+    taskCode,
+    requestId: cleanReqId,
+    kind: String(kind || "chat"),
+    prompt: String(prompt || "").trim(),
+    accountId: String(accountId || ""),
+    accountLabel: String(accountLabel || ""),
+    skillId: String(skillId || ""),
+    attachments: Array.isArray(attachments) ? attachments.filter(Boolean).slice(0, 4) : [],
+    autonomous: Boolean(autonomous),
+    autoReplyCount: 0,
+    extendSteps: Math.max(0, Math.min(4, Number(extendSteps) || 0)),
+    sourceMediaId: String(sourceMediaId || ""),
+    status: "queued", // queued | running | succeeded | failed | cancelled | needs_review
+    resultText: "",
+    mediaIds: [],
+    mediaPaths: [],
+    error: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+  st.managedTasks.unshift(task);
+  if (st.managedTasks.length > 120) st.managedTasks = st.managedTasks.slice(0, 120);
+  saveState(st);
+  return { task, deduplicated: false };
+}
+
+function getManagedTask(idOrCode) {
+  const q = String(idOrCode || "").trim();
+  if (!q) return null;
+  const st = loadState();
+  const list = Array.isArray(st.managedTasks) ? st.managedTasks : [];
+  return list.find((t) => t.id === q || t.taskCode === q || (t.requestId && t.requestId === q)) || null;
+}
+
+function listManagedTasks({ status = "", limit = 30 } = {}) {
+  const st = loadState();
+  const list = Array.isArray(st.managedTasks) ? st.managedTasks : [];
+  const filtered = status ? list.filter((t) => t.status === status) : list;
+  return filtered.slice(0, Math.max(1, Math.min(100, Number(limit) || 30)));
+}
+
+function updateManagedTask(idOrCode, patch = {}) {
+  const st = loadState();
+  if (!Array.isArray(st.managedTasks)) return null;
+  const target = st.managedTasks.find((t) => t.id === idOrCode || t.taskCode === idOrCode);
+  if (!target) return null;
+  Object.assign(target, patch, { updatedAt: new Date().toISOString() });
+  saveState(st);
+  return target;
+}
+
 function getFullState(allAccounts = []) {
   const st = loadState();
   return {
@@ -498,6 +608,7 @@ function getFullState(allAccounts = []) {
     poolAccounts: getPoolAccounts(allAccounts),
     skills: st.skills,
     messagesByGroup: st.messagesByGroup,
+    managedTasks: (st.managedTasks || []).slice(0, 40),
     jobs: st.jobs.slice(0, 80),
     media: listMedia(),
   };
@@ -515,6 +626,12 @@ module.exports = {
   saveSkill,
   deleteSkill,
   composePromptWithSkill,
+  composePromptWithSkillAndMemory,
+  findManagedTaskByRequestId,
+  createManagedTask,
+  getManagedTask,
+  listManagedTasks,
+  updateManagedTask,
   createJob,
   updateJob,
   clearFinishedJobs,

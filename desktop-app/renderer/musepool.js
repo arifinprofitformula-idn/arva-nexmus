@@ -108,6 +108,7 @@
     const rawText = String(text || "");
     const tokens = [];
     let hasAll = false;
+    let hasAuto = false;
     const re = /(?:^|[\s(\[.,;:])@([a-zA-Z0-9_-]+)/g;
     let m;
     while ((m = re.exec(rawText)) !== null) {
@@ -115,9 +116,24 @@
       const norm = normalizeToken(raw);
       if (!norm) continue;
       if (norm === "semua" || norm === "all" || norm === "everyone") hasAll = true;
+      else if (norm === "auto" || norm === "otomatis") hasAuto = true;
       else tokens.push({ raw, norm });
     }
-    return { hasAll, tokens };
+    return { hasAll, hasAuto, tokens };
+  }
+
+  function pickBestAccountClient(eligibleInGroup) {
+    const busyIds = new Set((mpState?.activeWorkers || []).map((w) => w.accountId));
+    const sorted = [...eligibleInGroup].sort((a, b) => {
+      const ab = busyIds.has(a.id) ? 1 : 0;
+      const bb = busyIds.has(b.id) ? 1 : 0;
+      if (ab !== bb) return ab - bb;
+      const aq = typeof a.usageInfo?.percentRemaining === "number" ? a.usageInfo.percentRemaining : 50;
+      const bq = typeof b.usageInfo?.percentRemaining === "number" ? b.usageInfo.percentRemaining : 50;
+      if (aq !== bq) return bq - aq;
+      return String(a.lastUsedAt || "").localeCompare(String(b.lastUsedAt || ""));
+    });
+    return sorted[0];
   }
 
   function previewTargetsForText(text, eligibleInGroup, allInGroup) {
@@ -126,16 +142,16 @@
       return { ok: false, mode: "none", targets: [], text: "Belum ada akun siap di grup ini." };
     }
     if (!trimmed) {
-      const autoAcc = eligibleInGroup[0];
+      const autoAcc = pickBestAccountClient(eligibleInGroup);
       return {
         ok: true,
         mode: "idle",
         targets: [autoAcc],
-        text: `Ketik @ untuk memilih akun, atau kirim langsung ke ${autoAcc.label}`,
+        text: `Ketik @ untuk memilih akun (@auto = kuota tertinggi), atau kirim langsung ke ${autoAcc.label}`,
       };
     }
 
-    const { hasAll, tokens } = extractMentionsClient(trimmed);
+    const { hasAll, hasAuto, tokens } = extractMentionsClient(trimmed);
     if (hasAll) {
       return {
         ok: true,
@@ -145,16 +161,30 @@
       };
     }
 
+    if (hasAuto && tokens.length === 0) {
+      const pick = pickBestAccountClient(eligibleInGroup);
+      const qStr = typeof pick.usageInfo?.percentRemaining === "number" ? ` · kuota ${pick.usageInfo.percentRemaining}%` : "";
+      return {
+        ok: true,
+        mode: "auto",
+        targets: [pick],
+        text: `Smart Auto-Router → ${pick.label}${qStr}`,
+      };
+    }
+
     if (tokens.length > 0) {
       const matched = [];
       const seen = new Set();
       const bad = [];
       for (const t of tokens) {
-        let hits = eligibleInGroup.filter((a) => normalizeToken(a.label) === t.norm);
+        let hits = eligibleInGroup.filter(
+          (a) => normalizeToken(a.poolHandle) === t.norm || normalizeToken(a.label) === t.norm
+        );
         if (!hits.length) {
           hits = eligibleInGroup.filter((a) => {
             const nl = normalizeToken(a.label);
-            return nl && (nl.startsWith(t.norm) || nl.includes(t.norm));
+            const nh = normalizeToken(a.poolHandle);
+            return (nh && (nh.startsWith(t.norm) || nh.includes(t.norm))) || (nl && (nl.startsWith(t.norm) || nl.includes(t.norm)));
           });
         }
         if (hits.length) {
@@ -167,7 +197,8 @@
         } else {
           const inactive = allInGroup.find((a) => {
             const nl = normalizeToken(a.label);
-            return nl && (nl === t.norm || nl.startsWith(t.norm));
+            const nh = normalizeToken(a.poolHandle);
+            return (nh && nh === t.norm) || (nl && (nl === t.norm || nl.startsWith(t.norm)));
           });
           bad.push(inactive ? `@${t.raw} (belum siap)` : `@${t.raw}`);
         }
@@ -188,20 +219,14 @@
       };
     }
 
-    // Auto-route to 1 idle account (matches backend exactly)
-    const busyIds = new Set((mpState?.activeWorkers || []).map((w) => w.accountId));
-    const sorted = [...eligibleInGroup].sort((a, b) => {
-      const ab = busyIds.has(a.id) ? 1 : 0;
-      const bb = busyIds.has(b.id) ? 1 : 0;
-      if (ab !== bb) return ab - bb;
-      return String(a.lastUsedAt || "").localeCompare(String(b.lastUsedAt || ""));
-    });
-    const pick = sorted[0];
+    // Auto-route to 1 idle account with highest remaining quota (matches backend)
+    const pick = pickBestAccountClient(eligibleInGroup);
+    const qStr = typeof pick.usageInfo?.percentRemaining === "number" ? ` · kuota ${pick.usageInfo.percentRemaining}%` : "";
     return {
       ok: true,
       mode: "auto",
       targets: [pick],
-      text: `Otomatis ke 1 akun siap (${pick.label})`,
+      text: `Otomatis ke akun terbaik (${pick.label}${qStr})`,
     };
   }
 
@@ -220,9 +245,11 @@
   let selectedClipIds = new Set();
   let ffmpegStatus = null;
 
-  // Session-only per-group drafts & unread tracking
+  // Session-only per-group drafts, attachments, autonomous toggle & unread tracking
   const draftsByGroup = Object.create(null);
   const skillByGroup = Object.create(null);
+  const attachmentsByGroup = Object.create(null);
+  const autonomousByGroup = Object.create(null);
   const lastSeenCountByGroup = Object.create(null);
   const unreadByGroup = Object.create(null);
 
@@ -577,6 +604,10 @@
               <select class="mp-select mp-dlg-group" data-id="${esc(acc.id)}" aria-label="Grup untuk ${esc(acc.label)}">${grpOpts}</select>
               <select class="mp-select mp-dlg-skill" data-id="${esc(acc.id)}" aria-label="Soul Skill untuk ${esc(acc.label)}">${skillOpts}</select>
             </div>
+            <div style="display:grid; grid-template-columns:130px 1fr; gap:8px; margin-top:8px;">
+              <input type="text" class="input mp-dlg-handle" data-id="${esc(acc.id)}" value="${esc(acc.poolHandle || "")}" placeholder="@handle (opsional)" style="font-size:12px; padding:6px 9px;" title="Alias panggilan singkat, misal: editor atau sutradara" />
+              <input type="text" class="input mp-dlg-memory" data-id="${esc(acc.id)}" value="${esc(acc.poolMemoryNotes || "")}" placeholder="Memori tetap karyawan (gaya bahasa, format, preferensi)..." style="font-size:12px; padding:6px 9px;" title="Catatan memori yang otomatis disisipkan di setiap tugas akun ini" />
+            </div>
           </div>`;
           })
           .join("")
@@ -613,6 +644,22 @@
           sel.addEventListener("change", async () => {
             await mp.setPoolMember(sel.dataset.id, { skillId: sel.value });
             notify("Soul Skill akun diperbarui.");
+            await loadMusePool({ soft: true });
+          });
+        });
+        dlg.querySelectorAll(".mp-dlg-handle").forEach((inp) => {
+          inp.addEventListener("change", async () => {
+            const clean = String(inp.value || "").trim().replace(/^@+/, "");
+            inp.value = clean;
+            await mp.setPoolMember(inp.dataset.id, { handle: clean });
+            notify(clean ? `Handle @${clean} disimpan.` : "Handle akun dihapus.");
+            await loadMusePool({ soft: true });
+          });
+        });
+        dlg.querySelectorAll(".mp-dlg-memory").forEach((inp) => {
+          inp.addEventListener("change", async () => {
+            await mp.setPoolMember(inp.dataset.id, { memoryNotes: String(inp.value || "").trim() });
+            notify("Memori karyawan disimpan.");
             await loadMusePool({ soft: true });
           });
         });
@@ -783,7 +830,11 @@
             : acc.status !== "ready"
               ? `Belum siap (${acc.status || "draft"})`
               : "Nonaktif di pool";
-        const tag = acc.poolEligible ? mentionTagFor(acc.label) : "";
+        const tag = acc.poolEligible
+          ? acc.poolHandle
+            ? `@${String(acc.poolHandle).replace(/^@+/, "")}`
+            : mentionTagFor(acc.label)
+          : "";
         return `
           <button type="button" class="mp-member ${acc.poolEligible ? "" : "is-dim"}" data-id="${esc(acc.id)}" data-mention="${esc(tag)}" title="${tag ? `Sisipkan ${tag} ke pesan` : "Klik untuk kelola anggota"}">
             <span class="mp-avatar">
@@ -1031,10 +1082,18 @@
             <div class="mp-picker hidden" id="mpPicker" role="listbox" aria-label="Pilih akun untuk disebut"></div>
 
             <div class="mp-composer-tools">
+              <button type="button" class="mp-chip" id="mpChipAuto" title="Pilih otomatis akun idle dengan sisa kuota tertinggi">@auto</button>
               <button type="button" class="mp-chip" id="mpChipAll">@semua</button>
               <button type="button" class="mp-chip" id="mpChipPick">@ Pilih akun</button>
+              <button type="button" class="mp-chip" id="mpBtnAttachRef" title="Lampirkan foto atau file referensi ke composer Muse">📎 Referensi</button>
+              <label class="mp-chip" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; user-select:none;" title="Mode Otonom: pilih otomatis tombol opsi lanjutan dari Muse hingga selesai (maks 4 putaran)">
+                <input type="checkbox" id="mpChatAutoOpt" ${autonomousByGroup[activeGroup.id] ? "checked" : ""} style="margin:0; width:13px; height:13px;" />
+                <span>Otonom</span>
+              </label>
               <select id="mpChatSkill" class="mp-skill-select" aria-label="Soul Skill untuk pesan ini">${skillOpts}</select>
             </div>
+
+            <div id="mpAttachStrip" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; ${(attachmentsByGroup[activeGroup.id] || []).length ? "" : "display:none;"}"></div>
 
             <div class="mp-composer-box">
               <textarea
@@ -1056,6 +1115,7 @@
     `;
 
     bindChatWorkspaceEvents(activeGroup);
+    renderAttachmentStrip();
     autoResizeComposer();
     refreshComposerState();
 
@@ -1197,6 +1257,17 @@
     );
     const q = normalizeToken(query);
     const items = [];
+    if (eligible.length > 0 && (!q || "auto".includes(q) || "otomatis".includes(q))) {
+      const best = pickBestAccountClient(eligible);
+      const qStr = typeof best?.usageInfo?.percentRemaining === "number" ? ` · kuota ${best.usageInfo.percentRemaining}%` : "";
+      items.push({
+        kind: "auto",
+        tag: "@auto",
+        label: "Pilih Akun Terbaik",
+        meta: best ? `Otomatis ke ${best.label}${qStr}` : "Akun idle kuota tertinggi",
+        avatar: "",
+      });
+    }
     if (eligible.length > 0 && (!q || "semua".includes(q) || "all".includes(q))) {
       items.push({
         kind: "all",
@@ -1207,15 +1278,17 @@
       });
     }
     for (const acc of eligible) {
-      const tag = mentionTagFor(acc.label);
+      const tag = acc.poolHandle ? `@${String(acc.poolHandle).replace(/^@+/, "")}` : mentionTagFor(acc.label);
       const norm = normalizeToken(acc.label);
-      if (!q || norm.includes(q) || normalizeToken(tag).includes(q)) {
+      const normHandle = normalizeToken(acc.poolHandle);
+      if (!q || norm.includes(q) || (normHandle && normHandle.includes(q)) || normalizeToken(tag).includes(q)) {
+        const qMeta = typeof acc.usageInfo?.percentRemaining === "number" ? `Kuota ${acc.usageInfo.percentRemaining}%` : "Siap di grup";
         items.push({
           kind: "account",
           id: acc.id,
           tag,
           label: acc.label,
-          meta: "Siap di grup",
+          meta: qMeta,
           avatar: resolveTechAvatarSrc(acc.avatar, acc.id || acc.label),
         });
       }
@@ -1459,6 +1532,26 @@
       skillByGroup[selectedGroupId] = e.target.value;
     });
 
+    $("mpChatAutoOpt")?.addEventListener("change", (e) => {
+      autonomousByGroup[selectedGroupId] = Boolean(e.target.checked);
+    });
+
+    $("mpBtnAttachRef")?.addEventListener("click", async () => {
+      if (typeof mp.pickReferenceImage !== "function") return;
+      const r = await mp.pickReferenceImage();
+      if (!r?.ok || !Array.isArray(r.files) || !r.files.length) return;
+      const cur = Array.isArray(attachmentsByGroup[selectedGroupId]) ? attachmentsByGroup[selectedGroupId] : [];
+      const merged = [...new Set([...cur, ...r.files])].slice(0, 4);
+      attachmentsByGroup[selectedGroupId] = merged;
+      renderAttachmentStrip();
+      notify(`${r.files.length} file referensi dilampirkan.`);
+    });
+
+    $("mpChipAuto")?.addEventListener("click", () => {
+      insertMentionAtCursor("@auto");
+      closePicker();
+    });
+
     $("mpChipAll")?.addEventListener("click", () => {
       insertMentionAtCursor("@semua");
       closePicker();
@@ -1506,12 +1599,16 @@
       refreshComposerState();
       try {
         const skillId = $("mpChatSkill")?.value || "";
-        const r = await mp.sendChat({ groupId: selectedGroupId, text, skillId });
+        const attachments = Array.isArray(attachmentsByGroup[selectedGroupId]) ? [...attachmentsByGroup[selectedGroupId]] : [];
+        const autonomous = Boolean(autonomousByGroup[selectedGroupId]);
+        const r = await mp.sendChat({ groupId: selectedGroupId, text, skillId, attachments, autonomous });
         if (!r?.ok) {
           notify(r?.message || "Gagal mengirim pesan ke grup.");
           return;
         }
         draftsByGroup[selectedGroupId] = "";
+        attachmentsByGroup[selectedGroupId] = [];
+        renderAttachmentStrip();
         if (ta) {
           ta.value = "";
           autoResizeComposer();
@@ -1524,6 +1621,36 @@
         isSubmitting = false;
         refreshComposerState();
       }
+    });
+  }
+
+  function renderAttachmentStrip() {
+    const strip = $("mpAttachStrip");
+    if (!strip) return;
+    const files = Array.isArray(attachmentsByGroup[selectedGroupId]) ? attachmentsByGroup[selectedGroupId] : [];
+    if (!files.length) {
+      strip.style.display = "none";
+      strip.innerHTML = "";
+      return;
+    }
+    strip.style.display = "flex";
+    strip.innerHTML = files
+      .map((fp, idx) => {
+        const base = String(fp).split(/[\\/]/).pop() || fp;
+        return `<span class="mp-pill mp-pill-blue" style="display:inline-flex; align-items:center; gap:6px; font-size:11.5px; padding:3px 9px;">
+          <span>📎 ${esc(base)}</span>
+          <button type="button" class="mp-rm-attach" data-idx="${idx}" aria-label="Hapus lampiran" style="border:none; background:none; color:inherit; cursor:pointer; font-weight:700; padding:0 2px;">×</button>
+        </span>`;
+      })
+      .join("");
+    strip.querySelectorAll(".mp-rm-attach").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.idx);
+        const list = Array.isArray(attachmentsByGroup[selectedGroupId]) ? [...attachmentsByGroup[selectedGroupId]] : [];
+        list.splice(i, 1);
+        attachmentsByGroup[selectedGroupId] = list;
+        renderAttachmentStrip();
+      });
     });
   }
 
@@ -1802,6 +1929,7 @@
                       ${m.prompt ? `<div class="mp-row-meta" style="font-style:italic;">“${esc(m.prompt.slice(0, 90))}”</div>` : ""}
                       <div style="margin-top:auto; display:flex; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="mp-btn mp-btn-sm mp-play-video" data-id="${esc(m.id)}">Putar</button>
+                        ${m.exists ? `<button type="button" class="mp-btn mp-btn-sm mp-extend-video" data-id="${esc(m.id)}" title="Perpanjang video otomatis menggunakan frame terakhir (1–4 langkah)">Perpanjang</button>` : ""}
                         <button type="button" class="mp-btn mp-btn-sm mp-reveal-video" data-path="${esc(m.filePath)}">Folder</button>
                         <button type="button" class="mp-btn mp-btn-sm mp-add-stitch" data-id="${esc(m.id)}">+ Gabung</button>
                         <button type="button" class="mp-btn mp-btn-sm mp-del-video" data-id="${esc(m.id)}" style="color:#DC2626;">Hapus</button>
@@ -1836,6 +1964,13 @@
         openVideoPlayerModal(item);
       });
     });
+    body.querySelectorAll(".mp-extend-video").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = allMedia.find((m) => m.id === btn.dataset.id);
+        if (!item || !item.exists) return notify("File video tidak ditemukan di disk.");
+        openExtendVideoDialog(item);
+      });
+    });
     body.querySelectorAll(".mp-reveal-video").forEach((btn) =>
       btn.addEventListener("click", () => void mp.revealMedia(btn.dataset.path))
     );
@@ -1855,6 +1990,82 @@
         if (r.ok) void loadMusePool();
       })
     );
+  }
+
+  function openExtendVideoDialog(item) {
+    const readyAccs = (mpState?.poolAccounts || []).filter((a) => a.status === "ready");
+    const accOpts = [`<option value="auto">Otomatis (Akun idle kuota tertinggi)</option>`]
+      .concat(
+        readyAccs.map(
+          (a) => `<option value="${esc(a.id)}">${esc(a.label)}${typeof a.usageInfo?.percentRemaining === "number" ? ` (${a.usageInfo.percentRemaining}% kuota)` : ""}</option>`
+        )
+      )
+      .join("");
+
+    openDialog({
+      title: `Perpanjang Video — ${item.title}`,
+      bodyHtml: `
+        <p class="mp-row-meta" style="margin:0 0 12px; line-height:1.5;">
+          Sistem akan mengambil frame terakhir dari klip ini dengan FFmpeg, melampirkannya ke Muse sebagai referensi lanjutan, lalu menggabungkan hasilnya menjadi satu video utuh di Media Vault.
+        </p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <label class="field">
+            <span>Instruksi Lanjutan Adegan</span>
+            <textarea id="mpExtDirective" class="mp-textarea" style="min-height:76px;" placeholder="Contoh: Lanjutkan pergerakan kamera perlahan ke kanan dengan pencahayaan hangat dan konsisten"></textarea>
+          </label>
+          <div class="mp-form-row">
+            <label class="field">
+              <span>Jumlah Langkah Perpanjangan (1–4)</span>
+              <input id="mpExtSteps" class="input" type="number" min="1" max="4" value="1" />
+            </label>
+            <label class="field">
+              <span>Akun Muse Target</span>
+              <select id="mpExtAccount" class="input">${accOpts}</select>
+            </label>
+          </div>
+          <div id="mpExtStatus" class="mp-row-meta"></div>
+        </div>
+      `,
+      footHtml: `
+        <button type="button" class="mp-btn" id="mpExtCancel">Batal</button>
+        <button type="button" class="mp-btn mp-btn-primary" id="mpExtStart">Mulai Perpanjang</button>
+      `,
+      onMount: () => {
+        $("mpExtCancel")?.addEventListener("click", closeDialog);
+        $("mpExtStart")?.addEventListener("click", async (ev) => {
+          const btn = ev.currentTarget;
+          const directive = ($("mpExtDirective")?.value || "").trim();
+          const steps = Math.max(1, Math.min(4, Number($("mpExtSteps")?.value) || 1));
+          const accountId = $("mpExtAccount")?.value || "auto";
+          const statusEl = $("mpExtStatus");
+          btn.disabled = true;
+          btn.textContent = "Memproses perpanjangan…";
+          if (statusEl) statusEl.textContent = `Menjalankan rantai perpanjangan (${steps} langkah)… proses ini membutuhkan waktu beberapa menit.`;
+          try {
+            const r = await mp.extendVideo({
+              mediaId: item.id,
+              directive,
+              steps,
+              accountId,
+              groupId: selectedGroupId,
+            });
+            if (!r?.ok) {
+              if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626;">${esc(r?.message || "Gagal memperpanjang video.")}</span>`;
+              btn.disabled = false;
+              btn.textContent = "Mulai Perpanjang";
+              return;
+            }
+            notify(r.message || "Video berhasil diperpanjang dan disimpan ke Media Vault!");
+            closeDialog();
+            void loadMusePool();
+          } catch (err) {
+            if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626;">${esc(err?.message || "Terjadi kesalahan saat memperpanjang video.")}</span>`;
+            btn.disabled = false;
+            btn.textContent = "Mulai Perpanjang";
+          }
+        });
+      },
+    });
   }
 
   function openVideoPlayerModal(item) {

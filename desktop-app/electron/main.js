@@ -72,6 +72,7 @@ const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
 const signupWizard = require("./muse-signup-wizard");
 const cardly = require("./cardly-client");
+const localApiServer = require("./local-api-server");
 const musepoolStore = require("./musepool-store");
 const musepoolEngine = require("./musepool-engine");
 const { installEditSupport, attachContextMenu } = require("./edit-menu");
@@ -876,6 +877,12 @@ ipcMain.handle("signupWizard:dismissError", async (_e, accountId) => signupWizar
 ipcMain.handle("cardly:getConfig", () => cardly.getPublicConfig());
 ipcMain.handle("cardly:saveConfig", (_e, payload) => cardly.saveConfig(payload || {}));
 ipcMain.handle("cardly:clearKey", () => cardly.clearApiKey());
+
+// ==================== LOCAL MCP & REST API BRIDGE ====================
+ipcMain.handle("localApi:getConfig", () => localApiServer.getPublicConfig());
+ipcMain.handle("localApi:saveConfig", (_e, payload) => localApiServer.saveConfig(payload || {}));
+ipcMain.handle("localApi:revealKey", () => localApiServer.revealApiKey());
+ipcMain.handle("localApi:installToAgent", (_e, agentId) => localApiServer.installToAgent(agentId));
 ipcMain.handle("cardly:testAndBalance", async (_e, payload) => {
   const overrideKey = String(payload?.apiKey || "").trim();
   const bal = await cardly.getBalance(overrideKey);
@@ -981,6 +988,32 @@ ipcMain.handle("musepool:sendChat", async (_e, payload) => {
   if (guard) return guard;
   return musepoolEngine.sendGroupChatMessage(payload || {});
 });
+
+ipcMain.handle("musepool:pickReferenceImage", async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: "Pilih Foto / File Referensi untuk Muse",
+    properties: ["openFile"],
+    filters: [
+      { name: "Gambar & Video Referensi", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4"] },
+      { name: "Semua File", extensions: ["*"] },
+    ],
+  });
+  if (res.canceled || !res.filePaths?.length) return { ok: false, canceled: true };
+  return { ok: true, filePath: res.filePaths[0], fileName: path.basename(res.filePaths[0]) };
+});
+
+ipcMain.handle("musepool:extendVideo", async (_e, payload) => {
+  const guard = requireLicense();
+  if (guard) return guard;
+  return musepoolEngine.extendVideoChain(payload || {});
+});
+
+ipcMain.handle("musepool:listTasks", (_e, opts) => ({
+  ok: true,
+  tasks: musepoolStore.listManagedTasks(opts || {}),
+}));
+
+ipcMain.handle("musepool:cancelTask", (_e, idOrCode) => musepoolEngine.cancelManagedTask(idOrCode));
 
 ipcMain.handle("musepool:clearChat", async (_e, groupId) => {
   const guard = requireLicense();
@@ -1120,11 +1153,17 @@ app.whenReady().then(async () => {
   } catch {
     /* Tetap buka jendela aplikasi agar pengguna bisa melihat status/aktivasi lisensi */
   }
+  try {
+    await localApiServer.initOnBoot();
+  } catch {
+    /* ignore local api boot error */
+  }
   createMainWindow();
 });
 
 async function shutdown() {
   museWindow.closeAllMuseWindows();
+  await Promise.race([localApiServer.stop(), sleep(2000)]);
   await Promise.race([proxy.disconnect(), sleep(6000)]);
   await Promise.race([cleanup.cleanupOnQuit(), sleep(8000)]);
 }

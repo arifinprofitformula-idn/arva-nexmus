@@ -72,6 +72,7 @@
     progressText: "",
     deactivating: false,
     lastTriggerEl: null,
+    localApiCfg: null,
   };
 
   function getInstalledReleaseSummary() {
@@ -262,6 +263,33 @@
           <div class="lic-btn-group">
             <span class="lic-stat ${st.cardlyCfg?.configured ? "is-ok" : "is-warn"}">${st.cardlyCfg?.configured ? "Terhubung" : "Belum diatur"}</span>
             <button type="button" class="lic-btn" id="lpCardlyConfigBtn">Atur Cardly</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- API LOKAL & MCP BRIDGE (AGENT / AUTOMASI EKSTERNAL) -->
+      <section class="lic-box" style="margin-top:16px;" aria-labelledby="lpCardLocalApiTitle">
+        <div class="lic-pair">
+          <div class="lic-row">
+            <span class="lic-tile is-green">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+              </svg>
+            </span>
+            <div>
+              <h2 id="lpCardLocalApiTitle" style="margin:0;">Integrasi Agent AI (1-Klik MCP)</h2>
+              <div class="lic-sub" style="margin-top:2px;">
+                ${
+                  st.localApiCfg?.running
+                    ? "Aktif secara lokal · Siap dipakai di Antigravity, Cursor, dan Claude Desktop."
+                    : "Hubungkan Arva Nexmus ke Antigravity, Cursor, atau Claude Desktop hanya dengan 1 klik."
+                }
+              </div>
+            </div>
+          </div>
+          <div class="lic-btn-group">
+            <span class="lic-stat ${st.localApiCfg?.running ? "is-green" : "is-neutral"}">${st.localApiCfg?.running ? "Aktif" : "Nonaktif"}</span>
+            <button type="button" class="lic-btn" id="lpLocalApiConfigBtn">Hubungkan Agent</button>
           </div>
         </div>
       </section>
@@ -489,6 +517,185 @@
     }
   }
 
+  async function refreshLocalApiState() {
+    if (!api?.localApi?.getConfig) return;
+    try {
+      st.localApiCfg = await api.localApi.getConfig();
+      renderLicensePage();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function copyToClipboard(text, okMsg) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast(okMsg || "Berhasil disalin ke clipboard.");
+    } catch {
+      showToast("Gagal menyalin ke clipboard.");
+    }
+  }
+
+  async function openLocalApiDrawer(triggerEl) {
+    if (!api?.localApi) return;
+    const cfg = (await api.localApi.getConfig()) || { enabled: false, running: false, port: 47821 };
+    st.localApiCfg = cfg;
+
+    const portVal = Number(cfg.port) || 47821;
+    const inst = cfg.installedAgents || {};
+    const agentMeta = {
+      antigravity: { name: "Antigravity", nextStep: "Muat ulang / restart Antigravity sekali, lalu langsung ketik perintah di chat." },
+      cursor: { name: "Cursor", nextStep: "Restart Cursor sekali, lalu langsung ketik perintah di chat." },
+      claude: { name: "Claude Desktop", nextStep: "Klik kanan ikon Claude di pojok kanan bawah taskbar → Quit, lalu buka lagi Claude Desktop dan langsung ketik di chat." },
+    };
+
+    const renderAgentBtnLabel = (id) => {
+      const m = agentMeta[id];
+      return inst[id] ? `✓ Terpasang di ${m.name} (Klik untuk perbarui)` : `⚡ Pasang ke ${m.name}`;
+    };
+
+    openDrawer({
+      title: "Integrasi Agent AI (1-Klik MCP)",
+      triggerEl,
+      focusSelector: "#localApiToggle",
+      bodyHtml: `
+        <p style="margin:0 0 14px; font-size:13px; color:var(--text-secondary); line-height:1.55;">
+          Hubungkan Arva Nexmus ke <strong>Antigravity, Cursor,</strong> atau <strong>Claude Desktop</strong> dengan <strong>1 klik</strong>. Semua berjalan aman di komputer lokal Anda — setelah terpasang, cukup ketik perintah biasa di chat Agent Anda.
+        </p>
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <label style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-soft, rgba(148,163,184,0.08)); cursor:pointer;">
+            <div>
+              <strong style="display:block; font-size:13px;">Aktifkan Jembatan Agent Lokal</strong>
+              <span style="font-size:12px; opacity:0.8;">Status saat ini: <strong id="localApiStatusLbl">${cfg.running ? "Aktif & Siap Dipakai" : "Nonaktif"}</strong></span>
+            </div>
+            <input id="localApiToggle" type="checkbox" ${cfg.enabled ? "checked" : ""} style="width:18px; height:18px; accent-color:var(--lp-blue, #2563eb);" />
+          </label>
+
+          <!-- 3 PROVIDER 1-KLIK -->
+          <div class="lic-data-box">
+            <div class="lic-data-label">Pilih Agent AI — Pasang 1-Klik</div>
+            <p style="margin:4px 0 12px; font-size:12px; color:var(--text-secondary); line-height:1.45;">
+              Klik salah satu tombol di bawah. Arva Nexmus otomatis menyalakan jembatan lokal dan menanamkan konfigurasi tanpa menghapus pengaturan Agent Anda yang lain.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <button type="button" class="lic-btn ${inst.antigravity ? "" : "lic-btn-primary"} lp-install-agent" data-agent="antigravity" style="justify-content:center; ${inst.antigravity ? "border-color:rgba(16,185,129,0.5); color:var(--lp-emerald-text, #059669);" : ""}">${esc(renderAgentBtnLabel("antigravity"))}</button>
+              <button type="button" class="lic-btn lp-install-agent" data-agent="cursor" style="justify-content:center; ${inst.cursor ? "border-color:rgba(16,185,129,0.5); color:var(--lp-emerald-text, #059669);" : ""}">${esc(renderAgentBtnLabel("cursor"))}</button>
+              <button type="button" class="lic-btn lp-install-agent" data-agent="claude" style="justify-content:center; ${inst.claude ? "border-color:rgba(16,185,129,0.5); color:var(--lp-emerald-text, #059669);" : ""}">${esc(renderAgentBtnLabel("claude"))}</button>
+            </div>
+          </div>
+
+          <div id="localApiDrawerMsg" role="status" aria-live="polite"></div>
+        </div>
+      `,
+    });
+
+    const dlg = $("licDrawer");
+    const msgBox = dlg?.querySelector("#localApiDrawerMsg");
+    const showDrawerMsg = (ok, title, detail = "") => {
+      if (!msgBox) return;
+      if (ok) {
+        msgBox.innerHTML = `
+          <div style="padding:12px 14px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.38); font-size:12.5px; line-height:1.5;">
+            <div style="font-weight:700; color:var(--lp-emerald-text, #059669); margin-bottom:3px;">✓ ${esc(title)}</div>
+            ${detail ? `<div style="opacity:0.9;">${esc(detail)}</div>` : ""}
+          </div>`;
+      } else {
+        msgBox.innerHTML = `
+          <div style="padding:12px 14px; border-radius:10px; background:rgba(220,38,38,0.1); border:1px solid rgba(220,38,38,0.35); font-size:12.5px; line-height:1.5;">
+            <div style="font-weight:700; color:#dc2626; margin-bottom:3px;">✕ ${esc(title)}</div>
+            ${detail ? `<div style="opacity:0.9;">${esc(detail)}</div>` : ""}
+          </div>`;
+      }
+      msgBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    const syncDrawerFields = (nextCfg) => {
+      if (!nextCfg || !dlg) return;
+      st.localApiCfg = nextCfg;
+      const lbl = dlg.querySelector("#localApiStatusLbl");
+      if (lbl) lbl.textContent = nextCfg.running ? "Aktif & Siap Dipakai" : "Nonaktif";
+      const tog = dlg.querySelector("#localApiToggle");
+      if (tog && nextCfg.enabled !== undefined) tog.checked = Boolean(nextCfg.enabled);
+      const nextInst = nextCfg.installedAgents || {};
+      dlg.querySelectorAll(".lp-install-agent").forEach((b) => {
+        const id = b.dataset.agent;
+        const m = agentMeta[id];
+        if (!m) return;
+        const isDone = Boolean(nextInst[id]);
+        b.textContent = isDone ? `✓ Terpasang di ${m.name} (Klik untuk perbarui)` : `⚡ Pasang ke ${m.name}`;
+        if (isDone) {
+          b.classList.remove("lic-btn-primary");
+          b.style.borderColor = "rgba(16,185,129,0.5)";
+          b.style.color = "var(--lp-emerald-text, #059669)";
+        }
+      });
+      renderLicensePage();
+    };
+
+    dlg?.querySelector("#localApiToggle")?.addEventListener("change", async (ev) => {
+      const enabled = Boolean(ev.currentTarget.checked);
+      const res = await api.localApi.saveConfig({ enabled, port: portVal });
+      if (!res?.ok) {
+        ev.currentTarget.checked = !enabled;
+        showDrawerMsg(false, "Gagal mengubah status jembatan Agent", res?.message || "Terjadi kesalahan saat memulai layanan lokal.");
+        showToast("Gagal mengubah status jembatan Agent.");
+        return;
+      }
+      syncDrawerFields(res.config || res);
+      showDrawerMsg(
+        true,
+        enabled ? "Jembatan Agent Lokal Aktif" : "Jembatan Agent Lokal Dimatikan",
+        enabled ? "Siap menerima perintah dari Antigravity, Cursor, atau Claude Desktop." : "Layanan lokal berhenti dengan aman."
+      );
+      showToast(enabled ? "Jembatan Agent Lokal aktif." : "Jembatan Agent Lokal dimatikan.");
+    });
+
+    dlg?.querySelectorAll(".lp-install-agent").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const agentId = btn.dataset.agent;
+        const meta = agentMeta[agentId] || { name: agentId, nextStep: "" };
+        btn.disabled = true;
+        btn.textContent = `Memasang ke ${meta.name}…`;
+        try {
+          const res = await api.localApi.installToAgent(agentId);
+          if (res?.config) syncDrawerFields(res.config);
+          if (res?.ok) {
+            showDrawerMsg(
+              true,
+              `Berhasil dipasang ke ${meta.name}!`,
+              `${meta.nextStep}${res.configPath ? ` (Config tersimpan di: ${res.configPath})` : ""}`
+            );
+            showToast(`Berhasil dipasang ke ${meta.name}!`);
+          } else {
+            btn.textContent = `⚠ Gagal — Coba pasang ke ${meta.name} lagi`;
+            showDrawerMsg(
+              false,
+              `Gagal memasang ke ${meta.name}`,
+              res?.message || "Tidak dapat menulis file konfigurasi Agent. Pastikan aplikasi Agent tidak mengunci file config."
+            );
+            showToast(`Gagal memasang ke ${meta.name}.`);
+          }
+        } catch (err) {
+          btn.textContent = `⚠ Gagal — Coba pasang ke ${meta.name} lagi`;
+          showDrawerMsg(false, `Gagal memasang ke ${meta.name}`, String(err?.message || err));
+          showToast(`Gagal memasang ke ${meta.name}.`);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   async function openCardlyDrawer(triggerEl) {
     if (!api?.cardly) return;
     const cfg = (await api.cardly.getConfig()) || {};
@@ -656,6 +863,8 @@
           openLicenseDetailDrawer(btn);
         } else if (btn.id === "lpCardlyConfigBtn") {
           void openCardlyDrawer(btn);
+        } else if (btn.id === "lpLocalApiConfigBtn") {
+          void openLocalApiDrawer(btn);
         } else if (btn.id === "lpHistoryBtn") {
           openHistoryDrawer(btn);
         } else if (btn.id === "lpWorkspaceMenuBtn") {
@@ -706,6 +915,7 @@
   window.__arvaLicenseOnProgress = onUpdateProgress;
   window.__arvaOnShowLicense = () => {
     void refreshCardlyState();
+    void refreshLocalApiState();
     renderLicensePage();
   };
 
@@ -713,9 +923,11 @@
     document.addEventListener("DOMContentLoaded", () => {
       bindEvents();
       void refreshCardlyState();
+      void refreshLocalApiState();
     });
   } else {
     bindEvents();
     void refreshCardlyState();
+    void refreshLocalApiState();
   }
 })();

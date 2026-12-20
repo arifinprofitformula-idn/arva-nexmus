@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.16",
+  "latest": "1.0.17",
   "android": {
     "version": "1.1.7",
     "releaseDate": "2026-12-20",
@@ -10,6 +10,21 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.17",
+      "releaseDate": "2026-12-20",
+      "title": "Integrasi Agent AI 1-Klik, Smart Auto-Router, Perpanjang Video & Penyempurnaan Cek Kuota",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.17-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.17-portable.exe",
+      "sha256": "0d32b9d12950d51ce1b92bd458ad7ff9fc4e2b133516c4d8c5e24fa6510b1345",
+      "changes": [
+        "Integrasi Agent AI 1-Klik di menu Lisensi & Pengaturan untuk menghubungkan Arva Nexmus ke Antigravity, Cursor, dan Claude Desktop secara praktis.",
+        "Smart Auto-Router (@auto), lampiran foto/file referensi langsung di NexPool, alias @handle serta memori tetap per karyawan AI.",
+        "Fitur Perpanjang Video langsung dari Media Vault serta Mode Otonom agar alur produksi konten lebih cepat dan konsisten.",
+        "Penyempurnaan pemeriksaan Sisa Kuota / Token pada Kelola Akun agar lebih akurat dan mudah dipantau langsung dari daftar akun."
+      ]
+    },
     {
       "version": "1.0.16",
       "releaseDate": "2026-12-20",

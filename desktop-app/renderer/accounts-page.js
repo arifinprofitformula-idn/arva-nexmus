@@ -332,6 +332,13 @@
         return;
       }
 
+      const usageBtn = e.target.closest("[data-ka-usage-id]");
+      if (usageBtn) {
+        e.stopPropagation();
+        void runUsageProbe(usageBtn.dataset.kaUsageId);
+        return;
+      }
+
       const editTrigger = e.target.closest("[data-ka-edit-id]");
       if (editTrigger) {
         const id = editTrigger.dataset.kaEditId;
@@ -458,12 +465,19 @@
   }
 
   function renderUsageBadge(acc) {
+    const st = normalizeStatus(acc.status);
+    if (st !== "ready") return "";
+    if (ui.usageProbingIds.has(acc.id)) {
+      return `<button type="button" class="ka-usage-mini is-idle" disabled>Cek kuota…</button>`;
+    }
     const u = acc?.usageInfo;
-    if (!u || (u.status !== "verified" && u.status !== "partial")) return "";
+    if (!u || (u.status !== "verified" && u.status !== "partial")) {
+      return `<button type="button" class="ka-usage-mini is-idle" data-ka-usage-id="${esc(acc.id)}" title="Klik untuk cek sisa kuota/token Muse">Cek kuota</button>`;
+    }
     const pct = typeof u.percentRemaining === "number" ? u.percentRemaining : null;
     const toneCls = pct !== null ? (pct <= 15 ? "is-low" : pct <= 40 ? "is-warn" : "") : "";
     const label = pct !== null ? `${pct}% kuota` : (u.remainingText || "Kuota");
-    return `<span class="ka-usage-mini ${toneCls}" title="Sisa kuota Muse: ${esc(u.remainingText || label)}">${esc(label)}</span>`;
+    return `<button type="button" class="ka-usage-mini ${toneCls}" data-ka-usage-id="${esc(acc.id)}" title="Sisa kuota Muse: ${esc(u.remainingText || label)} (klik untuk segarkan)">${esc(label)}</button>`;
   }
 
   function renderAccountItem(acc) {
@@ -484,12 +498,14 @@
             ${renderAvatarHtml(acc)}
           </button>
           <div class="ka-name-wrap">
-            <button type="button" class="ka-name-btn" data-ka-edit-id="${esc(acc.id)}" title="${esc(acc.label)}">
-              <span class="ka-name-text">${esc(acc.label)}</span>
-              ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
-              ${acc.autoApprove ? `<span class="ka-auto-tag" title="Mode Auto-Approve aktif">Auto</span>` : ""}
+            <div style="display:flex; align-items:center; gap:2px; min-width:0;">
+              <button type="button" class="ka-name-btn" data-ka-edit-id="${esc(acc.id)}" title="${esc(acc.label)}">
+                <span class="ka-name-text">${esc(acc.label)}</span>
+                ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
+                ${acc.autoApprove ? `<span class="ka-auto-tag" title="Mode Auto-Approve aktif">Auto</span>` : ""}
+              </button>
               ${renderUsageBadge(acc)}
-            </button>
+            </div>
             <span class="ka-email" title="${esc(emailDisplay)}">${esc(emailDisplay)}</span>
           </div>
         </div>

@@ -81,6 +81,14 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     testAndBalance: (payload) => ipcRenderer.invoke("cardly:testAndBalance", payload || {}),
   },
 
+  // Local MCP & REST API Bridge (127.0.0.1, OFF by default)
+  localApi: {
+    getConfig: () => ipcRenderer.invoke("localApi:getConfig"),
+    saveConfig: (payload) => ipcRenderer.invoke("localApi:saveConfig", payload || {}),
+    revealKey: () => ipcRenderer.invoke("localApi:revealKey"),
+    installToAgent: (agentId) => ipcRenderer.invoke("localApi:installToAgent", agentId),
+  },
+
   // MusePool Orchestrator & Media Vault APIs
   musepool: {
     getState: () => ipcRenderer.invoke("musepool:getState"),
@@ -91,6 +99,10 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     deleteSkill: (skillId) => ipcRenderer.invoke("musepool:deleteSkill", skillId),
     enqueuePrompt: (payload) => ipcRenderer.invoke("musepool:enqueuePrompt", payload),
     sendChat: (payload) => ipcRenderer.invoke("musepool:sendChat", payload),
+    pickReferenceImage: () => ipcRenderer.invoke("musepool:pickReferenceImage"),
+    extendVideo: (payload) => ipcRenderer.invoke("musepool:extendVideo", payload),
+    listTasks: (opts) => ipcRenderer.invoke("musepool:listTasks", opts || {}),
+    cancelTask: (idOrCode) => ipcRenderer.invoke("musepool:cancelTask", idOrCode),
     clearChat: (groupId) => ipcRenderer.invoke("musepool:clearChat", groupId),
     enqueueLongVideo: (payload) => ipcRenderer.invoke("musepool:enqueueLongVideo", payload),
     clearFinishedJobs: () => ipcRenderer.invoke("musepool:clearFinishedJobs"),
