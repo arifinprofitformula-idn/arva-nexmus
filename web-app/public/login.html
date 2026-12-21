@@ -61,9 +61,9 @@
         <form id="loginForm" class="auth-form" autocomplete="on">
           <div id="loginError" class="auth-alert hidden" role="alert"></div>
 
-          <div id="googleSignInBlock" class="hidden" style="margin-bottom:14px;">
+          <div id="googleSignInBlock" class="hidden">
             <div id="googleBtnSlot" style="display:flex; justify-content:center;"></div>
-            <div style="display:flex; align-items:center; gap:10px; margin:14px 0 6px; color:var(--text-secondary); font-size:12px;">
+            <div style="display:flex; align-items:center; gap:10px; margin:16px 0 0; color:var(--text-secondary); font-size:12px;">
               <span style="flex:1; height:1px; background:var(--border);"></span>
               <span>atau masuk dengan akun</span>
               <span style="flex:1; height:1px; background:var(--border);"></span>
@@ -190,7 +190,8 @@
                   size: "large",
                   text: "continue_with",
                   shape: "rectangular",
-                  width: 320,
+                  // Lebar mengikuti kartu (batas tombol Google: 200–400px)
+                  width: Math.max(200, Math.min(400, document.getElementById("googleBtnSlot").clientWidth || 320)),
                   locale: "id",
                 });
               };

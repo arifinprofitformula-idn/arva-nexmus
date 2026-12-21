@@ -254,6 +254,11 @@
     const orders = d.orders || [];
     const openOrder = getOpenOrder(orders);
 
+    if (!isAdmin && activeLicenses.length > 0) {
+      box.innerHTML = "";
+      return;
+    }
+
     let eyebrow = "";
     let heading = "";
     let desc = "";
@@ -271,32 +276,6 @@
       `;
       passCode = "ADMIN · FULL";
       passMeta = "Administrator";
-    } else if (activeLicenses.length > 0) {
-      const selected =
-        activeLicenses.find((l) => l.id === portalState.selectedLicenseId) || activeLicenses[0];
-      portalState.selectedLicenseId = selected.id;
-      const used = (selected.devices || []).length;
-      const cap = Number(selected.maxDevices || 1);
-      const remaining = Math.max(0, cap - used);
-      const isFull = remaining === 0;
-      const planLabel = selected.includeAndroid ? "Windows + Android" : selected.planName || "Windows";
-
-      eyebrow = `Lisensi aktif · ${selected.expiresAt ? "Berjangka" : "Sekali bayar"}`;
-      heading = planLabel;
-      desc = isFull
-        ? `${used} dari ${cap} perangkat terdaftar. Kuota perangkat penuh — lepas salah satu perangkat di bawah untuk memindahkan akses.`
-        : `${used} dari ${cap} perangkat terdaftar. Tersisa ${remaining} slot perangkat siap diaktifkan.`;
-      actions = isFull
-        ? `
-          <button type="button" class="btn btn-primary" id="btnHeroManageDevices">Kelola perangkat</button>
-          <button type="button" class="btn-hero-ghost" id="btnHeroInstallHub">Pusat Instalasi</button>
-        `
-        : `
-          <button type="button" class="btn btn-primary" id="btnHeroInstallHub">Pasang aplikasi</button>
-          <button type="button" class="btn-hero-ghost" id="btnHeroActivation">Cara aktivasi</button>
-        `;
-      passCode = maskLicenseKey(selected.key);
-      passMeta = `${used}/${cap} perangkat`;
     } else if (openOrder && openOrder.status === "pending_payment") {
       const payable = Number(openOrder.payableAmount || openOrder.totalAmount || 0);
       eyebrow = "Pesanan menunggu pembayaran";
@@ -446,45 +425,36 @@
 
         return `
           <div>
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
-              <div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <code class="license-key-code">${esc(displayedKey)}</code>
-                  <span class="badge ${lic.active ? "badge-success" : "badge-error"}">${lic.active ? "Aktif" : "Nonaktif"}</span>
-                </div>
-                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
-                  ${esc(lic.planName || "Arva Nexmus Lifetime")} · Terdaftar <strong class="portal-num">${devices.length} / ${cap}</strong> perangkat · Masa berlaku: <strong>${lic.expiresAt ? formatDate(lic.expiresAt) : "Seumur hidup"}</strong>
-                </div>
+            <div class="lk-box">
+              <div class="lk-head">
+                <span class="badge ${lic.active ? "badge-success" : "badge-error"}">${lic.active ? "Aktif" : "Nonaktif"}</span>
+                <span>${esc(lic.includeAndroid ? "Windows + Android" : lic.planName || "Windows")} · ${lic.expiresAt ? `Sampai ${formatDate(lic.expiresAt)}` : "Seumur hidup"}</span>
               </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-ghost btn-sm btn-toggle-lic-mask" data-lic="${esc(lic.id)}">
-                  ${revealed ? "Sembunyikan" : "Tampilkan"}
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm btn-copy-lic-key" data-key="${esc(lic.key)}">
-                  Salin kunci
-                </button>
-              </div>
+              <button type="button" class="lk-key btn-copy-lic-key" data-key="${esc(lic.key)}" aria-label="Salin kunci lisensi">${esc(displayedKey)}</button>
+              <button type="button" class="btn btn-primary lk-copy btn-copy-lic-key" data-key="${esc(lic.key)}">Salin kunci</button>
+              <button type="button" class="lk-toggle btn-toggle-lic-mask" data-lic="${esc(lic.id)}">
+                ${revealed ? "Sembunyikan kunci" : "Tampilkan kunci"}
+              </button>
             </div>
 
-            <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+            <div class="lk-devices">
+              <h3>Perangkat <span class="portal-num">${devices.length} / ${cap}</span></h3>
+              ${devices.length >= cap ? `<p>Kuota penuh. Lepas satu perangkat untuk pindah ke perangkat lain.</p>` : ""}
               ${
                 devices.length
                   ? devices
                       .map(
                         (dev) => `
-                        <div class="portal-row-item">
+                        <div class="lk-device">
                           <div class="portal-row-text">
                             <strong>${esc(dev.deviceName || "Perangkat")} · ${esc(dev.platform || "Windows")}</strong>
-                            <small>ID: <code>${esc(dev.deviceId)}</code></small>
+                            <small><code>${esc(dev.deviceId)}</code></small>
                           </div>
-                          <div style="display:flex; align-items:center; gap:8px;">
-                            <span class="badge badge-success">Terdaftar</span>
-                            <button type="button" class="btn btn-secondary btn-xs btn-unbind-my-device" data-lic="${esc(lic.id)}" data-dev="${esc(dev.deviceId)}">Lepas perangkat</button>
-                          </div>
+                          <button type="button" class="btn btn-secondary btn-sm btn-unbind-my-device" data-lic="${esc(lic.id)}" data-dev="${esc(dev.deviceId)}">Lepas</button>
                         </div>`
                       )
                       .join("")
-                  : `<p style="margin:0; font-size:13px; color:var(--text-secondary);">Belum ada perangkat yang terdaftar pada kunci ini. Tempel kunci saat membuka aplikasi Arva Nexmus.</p>`
+                  : `<p>Belum ada perangkat. Tempel kunci saat membuka aplikasi Arva Nexmus.</p>`
               }
             </div>
             ${upgradeBlock}
@@ -578,10 +548,10 @@
             </span>
             <div class="portal-row-text">
               <strong>Arva Nexmus untuk Windows</strong>
-              <small>EXE portabel · v${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}${meta.desktop.updatedDate ? ` · Update terakhir ${esc(meta.desktop.updatedDate)}` : ""}</small>
+              <small>Versi ${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}</small>
             </div>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="lk-actions">
             ${
               hasAccess && meta.desktop.available
                 ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary btn-sm" download="${esc(meta.desktop.fileName)}">Unduh EXE</a>`
@@ -600,10 +570,10 @@
             </span>
             <div class="portal-row-text">
               <strong>Arva Nexmus untuk Android</strong>
-              <small>APK · v${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""}${!hasAndroid ? " · Perlu paket Windows + Android" : ""}</small>
+              <small>Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${!hasAndroid ? " · Perlu paket Windows + Android" : ""}</small>
             </div>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="lk-actions">
             ${
               hasAndroid && meta.android.available
                 ? `<a href="${esc(meta.android.href)}" class="btn btn-primary btn-sm" download="${esc(meta.android.fileName)}">Unduh APK</a>`
@@ -1432,7 +1402,7 @@
     $("navAffiliateBtn")?.classList.toggle("hidden", isRestricted);
     $("navBackupBtn")?.classList.toggle("hidden", isRestricted);
     $("navInstallBtn")?.classList.toggle("hidden", isRestricted);
-    $("memberAcademyTeaser")?.classList.toggle("hidden", isRestricted);
+    $("memberAcademyTeaser")?.classList.toggle("hidden", isRestricted || (!isAdmin && activeLicenses.length > 0));
 
     const activeHash = window.location.hash.replace(/^#/, "");
     const onAdminPage =
@@ -1497,6 +1467,11 @@
     if (recentOrdersCard && myOrdersBox) {
       recentOrdersCard.classList.toggle("hidden", !orders.length);
       myOrdersBox.innerHTML = ordersHtml;
+    }
+    if ($("memberOrdersCount")) {
+      $("memberOrdersCount").textContent = openOrderCount
+        ? `${orders.length} pesanan · ${openOrderCount} belum selesai`
+        : `${orders.length} pesanan`;
     }
     if ($("memberOrdersList")) {
       $("memberOrdersList").innerHTML = ordersHtml;
@@ -2592,6 +2567,11 @@
       if (copyBtn) {
         try {
           await navigator.clipboard.writeText(copyBtn.dataset.key || "");
+          const label = copyBtn.parentElement?.querySelector(".lk-copy");
+          if (label) {
+            label.textContent = "Tersalin ✓";
+            setTimeout(() => (label.textContent = "Salin kunci"), 2000);
+          }
           notify("Kunci lisensi disalin ke clipboard.", "success");
         } catch {
           notify("Gagal menyalin kunci.", "error");

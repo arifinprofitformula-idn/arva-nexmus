@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=37" />
+    <link rel="stylesheet" href="/styles.css?v=38" />
     <link rel="stylesheet" href="/affiliate.css?v=30" />
     <link rel="stylesheet" href="/admin-affiliate.css?v=31" />
     <link rel="stylesheet" href="/academy.css?v=36" />
@@ -1121,7 +1121,7 @@
                 <div class="card-header">
                   <div>
                     <h2>Kunci Lisensi &amp; Perangkat</h2>
-                    <p class="card-desc">Kunci disamarkan secara default. Klik Tampilkan atau Salin untuk aktivasi aplikasi.</p>
+                    <p class="card-desc">Salin kunci, lalu tempel di layar aktivasi aplikasi.</p>
                   </div>
                   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                     <select id="memberLicenseSelector" class="input select hidden" aria-label="Pilih lisensi aktif" style="min-width:210px;"></select>
@@ -1161,13 +1161,15 @@
 
               <!-- Recent Orders History Card (Shown when user has orders) -->
               <article class="card hidden" id="memberRecentOrdersCard">
-                <div class="card-header">
-                  <div>
-                    <h2>Riwayat Pembelian</h2>
-                    <p class="card-desc">Pantau status pesanan, lanjutkan pembayaran, atau unduh bukti persetujuan PDF</p>
-                  </div>
-                </div>
-                <div id="memberMyOrdersList" style="display:flex; flex-direction:column; gap:12px;"></div>
+                <details class="lk-orders">
+                  <summary>
+                    <span>
+                      <strong>Riwayat Pembelian</strong>
+                      <small id="memberOrdersCount"></small>
+                    </span>
+                  </summary>
+                  <div id="memberMyOrdersList" style="display:flex; flex-direction:column; gap:12px;"></div>
+                </details>
               </article>
             </div>
           </section>
@@ -1961,7 +1963,7 @@
 
     <script src="/qr.js"></script>
     <script src="/app.js?v=38"></script>
-    <script src="/portal.js?v=43"></script>
+    <script src="/portal.js?v=44"></script>
     <script src="/academy.js?v=39"></script>
     <script src="/admin-portal.js?v=34"></script>
     <script src="/affiliate.js?v=34"></script>

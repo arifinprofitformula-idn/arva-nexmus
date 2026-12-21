@@ -1537,6 +1537,9 @@ section[id] {
 .auth-main {
   flex: 1;
   display: grid;
+  /* minmax(0,…) mencegah isi (mis. tombol Google) melebarkan kartu melewati layar */
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
   place-items: center;
   padding: 32px 16px;
 }
@@ -1544,6 +1547,7 @@ section[id] {
 .auth-card {
   width: 100%;
   max-width: 420px;
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1660,6 +1664,27 @@ section[id] {
   color: var(--danger-text);
   font-size: 13px;
   font-weight: 500;
+}
+
+#googleBtnSlot {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 480px) {
+  .auth-main {
+    padding: 20px 14px;
+  }
+
+  .auth-card {
+    padding: 24px 18px;
+  }
+
+  /* 16px mencegah iOS memperbesar halaman saat kolom diketuk */
+  .auth-page .input {
+    font-size: 16px;
+    min-height: 48px;
+  }
 }
 
 .auth-footer-links {
@@ -2894,17 +2919,6 @@ section[id] {
 }
 
 @media (max-width: 640px) {
-  .site-header .brand-link {
-    grid-template-columns: auto;
-    column-gap: 0;
-  }
-  .site-header .brand-monogram {
-    width: 34px;
-    height: 34px;
-  }
-  .site-header .brand-text-stack {
-    display: none !important;
-  }
   .site-header .header-actions {
     gap: 6px;
     flex-shrink: 0;
@@ -2913,5 +2927,21 @@ section[id] {
     padding: 8px 11px;
     font-size: 13px;
     white-space: nowrap;
+  }
+}
+
+/* Header ponsel: logo + nama lengkap di kiri, tema + menu di kanan. Aksi lain ada di menu. */
+@media (max-width: 720px) {
+  .site-header .header-actions > .hide-mobile {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-header .brand-link {
+    column-gap: 8px;
+  }
+  .site-header .brand-wordmark {
+    font-size: 16px;
   }
 }
