@@ -2,11 +2,11 @@
   "product": "Arva Nexmus",
   "latest": "1.0.19",
   "android": {
-    "version": "1.1.8",
+    "version": "1.2.0",
     "releaseDate": "2026-12-21",
-    "fileName": "Arva-Nexmus-Android-1.1.8.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.8.apk",
-    "sha256": "5e2943c94c7922f416c8bfbee645e36f5866e16e04c889916c06044546dd3d6b",
+    "fileName": "Arva-Nexmus-Android-1.2.0.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.0.apk",
+    "sha256": "64b158f19b4de7b520865922581d7b5108db00a24eeab60eec07bba6a4b55460",
     "virusTotalUrl": ""
   },
   "releases": [
@@ -22,6 +22,22 @@
         "Tombol baru Buka di Chrome di Kelola Akun: tiap akun memakai profil Chrome sendiri, terpisah dari Chrome pribadi Anda.",
         "Login cukup dilakukan sekali di Chrome akun tersebut, lalu tersimpan di profilnya.",
         "Akun yang sedang dibuka di Chrome otomatis tidak dipakai di jendela aplikasi maupun NexPool."
+      ]
+    },
+    {
+      "version": "1.2.0",
+      "releaseDate": "2026-12-21",
+      "title": "Banyak Server, Import Massal & Simpan Media ke Ponsel",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.0.apk",
+      "fileName": "Arva-Nexmus-Android-1.2.0.apk",
+      "sha256": "64b158f19b4de7b520865922581d7b5108db00a24eeab60eec07bba6a4b55460",
+      "changes": [
+        "Foto, video dan file dari browser Muse kini tersimpan di ponsel, di folder Arva Nexmus.",
+        "Banyak server: tiap akun bisa memakai server sendiri, dan aplikasi pindah otomatis saat akun dibuka.",
+        "Import massal proxy SOCKS5 dalam satu langkah, dengan format yang sama seperti versi desktop.",
+        "Halaman Akun lebih ringkas: satu tombol tambah akun dan menu bawah yang lebih kecil.",
+        "Perbaikan langkah pendaftaran yang berulang di sebagian ponsel."
       ]
     },
     {
