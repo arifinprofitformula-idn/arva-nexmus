@@ -2,8 +2,8 @@
  * chrome-cdp.js — Helper murni Node (tanpa electron) untuk Launcher "Buka di Chrome".
  * - Mencari chrome.exe
  * - Klien Chrome DevTools Protocol lewat PIPE (--remote-debugging-pipe)
- * - Konversi cookie Electron <-> CDP
- * - Deteksi kebocoran IP & probe egress via SOCKS5 lokal
+ * - Probe egress via SOCKS5 lokal
+ * Sengaja TIDAK ada fungsi cookie: sesi tidak pernah dipindahkan antarprofil.
  */
 const fs = require("fs");
 const net = require("net");
@@ -126,71 +126,6 @@ class CdpPipe extends EventEmitter {
   }
 }
 
-const SAMESITE_TO_CDP = { no_restriction: "None", lax: "Lax", strict: "Strict" };
-const SAMESITE_FROM_CDP = { None: "no_restriction", Lax: "lax", Strict: "strict" };
-
-function stripDot(d) {
-  return String(d || "").replace(/^\./, "");
-}
-
-function electronCookieToCdp(c) {
-  if (!c || !c.name) return null;
-  if (!c.session && c.expirationDate && c.expirationDate * 1000 < Date.now()) return null;
-  const p = c.path || "/";
-  const out = {
-    name: c.name,
-    value: c.value == null ? "" : String(c.value),
-    path: p,
-    secure: !!c.secure,
-    httpOnly: !!c.httpOnly,
-  };
-  if (c.hostOnly) {
-    out.url = "https://" + stripDot(c.domain) + p;
-  } else {
-    const d = String(c.domain || "");
-    out.domain = d.startsWith(".") ? d : "." + d;
-  }
-  const ss = SAMESITE_TO_CDP[c.sameSite];
-  if (ss && !(ss === "None" && !out.secure)) out.sameSite = ss;
-  if (!c.session && c.expirationDate) out.expires = c.expirationDate;
-  return out;
-}
-
-function cdpCookieToElectron(c) {
-  if (!c || !c.name || c.partitionKey) return null;
-  const p = c.path || "/";
-  const out = {
-    url: "https://" + stripDot(c.domain) + p,
-    name: c.name,
-    value: c.value == null ? "" : String(c.value),
-    path: p,
-    secure: !!c.secure,
-    httpOnly: !!c.httpOnly,
-    sameSite: SAMESITE_FROM_CDP[c.sameSite] || "unspecified",
-  };
-  if (!c.session && c.expires > 0) out.expirationDate = c.expires;
-  if (String(c.domain || "").startsWith(".")) out.domain = c.domain;
-  return out;
-}
-
-function cookieKey(c) {
-  return `${c.name}|${stripDot(c.domain)}|${c.path || "/"}`;
-}
-
-function hostMatches(domain, suffixes) {
-  const h = stripDot(domain).toLowerCase();
-  return suffixes.some((s) => h === s || h.endsWith("." + s));
-}
-
-function isLeakResponse(response) {
-  if (!response) return false;
-  const ip = String(response.remoteIPAddress || "").trim();
-  if (!ip) return false;
-  if (ip === "127.0.0.1" || ip === "::1" || ip === "[::1]") return false;
-  if (response.fromDiskCache || response.fromServiceWorker || response.fromPrefetchCache) return false;
-  return /^https?:/i.test(String(response.url || ""));
-}
-
 async function probeEgressViaLocalSocks(port, timeoutMs = 12000) {
   const { SocksClient } = require("socks");
   let sock;
@@ -240,11 +175,6 @@ function isPortAlive(port, timeoutMs = 2500) {
 module.exports = {
   findChrome,
   CdpPipe,
-  electronCookieToCdp,
-  cdpCookieToElectron,
-  cookieKey,
-  hostMatches,
-  isLeakResponse,
   probeEgressViaLocalSocks,
   isPortAlive,
 };

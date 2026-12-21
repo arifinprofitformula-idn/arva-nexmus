@@ -622,30 +622,25 @@ function tearDownWindow(win, delayMs = 2000) {
   }, delayMs);
 }
 
-function markDesktopOwner(account) {
-  if (account?.sessionOwner !== "chrome") return;
+function chromeLockResult(accountId) {
   try {
-    require("./accounts-store").updateAccount(account.id, { sessionOwner: "desktop" });
+    if (!require("./chrome-launcher").isActive(accountId)) return null;
   } catch {
-    /* ignore */
+    return null;
   }
+  return {
+    ok: false,
+    inChrome: true,
+    message: "Akun ini sedang aktif di Chrome. Gunakan \"Fokuskan Chrome\" atau tutup Chrome akun ini dulu.",
+  };
 }
 
 async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWithoutReload = false } = {}) {
   if (!account || !account.id) {
     return { ok: false, message: "Data akun Muse tidak valid." };
   }
-  try {
-    if (require("./chrome-launcher").isActive(account.id)) {
-      return {
-        ok: false,
-        inChrome: true,
-        message: "Akun ini sedang aktif di Chrome. Gunakan \"Fokuskan Chrome\" atau tutup Chrome akun ini dulu.",
-      };
-    }
-  } catch {
-    /* launcher tidak tersedia */
-  }
+  const locked = chromeLockResult(account.id);
+  if (locked) return locked;
   if (!proxy.isAccountNetworkReady(account)) {
     return {
       ok: false,
@@ -661,7 +656,6 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
       existing.focus();
     }
     try {
-      markDesktopOwner(account);
       await prepareMuseSession(existing.webContents.session, account);
       const curUrl = existing.webContents.getURL() || "";
       if (reuseWithoutReload && curUrl && isAllowedHttpsUrl(curUrl)) {
@@ -759,7 +753,12 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
     emitOpenWindowsChange();
   });
 
-  markDesktopOwner(account);
+  // Chrome bisa saja dibuka selama sesi di atas disiapkan.
+  const lockedNow = chromeLockResult(account.id);
+  if (lockedNow) {
+    win.close();
+    return lockedNow;
+  }
   openWindows.set(account.id, win);
   wireIdleAutoClose(win, account.id);
   wireAccountStatusMonitor(win, account.id);
@@ -837,7 +836,4 @@ module.exports = {
   partitionForAccount,
   onAccountStatusDetected,
   onOpenWindowsChange,
-  MUSE_DOM_PROBE_JS,
-  ALLOWED_HOST_SUFFIXES,
-  emitAccountStatus,
 };

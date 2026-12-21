@@ -1,14 +1,15 @@
 /**
- * chrome-launcher.js — "Buka di Chrome": satu akun Muse = satu profil Chrome terkunci.
- * - Chrome dijalankan sebagai proses TERPISAH dengan --user-data-dir milik aplikasi (tidak menyentuh Chrome pribadi).
- * - Proxy dikunci ke tunnel VPS akun lewat flag peluncuran.
- * - Kontrol lewat CDP PIPE (tanpa port debugging terbuka).
- * - Tidak pernah attach ke chrome-extension:// (aman untuk extension resmi Muse).
+ * chrome-launcher.js — "Buka di Chrome": satu ID akun = satu profil Chrome khusus yang persisten.
+ * - Proses Chrome TERPISAH dengan --user-data-dir milik aplikasi (Chrome pribadi tidak pernah dipakai).
+ * - Login dilakukan resmi oleh pengguna di profil itu. TIDAK ada cookie/token/kredensial yang disalin.
+ * - Proxy dikunci ke tunnel VPS akun lewat flag peluncuran; tidak ada fallback ke koneksi lain.
+ * - Kontrol lewat CDP PIPE (tanpa port debugging). Yang dipantau hanya status jendela & jumlah tab.
+ * - Kunci akun mengikuti proses nyata: selama Chrome memegang profil, akun dianggap aktif
+ *   (juga setelah aplikasi restart atau crash).
  */
 const fs = require("fs");
 const path = require("path");
 const { spawn, execFile } = require("child_process");
-const { session } = require("electron");
 const cdpLib = require("./chrome-cdp");
 const proxy = require("./proxy-core");
 
@@ -17,22 +18,19 @@ const PROFILES_ROOT = path.join(proxy.APP_DIR, "chrome-profiles");
 const DEFAULT_CONFIG = {
   chromePath: "",
   startUrl: "https://muse.ai/",
-  syncIntervalSec: 60,
   museExtensionUrl: "https://chromewebstore.google.com/search/muse",
 };
+const HEALTH_MS = 10000;
+const ORPHAN_WATCH_MS = 5000;
 
-const sessions = new Map();
+const sessions = new Map(); // accountId -> sesi yang diluncurkan proses aplikasi ini
+const launching = new Map(); // accountId -> Promise peluncuran yang sedang berjalan
 const changeListeners = new Set();
 const alertListeners = new Set();
 let changeTimer = null;
-let changeDirty = false;
-
-function museWin() {
-  return require("./muse-window");
-}
-function accStore() {
-  return require("./accounts-store");
-}
+let orphanTimer = null;
+let lastOrphanKey = "";
+let epoch = 0; // naik setiap closeAll, membatalkan peluncuran yang masih berjalan
 
 function loadConfig() {
   try {
@@ -49,14 +47,15 @@ function setConfig(patch = {}) {
   const cfg = loadConfig();
   if (typeof patch.chromePath === "string") cfg.chromePath = patch.chromePath.trim();
   if (typeof patch.startUrl === "string" && /^https:\/\//i.test(patch.startUrl)) cfg.startUrl = patch.startUrl;
-  if (Number(patch.syncIntervalSec) >= 15) cfg.syncIntervalSec = Math.min(600, Number(patch.syncIntervalSec));
   proxy.ensureAppDir();
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), "utf8");
   return getConfig();
 }
 
 function onChange(fn) {
-  if (typeof fn === "function") changeListeners.add(fn);
+  if (typeof fn !== "function") return () => {};
+  changeListeners.add(fn);
+  watchOrphans();
   return () => changeListeners.delete(fn);
 }
 function onAlert(fn) {
@@ -64,16 +63,13 @@ function onAlert(fn) {
   return () => alertListeners.delete(fn);
 }
 function emitChange() {
-  changeDirty = true;
   if (changeTimer) return;
   changeTimer = setTimeout(() => {
     changeTimer = null;
-    if (!changeDirty) return;
-    changeDirty = false;
     for (const fn of changeListeners) {
       try { fn(); } catch {}
     }
-  }, 1000);
+  }, 500);
 }
 function emitAlert(accountId, message, kind = "warn") {
   for (const fn of alertListeners) {
@@ -81,52 +77,70 @@ function emitAlert(accountId, message, kind = "warn") {
   }
 }
 
+function isValidId(accountId) {
+  return /^[A-Za-z0-9_-]+$/.test(String(accountId || ""));
+}
 function profileDir(accountId) {
+  if (!isValidId(accountId)) throw new Error("ID akun tidak valid.");
   return path.join(PROFILES_ROOT, String(accountId));
 }
 
-function isActive(accountId) {
-  return sessions.has(accountId);
-}
-function listActiveIds() {
-  return [...sessions.keys()];
-}
-
-function isMuseHost(url) {
+/** Windows: Chrome memegang <profil>/lockfile secara eksklusif selama prosesnya hidup. */
+function isProfileHeld(accountId) {
+  if (!isValidId(accountId)) return false;
+  let fd;
   try {
-    return /(^|\.)muse\.ai$/i.test(new URL(url).hostname);
-  } catch {
-    return false;
+    fd = fs.openSync(path.join(profileDir(accountId), "lockfile"), "r+");
+  } catch (e) {
+    return e.code !== "ENOENT";
   }
+  try { fs.closeSync(fd); } catch {}
+  return false; // sisa lockfile dari proses yang sudah mati
 }
 
-function pageTabs(s) {
-  return [...s.tabs.values()].filter(
-    (t) => t.type === "page" && !String(t.url || "").startsWith("chrome-extension://") && !String(t.url || "").startsWith("devtools://")
-  );
+function listOrphanIds() {
+  let names = [];
+  try { names = fs.readdirSync(PROFILES_ROOT); } catch {}
+  return names.filter((id) => !sessions.has(id) && !launching.has(id) && isProfileHeld(id));
 }
 
+function watchOrphans() {
+  if (orphanTimer) return;
+  orphanTimer = setInterval(() => {
+    const key = listOrphanIds().join(",");
+    if (key !== lastOrphanKey) {
+      lastOrphanKey = key;
+      emitChange();
+    }
+  }, ORPHAN_WATCH_MS);
+  orphanTimer.unref?.();
+}
+
+/** Akun terkunci untuk Chrome: sedang diluncurkan, berjalan, atau profilnya masih dipegang proses lain. */
+function isActive(accountId) {
+  return sessions.has(accountId) || launching.has(accountId) || isProfileHeld(accountId);
+}
+
+/** Status jendela saja. Status login tidak bisa diverifikasi secara resmi, jadi selalu "unverified". */
 function getSnapshot() {
   const out = [];
   for (const [accountId, s] of sessions) {
     out.push({
       accountId,
-      label: s.label,
       running: true,
-      pid: s.child?.pid || 0,
+      orphan: false,
+      pid: s.child.pid || 0,
       startedAt: s.startedAt,
       chromeVersion: s.chromeVersion,
       proxyPort: s.port,
       egressIp: s.egressIp,
-      ipGuard: { ...s.ipGuard },
-      lastSyncAt: s.lastSyncAt,
-      lastSyncError: s.lastSyncError,
-      identityUnverified: s.identityUnverified,
-      museStatus: s.museStatus,
-      tabs: pageTabs(s).map((t) => ({ targetId: t.targetId, title: t.title, url: t.url })),
-      extensionCount: s.extensionIds.size,
-      profileDir: profileDir(accountId),
+      connection: s.connection,
+      auth: "unverified",
+      tabCount: [...s.tabs.values()].filter((t) => t.page).length,
     });
+  }
+  for (const accountId of listOrphanIds()) {
+    out.push({ accountId, running: true, orphan: true, connection: "unchecked", auth: "unverified", tabCount: null });
   }
   return out;
 }
@@ -134,246 +148,68 @@ function getSnapshot() {
 function prepareProfileDir(account) {
   const dir = profileDir(account.id);
   const marker = path.join(dir, "arva-profile.json");
-  let fresh = false;
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(path.join(dir, "Default"), { recursive: true });
-    const prefs = {
-      profile: { name: `ARVA • ${account.label}`, password_manager_enabled: false, exit_type: "Normal", exited_cleanly: true },
-      browser: { has_seen_welcome_page: true },
-      session: { restore_on_startup: 1 },
-      credentials_enable_service: false,
-      intl: { accept_languages: "en-US,en" },
-    };
-    fs.writeFileSync(path.join(dir, "Default", "Preferences"), JSON.stringify(prefs), "utf8");
-    fs.writeFileSync(marker, JSON.stringify({ accountId: account.id, label: account.label, createdAt: new Date().toISOString() }), "utf8");
-    fresh = true;
-  } else if (fs.existsSync(marker)) {
+  if (fs.existsSync(marker)) {
     try {
       const m = JSON.parse(fs.readFileSync(marker, "utf8"));
       if (m.accountId && m.accountId !== account.id) {
         return { ok: false, message: "Folder profil Chrome ini milik akun lain. Dibatalkan demi keamanan." };
       }
     } catch {
-      /* ignore */
+      /* marker rusak: folder tetap milik ID ini */
     }
-  } else {
-    fs.writeFileSync(marker, JSON.stringify({ accountId: account.id, label: account.label, createdAt: new Date().toISOString() }), "utf8");
+    return { ok: true, dir };
   }
-  const lock = path.join(dir, "lockfile");
-  if (fs.existsSync(lock)) {
-    try {
-      fs.unlinkSync(lock);
-    } catch {
-      return {
-        ok: false,
-        code: "PROFILE_IN_USE",
-        message: "Profil Chrome akun ini masih dipakai proses Chrome lain. Tutup jendela itu atau gunakan Paksa Tutup.",
-      };
-    }
+  fs.mkdirSync(path.join(dir, "Default"), { recursive: true });
+  const prefsFile = path.join(dir, "Default", "Preferences");
+  if (!fs.existsSync(prefsFile)) {
+    const prefs = {
+      profile: { name: `ARVA • ${account.label}`, password_manager_enabled: false },
+      browser: { has_seen_welcome_page: true },
+      session: { restore_on_startup: 1 },
+      credentials_enable_service: false,
+      intl: { accept_languages: "en-US,en" },
+    };
+    fs.writeFileSync(prefsFile, JSON.stringify(prefs), "utf8");
   }
-  return { ok: true, dir, fresh };
+  fs.writeFileSync(marker, JSON.stringify({ accountId: account.id, createdAt: new Date().toISOString() }), "utf8");
+  return { ok: true, dir };
 }
 
-async function injectCookies(cdp, account) {
-  const { ALLOWED_HOST_SUFFIXES } = museWin();
-  const ses = session.fromPartition(account.partition || `persist:muse-${account.id}`);
-  const all = await ses.cookies.get({});
-  const cookies = all
-    .filter((c) => cdpLib.hostMatches(c.domain, ALLOWED_HOST_SUFFIXES))
-    .map(cdpLib.electronCookieToCdp)
-    .filter(Boolean);
-  if (!cookies.length) return 0;
-  try {
-    await cdp.send("Storage.setCookies", { cookies });
-  } catch {
-    for (const c of cookies) {
-      try { await cdp.send("Storage.setCookies", { cookies: [c] }); } catch {}
-    }
+const PROFILE_IN_USE = {
+  ok: false,
+  code: "PROFILE_IN_USE",
+  message: "Profil Chrome akun ini masih dipakai proses Chrome dari sesi sebelumnya. Tutup jendelanya, atau gunakan Paksa Tutup.",
+};
+
+/**
+ * Buka (atau fokuskan) Chrome sebuah akun. `prepare` menjalankan pemeriksaan milik pemanggil
+ * dan mengembalikan { ok, proxyRules }. Kunci akun aktif selama proses ini berjalan.
+ */
+function open(account, prepare) {
+  const id = account?.id;
+  if (!isValidId(id)) return Promise.resolve({ ok: false, message: "ID akun tidak valid." });
+  if (launching.has(id)) return launching.get(id);
+  if (sessions.has(id)) {
+    return focus(id).then((r) => (r.ok ? { ok: true, reused: true, message: "Chrome akun ini sudah terbuka — difokuskan." } : r));
   }
-  return cookies.length;
+  if (isProfileHeld(id)) return Promise.resolve({ ...PROFILE_IN_USE });
+  const startEpoch = epoch;
+  const job = (async () => {
+    const pre = await prepare();
+    if (!pre?.ok) return pre;
+    return launch(account, pre.proxyRules, () => epoch !== startEpoch);
+  })()
+    .catch((e) => ({ ok: false, message: `Gagal membuka Chrome: ${e.message || e}` }))
+    .finally(() => {
+      launching.delete(id);
+      emitChange();
+    });
+  launching.set(id, job);
+  return job;
 }
 
-async function attachPage(accountId, s, targetId) {
-  if (s.attachedTargets.has(targetId)) return;
-  s.attachedTargets.add(targetId);
-  try {
-    const r = await s.cdp.send("Target.attachToTarget", { targetId, flatten: true });
-    s.attached.set(r.sessionId, targetId);
-    await s.cdp.send("Network.enable", {}, r.sessionId);
-  } catch {
-    s.attachedTargets.delete(targetId);
-  }
-}
-
-function wireCdpEvents(accountId, s) {
-  const cdp = s.cdp;
-  const consider = (info) => {
-    if (!info) return;
-    const url = String(info.url || "");
-    const m = url.match(/^chrome-extension:\/\/([a-z]{32})\//);
-    if (m) s.extensionIds.add(m[1]);
-    if (!["page", "service_worker", "background_page"].includes(info.type)) return;
-    s.tabs.set(info.targetId, { targetId: info.targetId, type: info.type, title: info.title || "", url, openerId: info.openerId || "" });
-    if (info.type === "page" && (url === "about:blank" || /^https?:/i.test(url))) {
-      void attachPage(accountId, s, info.targetId);
-    }
-    if (info.type === "page" && isMuseHost(url)) scheduleDebouncedSync(accountId);
-    emitChange();
-  };
-  cdp.on("Target.targetCreated", (p) => consider(p.targetInfo));
-  cdp.on("Target.targetInfoChanged", (p) => consider(p.targetInfo));
-  cdp.on("Target.targetDestroyed", (p) => {
-    s.tabs.delete(p.targetId);
-    s.attachedTargets.delete(p.targetId);
-    emitChange();
-  });
-  cdp.on("Target.detachedFromTarget", (p) => {
-    const tid = s.attached.get(p.sessionId);
-    s.attached.delete(p.sessionId);
-    if (tid) s.attachedTargets.delete(tid);
-  });
-  cdp.on("Network.responseReceived", (p) => {
-    const resp = p.response;
-    if (cdpLib.isLeakResponse(resp)) {
-      s.ipGuard = { status: "leak", lastCheckAt: new Date().toISOString(), leakUrl: String(resp.url || "").slice(0, 200) };
-      emitAlert(accountId, `BOCOR IP terdeteksi di Chrome akun "${s.label}" — Chrome ditutup otomatis.`, "leak");
-      void close(accountId, { reason: "leak", sync: false });
-    } else if (s.ipGuard.status !== "leak") {
-      s.ipGuard = { status: "ok", lastCheckAt: new Date().toISOString(), leakUrl: "" };
-    }
-  });
-  cdp.on("disconnected", () => {
-    try { s.child.kill(); } catch {}
-  });
-}
-
-const debounceTimers = new Map();
-function scheduleDebouncedSync(accountId) {
-  if (debounceTimers.has(accountId)) return;
-  debounceTimers.set(
-    accountId,
-    setTimeout(() => {
-      debounceTimers.delete(accountId);
-      void syncNow(accountId);
-    }, 8000)
-  );
-}
-
-async function syncNow(accountId) {
-  const s = sessions.get(accountId);
-  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
-  if (s.identityUnverified) {
-    s.lastSyncError = "Menunggu konfirmasi identitas";
-    return { ok: false, message: s.lastSyncError };
-  }
-  try {
-    const { ALLOWED_HOST_SUFFIXES } = museWin();
-    const res = await s.cdp.send("Storage.getCookies", {});
-    const chromeCookies = (res.cookies || []).filter((c) => cdpLib.hostMatches(c.domain, ALLOWED_HOST_SUFFIXES));
-    const core = ["muse.ai", "meta.ai", "meta.com", "facebook.com"];
-    if (!chromeCookies.some((c) => cdpLib.hostMatches(c.domain, core))) {
-      s.lastSyncError = "Tidak ada cookie Muse di Chrome (sinkron dilewati)";
-      return { ok: false, message: s.lastSyncError };
-    }
-    const acc = accStore().listAccounts().find((a) => a.id === accountId);
-    const ses = session.fromPartition(acc?.partition || `persist:muse-${accountId}`);
-    const keep = new Set(chromeCookies.map(cdpLib.cookieKey));
-    const existing = await ses.cookies.get({});
-    for (const c of existing) {
-      if (!cdpLib.hostMatches(c.domain, ALLOWED_HOST_SUFFIXES)) continue;
-      if (keep.has(cdpLib.cookieKey(c))) continue;
-      const url = "https://" + String(c.domain).replace(/^\./, "") + (c.path || "/");
-      try { await ses.cookies.remove(url, c.name); } catch {}
-    }
-    for (const c of chromeCookies) {
-      const ec = cdpLib.cdpCookieToElectron(c);
-      if (!ec) continue;
-      try { await ses.cookies.set(ec); } catch {}
-    }
-    try { await ses.cookies.flushStore(); } catch {}
-    s.lastSyncAt = new Date().toISOString();
-    s.lastSyncError = "";
-    emitChange();
-    return { ok: true, message: "Sesi Chrome disinkronkan ke aplikasi desktop." };
-  } catch (e) {
-    s.lastSyncError = String(e.message || e);
-    return { ok: false, message: s.lastSyncError };
-  }
-}
-
-async function probeStatus(accountId) {
-  const s = sessions.get(accountId);
-  if (!s) return;
-  const { MUSE_DOM_PROBE_JS, emitAccountStatus } = museWin();
-  const tab = pageTabs(s).filter((t) => isMuseHost(t.url)).pop();
-  if (!tab) return;
-  let sessionId = "";
-  for (const [sid, tid] of s.attached) {
-    if (tid === tab.targetId) sessionId = sid;
-  }
-  if (!sessionId) return;
-  let pathname = "";
-  try { pathname = new URL(tab.url).pathname.toLowerCase(); } catch {}
-  let status = "";
-  let reason = "";
-  if (/\/(suspended|disabled|banned|blocked|checkpoint|restricted)\b/i.test(pathname)) {
-    status = "blocked";
-    reason = "Akun terdeteksi dibatasi atau diblokir di Muse (Chrome)";
-  } else {
-    try {
-      const r = await s.cdp.send("Runtime.evaluate", { expression: MUSE_DOM_PROBE_JS, returnByValue: true }, sessionId);
-      const res = r?.result?.value;
-      if (!res) return;
-      const isAuthPath = /\/(join|signup|sign-up|register|login|signin|sign-in|auth|oauth|verify|onboarding)\b/i.test(pathname);
-      if (res.kind === "blocked") {
-        status = "blocked";
-        reason = "Akun terdeteksi dibatasi atau diblokir di Muse (Chrome)";
-      } else if (res.hasComposer && !res.hasPasswordInput && !isAuthPath) {
-        status = "ready";
-        reason = "Terdeteksi live & siap dipakai di Muse (Chrome)";
-      } else if (isAuthPath || res.hasPasswordInput || res.authBtns) {
-        status = "registering";
-        reason = "Belum login di Chrome / proses pendaftaran Muse";
-      }
-    } catch {
-      return;
-    }
-  }
-  if (!status) return;
-  s.museStatus = status;
-  if (status === "ready") s.wasReady = true;
-  if (status === "registering" && s.wasReady && !s.identityUnverified) {
-    s.identityUnverified = true;
-    reason = "Sesi Chrome logout — login ulang dengan akun yang sama lalu konfirmasi di Panel Chrome";
-    emitAlert(accountId, `Sesi Chrome "${s.label}" logout. Login ulang dengan akun yang SAMA lalu konfirmasi di Panel Chrome.`, "warn");
-  }
-  try { emitAccountStatus(accountId, { status, reason }); } catch {}
-  emitChange();
-}
-
-async function healthCheck(accountId) {
-  const s = sessions.get(accountId);
-  if (!s) return;
-  const alive = await cdpLib.isPortAlive(s.port);
-  if (alive) return;
-  let newPort = 0;
-  try {
-    const { rules } = await proxy.ensureProfileProxyRules(s.vpsProfileId || "");
-    newPort = Number((String(rules).match(/127\.0\.0\.1:(\d+)/) || [])[1]) || 0;
-  } catch {
-    newPort = 0;
-  }
-  if (!newPort || newPort !== s.port) {
-    emitAlert(accountId, `Tunnel VPS akun "${s.label}" terputus/berganti — Chrome ditutup; buka lagi dari aplikasi.`, "warn");
-    void close(accountId, { reason: "tunnel", sync: true });
-  }
-}
-
-async function launch(account, { proxyRules } = {}) {
-  if (sessions.has(account.id)) {
-    await focus(account.id);
-    return { ok: true, reused: true, message: "Chrome akun ini sudah terbuka — difokuskan." };
-  }
+async function launch(account, proxyRules, isCancelled) {
+  const cancelled = { ok: false, message: "Peluncuran dibatalkan karena koneksi berubah atau Chrome diminta ditutup." };
   const port = Number((String(proxyRules || "").match(/127\.0\.0\.1:(\d+)/) || [])[1]);
   if (!port) return { ok: false, message: "Tunnel VPS belum siap." };
 
@@ -383,6 +219,7 @@ async function launch(account, { proxyRules } = {}) {
   if (pcIp !== "—" && pcIp === egressIp) {
     return { ok: false, message: `BOCOR: IP tunnel (${egressIp}) sama dengan IP PC. Chrome tidak dibuka.` };
   }
+  if (isCancelled()) return cancelled;
 
   const cfg = loadConfig();
   const chrome = cdpLib.findChrome(cfg.chromePath);
@@ -390,6 +227,7 @@ async function launch(account, { proxyRules } = {}) {
 
   const prep = prepareProfileDir(account);
   if (!prep.ok) return prep;
+  if (isProfileHeld(account.id)) return { ...PROFILE_IN_USE };
 
   const args = [
     `--user-data-dir=${prep.dir}`,
@@ -398,7 +236,7 @@ async function launch(account, { proxyRules } = {}) {
     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     "--disable-quic",
     "--accept-lang=en-US,en",
-    `--window-name=ARVA • ${account.label}`,
+    `--window-name=ARVA • ${account.label} #${String(account.id).slice(-4)}`,
     "--no-first-run",
     "--no-default-browser-check",
     "--remote-debugging-pipe",
@@ -406,124 +244,161 @@ async function launch(account, { proxyRules } = {}) {
   ];
   let child;
   try {
-    child = spawn(chrome, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: false, windowsHide: false });
+    child = spawn(chrome, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: false });
   } catch (e) {
     return { ok: false, message: `Gagal menjalankan Chrome: ${e.message}` };
   }
+  let spawnError = "";
+  child.on("error", (e) => { spawnError = e.message; });
+  if (!child.pid || !child.stdio[3] || !child.stdio[4]) {
+    await new Promise((r) => setImmediate(r));
+    return { ok: false, message: `Gagal menjalankan Chrome: ${spawnError || "proses tidak dimulai"}` };
+  }
+
   const cdp = new cdpLib.CdpPipe(child.stdio[3], child.stdio[4]);
   const s = {
     child,
     cdp,
     port,
-    vpsProfileId: account.vpsProfileId || "",
+    egressIp,
+    connection: pcIp === "—" ? "unchecked" : "verified",
     label: account.label,
     startedAt: new Date().toISOString(),
     chromeVersion: "",
-    egressIp,
-    ipGuard: { status: "ok", lastCheckAt: "", leakUrl: "" },
-    lastSyncAt: "",
-    lastSyncError: "",
-    identityUnverified: false,
-    wasReady: false,
-    museStatus: "",
     tabs: new Map(),
-    attached: new Map(),
-    attachedTargets: new Set(),
-    extensionIds: new Set(),
-    timers: [],
-    closing: false,
+    timer: null,
+    closing: null,
   };
   sessions.set(account.id, s);
-
   child.on("exit", () => {
-    for (const t of s.timers) clearInterval(t);
-    const dt = debounceTimers.get(account.id);
-    if (dt) { clearTimeout(dt); debounceTimers.delete(account.id); }
+    clearInterval(s.timer);
     if (sessions.get(account.id) === s) sessions.delete(account.id);
-    try {
-      accStore().updateAccount(account.id, { sessionOwner: "chrome", chromeLastUsedAt: new Date().toISOString() });
-    } catch {}
     emitChange();
   });
 
   try {
     const v = await cdp.send("Browser.getVersion");
     s.chromeVersion = v.product || "";
-    if (prep.fresh || account.sessionOwner !== "chrome") {
-      await injectCookies(cdp, account);
-    }
-    wireCdpEvents(account.id, s);
+    wireCdpEvents(s);
     await cdp.send("Target.setDiscoverTargets", { discover: true });
-    const created = await cdp.send("Target.createTarget", { url: cfg.startUrl });
-    // tutup tab about:blank awal
-    for (const t of [...s.tabs.values()]) {
-      if (t.type === "page" && t.url === "about:blank" && t.targetId !== created.targetId) {
-        cdp.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});
-      }
+    if (![...s.tabs.values()].some((t) => t.muse)) {
+      await cdp.send("Target.createTarget", { url: cfg.startUrl });
+    }
+    for (const [targetId, t] of s.tabs) {
+      if (t.blank) cdp.send("Target.closeTarget", { targetId }).catch(() => {});
     }
   } catch (e) {
-    try { child.kill(); } catch {}
-    sessions.delete(account.id);
-    return { ok: false, message: `Gagal menyiapkan Chrome: ${e.message}` };
+    await killAndWait(s);
+    return { ok: false, message: `Gagal menyiapkan Chrome: ${spawnError || e.message}` };
+  }
+  if (isCancelled()) {
+    await killAndWait(s);
+    return cancelled;
   }
 
-  s.timers.push(setInterval(() => void syncNow(account.id), Math.max(15, cfg.syncIntervalSec) * 1000));
-  s.timers.push(setInterval(() => void probeStatus(account.id), 20000));
-  s.timers.push(setInterval(() => void healthCheck(account.id), 15000));
-  setTimeout(() => void probeStatus(account.id), 6000);
-
-  try {
-    accStore().updateAccount(account.id, {
-      sessionOwner: "chrome",
-      chromeLastUsedAt: new Date().toISOString(),
-      ...(prep.fresh ? { chromeProfileCreatedAt: new Date().toISOString() } : {}),
-    });
-  } catch {}
+  s.timer = setInterval(() => void healthCheck(account.id), HEALTH_MS);
+  s.timer.unref?.();
   emitChange();
-  return { ok: true, message: `Muse — ${account.label} dibuka di Chrome (profil terkunci).` };
+  return {
+    ok: true,
+    message: `Muse — ${account.label} dibuka di Chrome. Login resmi di jendela itu bila diminta.`,
+  };
+}
+
+/** Hanya menyimpan jenis tab, bukan URL atau judul. Target extension tidak pernah disentuh. */
+function wireCdpEvents(s) {
+  const consider = ({ targetInfo: info } = {}) => {
+    if (!info || info.type !== "page") return;
+    const url = String(info.url || "");
+    if (/^(chrome-extension|devtools):/i.test(url)) {
+      s.tabs.delete(info.targetId);
+    } else {
+      s.tabs.set(info.targetId, {
+        page: true,
+        blank: url === "about:blank",
+        muse: /^https:\/\/([a-z0-9-]+\.)*muse\.ai([/:?#]|$)/i.test(url),
+      });
+    }
+    emitChange();
+  };
+  s.cdp.on("Target.targetCreated", consider);
+  s.cdp.on("Target.targetInfoChanged", consider);
+  s.cdp.on("Target.targetDestroyed", ({ targetId }) => {
+    s.tabs.delete(targetId);
+    emitChange();
+  });
+  s.cdp.on("disconnected", () => {
+    // Beri waktu Chrome keluar sendiri sebelum dipaksa.
+    setTimeout(() => { if (s.child.exitCode === null) s.child.kill(); }, 3000).unref?.();
+  });
+}
+
+function waitExit(child, ms) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve(true);
+    const t = setTimeout(() => resolve(false), ms);
+    child.once("exit", () => { clearTimeout(t); resolve(true); });
+  });
+}
+
+async function killAndWait(s) {
+  try { s.child.kill(); } catch {}
+  await waitExit(s.child, 4000);
+}
+
+async function healthCheck(accountId) {
+  const s = sessions.get(accountId);
+  if (!s || s.closing) return;
+  if (await cdpLib.isPortAlive(s.port)) return;
+  if (sessions.get(accountId) !== s || s.closing) return;
+  s.connection = "disconnected";
+  emitAlert(accountId, `Tunnel VPS akun "${s.label}" terputus — Chrome akun ini ditutup. Hubungkan lagi lalu buka ulang.`);
+  await close(accountId, { reason: "tunnel" });
 }
 
 async function focus(accountId) {
   const s = sessions.get(accountId);
-  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
-  const tab = pageTabs(s).pop();
-  if (!tab) return { ok: false, message: "Tidak ada tab terbuka." };
+  if (!s) return isProfileHeld(accountId) ? { ...PROFILE_IN_USE } : { ok: false, message: "Chrome akun ini tidak berjalan." };
   try {
-    await s.cdp.send("Target.activateTarget", { targetId: tab.targetId });
-    const w = await s.cdp.send("Browser.getWindowForTarget", { targetId: tab.targetId });
-    await s.cdp.send("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "normal" } });
-  } catch {
-    /* ignore */
+    let targetId = [...s.tabs.keys()].pop();
+    if (!targetId) ({ targetId } = await s.cdp.send("Target.createTarget", { url: loadConfig().startUrl }));
+    const { windowId, bounds } = await s.cdp.send("Browser.getWindowForTarget", { targetId });
+    if (bounds?.windowState === "minimized") {
+      await s.cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+    }
+    await s.cdp.send("Target.activateTarget", { targetId });
+    return { ok: true, message: "Chrome difokuskan." };
+  } catch (e) {
+    return { ok: false, message: `Gagal memfokuskan Chrome: ${e.message}` };
   }
-  for (const [sid, tid] of s.attached) {
-    if (tid === tab.targetId) s.cdp.send("Page.bringToFront", {}, sid).catch(() => {});
-  }
-  return { ok: true, message: "Chrome difokuskan." };
 }
 
-async function close(accountId, { reason = "", sync = true } = {}) {
+function close(accountId, { reason = "" } = {}) {
   const s = sessions.get(accountId);
-  if (!s) return { ok: true, message: "Chrome sudah tertutup." };
-  if (s.closing) return { ok: true };
-  s.closing = true;
-  if (sync) {
-    await Promise.race([syncNow(accountId), new Promise((r) => setTimeout(r, 5000))]);
+  if (!s) {
+    return Promise.resolve(
+      isProfileHeld(accountId) ? { ...PROFILE_IN_USE } : { ok: true, message: "Chrome sudah tertutup." }
+    );
   }
-  try { await Promise.race([s.cdp.send("Browser.close"), new Promise((r) => setTimeout(r, 3000))]); } catch {}
-  await new Promise((resolve) => {
-    if (s.child.exitCode !== null) return resolve();
-    const t = setTimeout(() => {
-      try { s.child.kill(); } catch {}
-      resolve();
-    }, 4000);
-    s.child.once("exit", () => { clearTimeout(t); resolve(); });
-  });
-  return { ok: true, message: "Chrome ditutup.", reason };
+  if (!s.closing) {
+    s.closing = (async () => {
+      s.cdp.send("Browser.close").catch(() => {});
+      if (!(await waitExit(s.child, 6000))) await killAndWait(s);
+      return { ok: true, message: "Chrome ditutup.", reason };
+    })();
+  }
+  return s.closing;
 }
 
+/** Menutup hanya Chrome yang diluncurkan aplikasi ini. Proses Chrome lain tidak disentuh. */
 async function closeAll({ reason = "" } = {}) {
-  await Promise.all([...sessions.keys()].map((id) => close(id, { reason, sync: reason !== "leak" }).catch(() => {})));
-  return { ok: true };
+  epoch++;
+  const ids = [...sessions.keys()];
+  if (ids.length && reason === "vps-change") {
+    emitAlert("", `Koneksi VPS diputus atau berubah — ${ids.length} Chrome akun ditutup.`);
+  }
+  await Promise.all(ids.map((id) => close(id, { reason }).catch(() => {})));
+  return { ok: true, message: "Chrome akun ditutup." };
 }
 
 async function newTab(accountId, url) {
@@ -542,69 +417,58 @@ async function newTab(accountId, url) {
     return { ok: false, message: e.message };
   }
 }
-async function activateTab(accountId, targetId) {
-  const s = sessions.get(accountId);
-  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
-  try { await s.cdp.send("Target.activateTarget", { targetId }); return { ok: true }; } catch (e) { return { ok: false, message: e.message }; }
-}
-async function closeTab(accountId, targetId) {
-  const s = sessions.get(accountId);
-  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
-  try { await s.cdp.send("Target.closeTarget", { targetId }); return { ok: true }; } catch (e) { return { ok: false, message: e.message }; }
-}
-
-async function confirmIdentity(accountId) {
-  const s = sessions.get(accountId);
-  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
-  s.identityUnverified = false;
-  s.wasReady = false;
-  const r = await syncNow(accountId);
-  emitChange();
-  return r.ok ? { ok: true, message: "Identitas dikonfirmasi dan sesi disinkronkan." } : r;
-}
 
 async function deleteProfile(accountId) {
-  if (sessions.has(accountId)) return { ok: false, message: "Tutup Chrome akun ini dulu." };
+  if (!isValidId(accountId)) return { ok: false, message: "ID akun tidak valid." };
+  if (isActive(accountId)) return { ok: false, message: "Tutup Chrome akun ini dulu." };
   const dir = profileDir(accountId);
   if (!fs.existsSync(dir)) return { ok: true };
-  for (let i = 0; i < 5; i++) {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-      return { ok: true, message: "Profil Chrome dihapus." };
-    } catch {
-      await new Promise((r) => setTimeout(r, 1000));
-    }
+  try {
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 });
+    return { ok: true, message: "Profil Chrome dihapus." };
+  } catch {
+    return { ok: false, message: "Gagal menghapus folder profil Chrome (masih dipakai)." };
   }
-  return { ok: false, message: "Gagal menghapus folder profil Chrome (masih dipakai)." };
 }
 
-function forceKillOrphan(accountId) {
-  return new Promise((resolve) => {
-    const dir = profileDir(accountId).replace(/'/g, "''");
-    const ps =
-      `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | ` +
-      `Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${dir}') } | ` +
-      `ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
-    execFile("powershell", ["-NoProfile", "-Command", ps], { windowsHide: true }, () => {
-      resolve({ ok: true, message: "Proses Chrome yang menahan profil ini sudah dihentikan." });
-    });
+/** Hanya chrome.exe yang --user-data-dir-nya persis folder profil akun ini. */
+async function forceKillOrphan(accountId) {
+  if (!isValidId(accountId)) return { ok: false, message: "ID akun tidak valid." };
+  if (sessions.has(accountId) || launching.has(accountId)) {
+    return { ok: false, message: "Chrome akun ini sedang dikelola aplikasi. Gunakan Tutup Chrome." };
+  }
+  const ps =
+    `$p = '--user-data-dir="?' + [regex]::Escape($env:ARVA_PROFILE_DIR) + '"?(\\s|$)'; ` +
+    `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | ` +
+    `Where-Object { $_.CommandLine -match $p } | ` +
+    `ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+  await new Promise((resolve) => {
+    execFile(
+      "powershell",
+      ["-NoProfile", "-NonInteractive", "-Command", ps],
+      { windowsHide: true, timeout: 30000, env: { ...process.env, ARVA_PROFILE_DIR: profileDir(accountId) } },
+      () => resolve()
+    );
   });
+  for (let i = 0; i < 10 && isProfileHeld(accountId); i++) await new Promise((r) => setTimeout(r, 300));
+  emitChange();
+  return isProfileHeld(accountId)
+    ? { ok: false, message: "Proses Chrome belum berhasil dihentikan. Tutup jendelanya secara manual." }
+    : { ok: true, message: "Proses Chrome yang menahan profil ini sudah dihentikan." };
 }
 
 module.exports = {
-  launch,
+  open,
   focus,
   close,
   closeAll,
   newTab,
-  activateTab,
-  closeTab,
-  syncNow,
-  confirmIdentity,
   deleteProfile,
   forceKillOrphan,
+  healthCheck,
   isActive,
-  listActiveIds,
+  isProfileHeld,
+  profileDir,
   getSnapshot,
   getConfig,
   setConfig,

@@ -151,7 +151,9 @@ function createMainWindow() {
       noLink: true,
       title: "Tutup Arva Nexmus?",
       message: "Yakin ingin menutup Arva Nexmus?",
-      detail: "Semua jendela Muse yang terbuka akan ditutup. Profil koneksi & daftar akun tetap tersimpan.",
+      detail: chromeLauncher.getSnapshot().some((s) => !s.orphan)
+        ? "Semua jendela Muse dan Chrome akun yang dibuka dari aplikasi akan ditutup. Profil Chrome, koneksi & daftar akun tetap tersimpan."
+        : "Semua jendela Muse yang terbuka akan ditutup. Profil koneksi & daftar akun tetap tersimpan.",
     });
     if (response === 1) {
       quitConfirmed = true;
@@ -751,7 +753,7 @@ ipcMain.handle("accounts:delete", async (_e, id) => {
   const removed = accounts.deleteAccount(id);
   if (!removed) return { ok: false, message: "Akun tidak ditemukan." };
   setTimeout(() => museWindow.closeMuseForAccount(id, 3000), 0);
-  try { await chromeLauncher.close(id, { sync: false }); } catch {}
+  try { await chromeLauncher.close(id); } catch {}
   setTimeout(() => { void chromeLauncher.deleteProfile(id); }, 3000);
   if (removed.partition) cleanup.scheduleRemovePartitionData(removed.partition, 10000);
   return { ok: true, accounts: accounts.listAccounts(), museWindowsOpen: museWindow.listOpenAccountIds() };
@@ -828,6 +830,9 @@ museWindow.onOpenWindowsChange(() => {
 async function openMuseForAccount(accountId, mode) {
   const blocked = requireLicense();
   if (blocked) return blocked;
+  if (chromeLauncher.isActive(accountId)) {
+    return { ok: false, inChrome: true, message: "Akun ini sedang aktif di Chrome. Tutup Chrome akun ini dulu." };
+  }
 
   if (!proxy.isConnected()) {
     return {
@@ -878,8 +883,18 @@ async function openChromeForAccount(accountId) {
   if (blocked) return blocked;
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
-  if (chromeLauncher.isActive(accountId)) return chromeLauncher.launch(account, {});
+  const res = await chromeLauncher.open(account, () => prepareChromeLaunch(account));
+  broadcastAccountsChanged({ chromeChanged: true, accountId });
+  return res;
+}
 
+/** Pemeriksaan sebelum peluncuran. Kunci akun sudah aktif selama fungsi ini berjalan. */
+async function prepareChromeLaunch(account) {
+  const busy = () =>
+    musepoolEngine.getBusyAccountIds().includes(account.id)
+      ? { ok: false, message: "Akun sedang mengerjakan tugas NexPool. Tunggu selesai dulu." }
+      : null;
+  if (busy()) return busy();
   if (!proxy.isConnected() && !proxy.isAccountNetworkReady(account)) {
     return { ok: false, message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar IP tidak bocor." };
   }
@@ -889,19 +904,31 @@ async function openChromeForAccount(accountId) {
     const leakMsg = await proxy.assertMuseLeakGuard();
     if (leakMsg) return { ok: false, message: leakMsg };
   }
-  if (musepoolEngine.getBusyAccountIds().includes(accountId)) {
-    return { ok: false, message: "Akun sedang mengerjakan tugas NexPool. Tunggu selesai dulu." };
+  if (museWindow.listOpenAccountIds().includes(account.id)) {
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: "question",
+      buttons: ["Batal", "Tutup & buka di Chrome"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      title: "Jendela Muse masih terbuka",
+      message: `Jendela Muse "${account.label}" di aplikasi masih terbuka.`,
+      detail: "Pekerjaan yang belum selesai di jendela itu akan terputus jika ditutup.",
+    });
+    if (response !== 1) return { ok: false, message: "Dibatalkan. Jendela Muse tetap terbuka." };
   }
-  museWindow.closeMuseForAccount(accountId, 0);
-  let rules;
+  let proxyInfo;
   try {
-    ({ rules } = await proxy.ensureProfileProxyRules(account.vpsProfileId || ""));
+    proxyInfo = await proxy.ensureProfileProxyRules(account.vpsProfileId || "");
   } catch (e) {
     return { ok: false, message: String(e.message || e) };
   }
-  const res = await chromeLauncher.launch(account, { proxyRules: rules });
-  broadcastAccountsChanged({ chromeChanged: true, accountId });
-  return res;
+  if (account.vpsProfileId && proxyInfo.profileId !== account.vpsProfileId) {
+    return { ok: false, message: "Profil VPS yang diikat ke akun ini tidak tersedia. Chrome tidak dibuka lewat koneksi lain." };
+  }
+  if (busy()) return busy();
+  museWindow.closeMuseForAccount(account.id, 0);
+  return { ok: true, proxyRules: proxyInfo.rules };
 }
 
 function chromeSafe(fn) {
@@ -921,15 +948,10 @@ ipcMain.handle("chrome:focus", chromeSafe((id) => chromeLauncher.focus(id)));
 ipcMain.handle("chrome:close", chromeSafe((id) => chromeLauncher.close(id, { reason: "user" })));
 ipcMain.handle("chrome:closeAll", chromeSafe(() => chromeLauncher.closeAll({ reason: "user" })));
 ipcMain.handle("chrome:newTab", chromeSafe((id, url) => chromeLauncher.newTab(id, url)));
-ipcMain.handle("chrome:activateTab", chromeSafe((id, targetId) => chromeLauncher.activateTab(id, targetId)));
-ipcMain.handle("chrome:closeTab", chromeSafe((id, targetId) => chromeLauncher.closeTab(id, targetId)));
-ipcMain.handle("chrome:syncNow", chromeSafe((id) => chromeLauncher.syncNow(id)));
-ipcMain.handle("chrome:confirmIdentity", chromeSafe((id) => chromeLauncher.confirmIdentity(id)));
 ipcMain.handle("chrome:resetProfile", chromeSafe(async (id) => {
   if (chromeLauncher.isActive(id)) return { ok: false, message: "Tutup Chrome akun ini dulu." };
   const r = await chromeLauncher.deleteProfile(id);
-  if (r.ok) accounts.updateAccount(id, { sessionOwner: "desktop" });
-  return r.ok ? { ok: true, message: "Profil Chrome akun ini direset. Sesi akan disalin ulang dari aplikasi saat dibuka." } : r;
+  return r.ok ? { ok: true, message: "Profil Chrome akun ini direset. Login ulang saat dibuka lagi." } : r;
 }));
 ipcMain.handle("chrome:forceKillOrphan", chromeSafe((id) => chromeLauncher.forceKillOrphan(id)));
 ipcMain.handle("chrome:getState", () => chromeLauncher.getSnapshot());
@@ -951,9 +973,6 @@ chromeLauncher.onAlert(({ accountId, message, kind }) => {
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("musepool:event", { type: "chrome_alert", accountId, message, kind });
-      if (kind === "leak") {
-        void dialog.showMessageBox(mainWindow, { type: "error", title: "Arva Nexmus — Peringatan Keamanan", message, buttons: ["OK"] });
-      }
     }
   } catch {
     /* ignore */
@@ -1020,8 +1039,6 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
 
   museWindow.closeMuseForAccount(accountId, 0);
-  try { await chromeLauncher.close(accountId, { sync: false }); } catch {}
-  try { await chromeLauncher.deleteProfile(accountId); } catch {}
   const part = museWindow.partitionForAccount(account);
   const ses = session.fromPartition(part);
   await ses.clearStorageData();
@@ -1029,7 +1046,6 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   if (typeof ses.closeAllConnections === "function") ses.closeAllConnections();
   accounts.updateAccount(accountId, {
     status: "draft",
-    sessionOwner: "desktop",
     statusSource: "auto",
     statusReason: "Session direset — perlu login ulang",
     statusVerifiedAt: new Date().toISOString(),

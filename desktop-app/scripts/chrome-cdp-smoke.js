@@ -36,37 +36,12 @@ function waitExit(child, ms) {
   console.log("Chrome:", chrome || "(tidak ditemukan)");
   assert(chrome, "chrome.exe tidak ditemukan");
 
-  // isLeakResponse
-  assert(cdpLib.isLeakResponse({ remoteIPAddress: "127.0.0.1", url: "https://x" }) === false, "leak loopback");
-  assert(cdpLib.isLeakResponse({ remoteIPAddress: "1.2.3.4", url: "https://x" }) === true, "leak publik");
-  assert(cdpLib.isLeakResponse({ remoteIPAddress: "1.2.3.4", url: "https://x", fromDiskCache: true }) === false, "leak cache");
-
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arva-cdp-"));
   const child = spawnChrome(chrome, dir);
   const cdp = new cdpLib.CdpPipe(child.stdio[3], child.stdio[4]);
   try {
     const v = await cdp.send("Browser.getVersion");
     console.log("Versi:", v.product);
-
-    const fake = [
-      { name: "a", value: "1", domain: "muse.ai", path: "/", secure: true, httpOnly: true, hostOnly: true, session: false, expirationDate: Date.now() / 1000 + 86400, sameSite: "lax" },
-      { name: "b", value: "2", domain: ".meta.com", path: "/", secure: true, httpOnly: false, hostOnly: false, session: false, expirationDate: Date.now() / 1000 + 86400, sameSite: "no_restriction" },
-      { name: "c", value: "3", domain: "muse.ai", path: "/", secure: false, httpOnly: false, hostOnly: true, session: true, sameSite: "unspecified" },
-    ];
-    const mapped = fake.map(cdpLib.electronCookieToCdp).filter(Boolean);
-    assert(mapped.length === 3, "mapping 3 cookie");
-    await cdp.send("Storage.setCookies", { cookies: mapped });
-    const got = (await cdp.send("Storage.getCookies", {})).cookies;
-    const byName = Object.fromEntries(got.map((c) => [c.name, c]));
-    assert(byName.a && byName.b && byName.c, "ketiga cookie ada");
-    assert(byName.a.httpOnly === true && byName.a.secure === true, "flag cookie a");
-    assert(byName.a.domain === "muse.ai", "cookie a host-only (domain tanpa titik): " + byName.a.domain);
-    assert(byName.b.domain === ".meta.com" && byName.b.secure === true, "cookie b domain");
-    assert(byName.c.session === true, "cookie c sesi");
-    const back = got.map(cdpLib.cdpCookieToElectron);
-    const bb = Object.fromEntries(back.map((c) => [c.name, c]));
-    assert(bb.b.domain === ".meta.com", "balik b punya domain");
-    assert(bb.a.domain === undefined && bb.c.domain === undefined, "balik a/c tanpa domain");
 
     let created = false;
     cdp.on("Target.targetCreated", () => { created = true; });

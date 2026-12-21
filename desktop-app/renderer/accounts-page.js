@@ -501,9 +501,8 @@
       ? { action: "chrome-focus", label: "Fokuskan Chrome", cls: "is-open", icon: ICONS.arrowRight }
       : getPrimaryAction(acc, isOpen);
     const isBusy = ui.busyIds.has(acc.id);
-    const chromeWarn = chromeS && (chromeS.ipGuard?.status === "leak" || chromeS.identityUnverified);
     const chromePill = chromeS
-      ? `<span class="ka-chrome-pill ${chromeWarn ? "is-warn" : ""}" title="${esc(chromeS.identityUnverified ? "Perlu konfirmasi akun di Panel Chrome" : chromeS.ipGuard?.status === "leak" ? "IP bocor terdeteksi" : "Chrome profil terkunci aktif")}">${ICONS.chrome}<span>${chromeS.identityUnverified ? "Perlu konfirmasi" : chromeS.ipGuard?.status === "leak" ? "BOCOR" : "Aktif di Chrome"}</span></span>`
+      ? `<span class="ka-chrome-pill ${chromeS.orphan ? "is-warn" : ""}" title="${esc(chromeS.orphan ? "Profil Chrome masih terbuka dari sesi sebelumnya" : "Jendela Chrome terbuka. Status login belum diverifikasi.")}">${ICONS.chrome}<span>${chromeS.orphan ? "Chrome tertinggal" : "Terbuka di Chrome"}</span></span>`
       : "";
     const emailDisplay = acc.email ? acc.email : "Email belum diisi";
     const popExpanded =
@@ -709,26 +708,10 @@
     }
     const s = ui.chromeMap.get(accountId) || null;
     const cfg = ui.chromeCfg || {};
-    const guard = s?.ipGuard?.status === "leak" ? "BOCOR — Chrome ditutup" : s ? "Aman (lewat tunnel VPS)" : "—";
-    const tabsHtml = s && s.tabs.length
-      ? s.tabs
-          .map(
-            (t) => `<div class="ka-vmrow" style="gap:8px;">
-              <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:230px;" title="${esc(t.url)}">${esc(t.title || t.url || "Tab")}</span>
-              <span style="display:flex; gap:6px;">
-                <button type="button" class="ka-btn ka-btn-border" data-ch-tab-focus="${esc(t.targetId)}" style="min-height:28px; font-size:11.5px;">Fokus</button>
-                <button type="button" class="ka-btn ka-btn-border" data-ch-tab-close="${esc(t.targetId)}" style="min-height:28px; font-size:11.5px;">Tutup</button>
-              </span>
-            </div>`
-          )
-          .join("")
-      : `<div class="ka-vm-status is-idle">${s ? "Belum ada tab terbuka." : "Chrome akun ini belum berjalan."}</div>`;
-    const identityHtml = s?.identityUnverified
-      ? `<div class="ka-vm-status is-err" role="alert">
-          <div>Sesi Chrome sempat logout. Login ulang di jendela Chrome dengan akun <strong>yang sama</strong>, lalu konfirmasi.</div>
-          <button type="button" class="ka-btn ka-btn-border" id="kaChConfirm" style="margin-top:10px; min-height:34px;">Konfirmasi akun sama &amp; sinkronkan</button>
-        </div>`
-      : "";
+    const connection = !s
+      ? "—"
+      : { verified: "Terverifikasi saat dibuka", unchecked: "Belum diperiksa", disconnected: "Terputus" }[s.connection] || "Belum diperiksa";
+    const managed = Boolean(s && !s.orphan);
 
     dlg.innerHTML = `
       <div class="ka-dtop">
@@ -743,33 +726,25 @@
             <span class="ka-email">${esc(acc.email || "Email belum diisi")}</span>
           </div>
         </div>
-        <div class="ka-vmrow"><span>Status Chrome</span><strong>${s ? "Berjalan" : "Tidak berjalan"}</strong></div>
-        ${s ? `<div class="ka-vmrow"><span>Versi / PID</span><strong>${esc(s.chromeVersion || "—")} · ${esc(String(s.pid || "—"))}</strong></div>
+        <div class="ka-vmrow"><span>Jendela Chrome</span><strong>${s ? (s.orphan ? "Tertinggal dari sesi sebelumnya" : "Terbuka") : "Tidak terbuka"}</strong></div>
+        <div class="ka-vmrow"><span>Status login</span><strong>Belum diverifikasi</strong></div>
+        ${managed ? `<div class="ka-vmrow"><span>Jumlah tab</span><strong>${esc(String(s.tabCount))}</strong></div>
+        <div class="ka-vmrow"><span>Versi / PID</span><strong>${esc(s.chromeVersion || "—")} · ${esc(String(s.pid || "—"))}</strong></div>
         <div class="ka-vmrow"><span>Dimulai</span><strong>${esc(formatDateTime(s.startedAt) || "—")}</strong></div>
-        <div class="ka-vmrow"><span>IP keluar (VPS)</span><strong>${esc(s.egressIp || "—")}</strong></div>
-        <div class="ka-vmrow"><span>Port tunnel</span><strong>${esc(String(s.proxyPort || "—"))}</strong></div>
-        <div class="ka-vmrow"><span>IP Guard</span><strong>${esc(guard)}</strong></div>
-        <div class="ka-vmrow"><span>Sinkron sesi terakhir</span><strong>${esc(formatDateTime(s.lastSyncAt) || "belum")}</strong></div>
-        ${s.lastSyncError ? `<div class="ka-vmrow"><span>Catatan sinkron</span><strong style="max-width:230px; text-align:right; font-weight:600;">${esc(s.lastSyncError)}</strong></div>` : ""}
-        <div class="ka-vmrow"><span>Status Muse</span><strong>${esc(s.museStatus || "belum terbaca")}</strong></div>
-        <div class="ka-vmrow" style="border-bottom:0;"><span>Extension terpasang</span><strong>${esc(String(s.extensionCount || 0))}</strong></div>` : ""}
-        ${identityHtml}
-        <div class="ka-vm-box">
-          <h3>Tab terbuka</h3>
-          ${tabsHtml}
-        </div>
+        <div class="ka-vmrow"><span>Koneksi VPS</span><strong>${esc(connection)}</strong></div>
+        <div class="ka-vmrow"><span>IP keluar saat dibuka</span><strong>${esc(s.egressIp || "—")}</strong></div>
+        <div class="ka-vmrow" style="border-bottom:0;"><span>Port tunnel</span><strong>${esc(String(s.proxyPort || "—"))}</strong></div>` : ""}
         <div class="ka-vm-box">
           <h3>Aksi</h3>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
-            ${s ? `
+            ${managed ? `
               <button type="button" class="ka-btn ka-btn-border" id="kaChFocus">Fokuskan Chrome</button>
               <button type="button" class="ka-btn ka-btn-border" id="kaChNewTab">Tab baru muse.ai</button>
-              <button type="button" class="ka-btn ka-btn-border" id="kaChSync">Sinkron sekarang</button>
               <button type="button" class="ka-btn ka-btn-border" id="kaChExt">Pasang / buka extension Muse</button>
               <button type="button" class="ka-btn ka-btn-border" id="kaChClose">Tutup Chrome</button>` : `
-              <button type="button" class="ka-btn ka-btn-primary" id="kaChOpen">Buka di Chrome</button>`}
+              <button type="button" class="ka-btn ka-btn-primary" id="kaChOpen">${s ? "Tangani Chrome tertinggal" : "Buka di Chrome"}</button>`}
           </div>
-          <p style="font-size:12px; color:var(--ka-muted, #64748b); margin:10px 0 0;">Profil Chrome ini khusus untuk akun ini dan tidak tercampur dengan Chrome pribadi Anda. Extension resmi Muse cukup dipasang sekali di profil ini.</p>
+          <p style="font-size:12px; color:var(--ka-muted, #64748b); margin:10px 0 0;">Profil Chrome ini khusus untuk akun ini, terpisah dari Chrome pribadi Anda. Login resmi dan pasang extension Muse cukup sekali di profil ini.</p>
         </div>
         <div class="ka-vm-box">
           <h3>Lokasi Chrome</h3>
@@ -780,7 +755,7 @@
         </div>
         <div class="ka-vm-box">
           <h3>Reset profil Chrome</h3>
-          <p style="font-size:12px; margin:0 0 8px;">Menghapus profil Chrome akun ini (extension &amp; riwayat). Sesi disalin ulang dari aplikasi saat dibuka lagi.</p>
+          <p style="font-size:12px; margin:0 0 8px;">Menghapus profil Chrome akun ini (login, extension &amp; riwayat). Anda perlu login ulang.</p>
           <button type="button" class="ka-btn ka-btn-border ka-danger" id="kaChReset" ${s ? "disabled" : ""}>Reset profil Chrome</button>
         </div>
       </div>
@@ -798,10 +773,8 @@
     on("#kaChOpen", () => void runChromeOpen(accountId));
     on("#kaChFocus", () => void chromeCall(() => ch.focus(accountId)));
     on("#kaChNewTab", () => void chromeCall(() => ch.newTab(accountId)));
-    on("#kaChSync", () => void chromeCall(() => ch.syncNow(accountId)));
     on("#kaChExt", () => void chromeCall(() => ch.openExtensionStore(accountId)));
     on("#kaChClose", () => void chromeCall(() => ch.close(accountId), "Chrome ditutup."));
-    on("#kaChConfirm", () => void chromeCall(() => ch.confirmIdentity(accountId)));
     on("#kaChPick", async () => {
       const r = await ch.pickChromePath();
       if (r?.ok) {
@@ -813,7 +786,7 @@
       openConfirmModal({
         title: "Reset profil Chrome akun ini?",
         desc: `Akun: ${acc.label}`,
-        impact: "Folder profil Chrome akun ini (extension, riwayat) dihapus. Sesi login tidak hilang — disalin ulang dari aplikasi saat dibuka lagi.",
+        impact: "Folder profil Chrome akun ini dihapus, termasuk login, extension, dan riwayat. Anda perlu login ulang.",
         confirmLabel: "Reset profil",
         danger: true,
         triggerEl: null,
@@ -824,12 +797,6 @@
         },
       });
     });
-    dlg.querySelectorAll("[data-ch-tab-focus]").forEach((b) =>
-      b.addEventListener("click", () => void chromeCall(() => ch.activateTab(accountId, b.dataset.chTabFocus), "Tab difokuskan."))
-    );
-    dlg.querySelectorAll("[data-ch-tab-close]").forEach((b) =>
-      b.addEventListener("click", () => void chromeCall(() => ch.closeTab(accountId, b.dataset.chTabClose), "Tab ditutup."))
-    );
   }
 
   /* ==================== POPOVER MENU (#kaPop) ==================== */

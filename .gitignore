@@ -36,3 +36,6 @@ Thumbs.db
 
 # Graphify generated knowledge graph and reports
 graphify-out/
+
+# Local logs
+*.log

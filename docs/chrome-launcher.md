@@ -1,40 +1,71 @@
-# Buka di Chrome — profil Chrome terkunci per akun
+# Buka di Chrome — profil Chrome khusus per akun
 
-## Apa ini?
-Tombol **Buka di Chrome** (ikon bulat Chrome di baris tiap akun) membuka akun Muse di **Google Chrome**, tetapi dengan aturan ketat:
-
-- Setiap akun punya **profil Chrome sendiri** (folder khusus milik aplikasi). **Chrome pribadi Anda tidak disentuh sama sekali**, baik sedang terbuka maupun tidak.
-- Chrome akun itu berjalan sebagai **proses terpisah**, dengan **proxy terkunci ke IP VPS** akun tersebut. Semua tab dan extension di dalamnya otomatis lewat IP yang sama.
-- Sesi login disalin dari aplikasi desktop ke profil Chrome (sekali di awal), lalu disinkronkan kembali secara berkala dan saat Chrome ditutup.
-- Satu akun hanya aktif di **satu tempat**: kalau dibuka di Chrome, jendela Muse di aplikasi ditutup dan NexPool tidak memberi tugas ke akun itu.
+## Cara kerja
+- Setiap **ID akun** punya profil Chrome persisten di `Arva-Nexmus-data/chrome-profiles/<id>`. Chrome pribadi tidak pernah dipakai, termasuk saat peluncuran gagal.
+- **Login dilakukan sendiri di profil itu** (login resmi muse.ai / SSO). Aplikasi tidak membaca, menyalin, atau menyinkronkan cookie, token, atau kredensial.
+- Proxy Chrome dikunci ke tunnel VPS akun. Bila akun terikat profil VPS yang sudah tidak ada, Chrome tidak dibuka (tidak beralih ke koneksi lain).
+- Kontrol lewat CDP pipe (tanpa port debugging). Yang dipantau hanya status jendela dan jumlah tab. URL, judul, dan isi halaman tidak disimpan atau ditampilkan.
+- Akun yang aktif di Chrome tidak bisa dibuka di jendela Electron dan tidak menerima tugas NexPool.
+- Kunci akun mengikuti proses nyata (`lockfile` profil), jadi tetap berlaku setelah aplikasi restart atau crash.
 
 ## Cara pakai
-1. Hubungkan VPS seperti biasa.
+1. Hubungkan VPS.
 2. Klik ikon Chrome di baris akun (atau menu `⋯` → **Buka di Chrome**).
-3. Pertama kali: buka **Panel Chrome** → **Pasang / buka extension Muse**, lalu pasang extension resmi Muse dari Chrome Web Store. Cukup **sekali per akun**.
-4. Kalau Chrome akun itu sudah terbuka, tombolnya berubah menjadi **Fokuskan Chrome** (tidak membuka jendela baru).
-5. Tutup lewat **Panel Chrome → Tutup Chrome** atau menutup jendelanya. Sesi disinkronkan otomatis.
+3. Pertama kali: login di jendela Chrome itu, lalu **Panel Chrome → Pasang / buka extension Muse**. Cukup sekali per akun.
+4. Klik lagi = **Fokuskan Chrome**.
+5. Tutup lewat **Panel Chrome → Tutup Chrome** atau tutup jendelanya.
 
-## Penanda di daftar akun
-- **Aktif di Chrome** (biru): akun sedang berjalan di Chrome.
-- **BOCOR** (merah): ada koneksi yang tidak lewat tunnel VPS. Chrome **ditutup otomatis** demi keamanan.
-- **Perlu konfirmasi** (merah): sesi Chrome sempat logout. Login ulang dengan akun yang **sama**, lalu klik **Konfirmasi akun sama & sinkronkan** di Panel Chrome. Selama belum dikonfirmasi, sinkron ke desktop dihentikan agar sesi tidak tertimpa akun lain.
+Jika jendela Muse akun itu masih terbuka di aplikasi, muncul konfirmasi sebelum ditutup.
 
-## Catatan penting
-- Fitur suara/WebRTC 2 arah **mungkin tidak berfungsi** di Chrome (tidak ada UDP relay). Teks, gambar, video, dan agent tidak terpengaruh.
-- Jangan login dengan akun lain di jendela Chrome tersebut.
-- Jika tunnel VPS putus atau berganti, Chrome akun itu ditutup otomatis (tidak pernah jatuh ke IP PC).
-- **Reset profil Chrome** menghapus extension dan riwayat di profil itu; sesi login disalin ulang dari aplikasi.
-- Jika muncul pesan "profil masih dipakai", pilih **Paksa tutup** (hanya menghentikan proses Chrome yang memakai profil akun itu).
+## Status yang ditampilkan
+| Tampilan | Arti |
+|---|---|
+| Terbuka di Chrome | Jendela terbuka. **Bukan** berarti sudah login. |
+| Chrome tertinggal | Profil masih dipegang proses dari sesi sebelumnya. Tutup jendelanya, atau **Paksa tutup** (hanya proses dengan profil akun itu). |
+| Status login: Belum diverifikasi | Selalu, karena tidak ada cara resmi memverifikasi identitas. |
+| Koneksi VPS: Terverifikasi saat dibuka | IP tunnel berbeda dari IP PC saat peluncuran. Tidak dipantau per permintaan setelahnya. |
+| Koneksi VPS: Belum diperiksa | IP PC tidak bisa dibaca sehingga tidak dapat dibandingkan. |
 
-## Daftar uji manual
-1. Hubungkan VPS, buka satu akun di Chrome. Pastikan muncul jendela Chrome baru dengan judul `ARVA • <nama akun>` dan muse.ai sudah login.
-2. Buka `https://api.ipify.org` di Chrome itu: IP harus **IP VPS**, bukan IP PC.
-3. Tetap buka Chrome pribadi Anda: tidak terpengaruh.
-4. Klik tombol lagi: jendela difokuskan, tidak ada jendela baru.
-5. Coba buka akun yang sama di aplikasi: muncul pesan "aktif di Chrome".
-6. Pasang extension resmi Muse di profil itu; side panel dan tab baru dari agent berjalan normal.
-7. Tutup Chrome; buka akun di aplikasi: tetap login.
-8. Putuskan VPS saat Chrome terbuka: Chrome tertutup otomatis.
-9. Logout manual di muse.ai pada Chrome: muncul "Perlu konfirmasi".
-10. Akun lain dengan VPS berbeda: IP berbeda, profil terpisah.
+Jika tunnel mati atau koneksi VPS diputus/diganti, Chrome akun ditutup dengan pemberitahuan. Pengecekan port lokal berjalan tiap 10 detik.
+
+## Batasan
+- Kesamaan IP untuk semua lalu lintas (termasuk extension), dukungan suara/WebRTC, dan kompatibilitas extension Muse **belum diuji**.
+- Server VPS mati tetapi port SOCKS lokal masih hidup (mode `socks5udp`): Chrome tidak ditutup; permintaan gagal, tidak jatuh ke koneksi PC.
+- Menghapus akun saat Chrome-nya sedang dalam proses dibuka bisa meninggalkan Chrome dan folder profil.
+- Profil Chrome yang dibuat versi sebelumnya (commit `32b86a3`) masih berisi cookie salinan. Bila ingin login bersih, pakai **Reset profil Chrome**.
+- Kunci profil mengandalkan perilaku `lockfile` Chrome di Windows.
+
+## Perubahan 21 Des 2026 (dibanding commit `32b86a3`)
+- Jalur salin/sinkron cookie, konfirmasi identitas, probe DOM di Chrome, dan deteksi "BOCOR" berbasis `Network.enable` **dihapus dari alur aktif** (kode lama ada di riwayat Git). Deteksi BOCOR dihapus karena merekam URL; pengaman yang tersisa adalah flag proxy, `host-resolver-rules`, dan pemeriksaan IP saat dibuka.
+- `launch()` diganti `open(account, prepare)` dengan kunci anti peluncuran ganda.
+- Reset sesi Muse di aplikasi tidak lagi menghapus profil Chrome.
+- Diperbaiki: event `error` dari `spawn` tidak ditangani, fallback VPS diam-diam, fokus yang membatalkan maximize, paksa tutup yang selalu melapor sukses.
+
+## Diagnosis startup
+- Exit 1 yang dilaporkan sebelumnya **tidak bisa direproduksi**: sebelum ada perubahan, `electron .` di `desktop-app` keluar 0 dan `chrome-cdp-smoke.js` keluar 0. Log lama (`start-err.log`) kosong. Penyebab: belum diketahui.
+- `chromeLauncher.launch is not a function` (21 Des): aplikasi dev dijalankan saat launcher sudah diganti tetapi `main.js` belum. Tutup aplikasi sepenuhnya lalu jalankan lagi.
+
+## Pengujian
+Di folder `desktop-app` (semua memakai data sementara dan VPS tiruan; jendela akan muncul sebentar):
+
+| Perintah | Cakupan | Hasil 21 Des 2026 |
+|---|---|---|
+| `npm run test:startup` | Startup Electron, Kelola Akun, Panel Chrome, buka/fokus/tutup, kunci Electron & NexPool | Lulus |
+| `npm run test:chrome` | 14 skenario dengan Chrome 159 sungguhan | Lulus 14/14 |
+| `npm run test:cdp` | Dasar CDP pipe | Lulus |
+
+Belum diuji: build portable/obfuscation, VPS sungguhan, login muse.ai, extension Muse, tugas NexPool berjalan, dialog konfirmasi, jendela benar-benar pindah ke depan saat difokuskan.
+
+## Uji manual Windows yang masih perlu
+1. Hubungkan VPS asli, buka satu akun, login di Chrome, tutup, buka lagi: tetap login.
+2. Di Chrome akun itu buka `https://api.ipify.org`: harus IP VPS. Chrome pribadi tetap IP PC.
+3. Minimalkan atau tutupi jendela, klik **Fokuskan Chrome**: jendela yang benar muncul di depan.
+4. Dua akun berlabel sama: jendela dan login terpisah.
+5. Buka akun yang jendela Muse-nya masih terbuka: muncul konfirmasi; **Batal** tidak menutup apa pun.
+6. Pasang extension Muse; cek side panel dan tab baru dari agent.
+7. Putuskan VPS saat Chrome terbuka: Chrome tertutup dengan pemberitahuan.
+8. Matikan paksa aplikasi saat Chrome terbuka, jalankan lagi: akun tertutup bersih atau tampil "Chrome tertinggal".
+9. Jalankan tugas NexPool, klik Buka di Chrome pada akun itu: ditolak.
+
+## Langkah berikutnya
+Uji manual di atas, lalu build portable (`npm run build:portable`) dan ulangi poin 1–3 pada hasil build.
