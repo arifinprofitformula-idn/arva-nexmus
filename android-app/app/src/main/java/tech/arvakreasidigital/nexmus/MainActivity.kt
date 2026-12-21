@@ -302,6 +302,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateHeaderForTab(tabId: Int, accountCount: Int) {
+        // Tab Akun hanya menampilkan pil jumlah, tanpa judul.
+        binding.tvHeaderTitle.visibility = if (tabId == R.id.nav_accounts) View.GONE else View.VISIBLE
         when (tabId) {
             R.id.nav_overview -> {
                 binding.ivHeaderMonogram.visibility = View.VISIBLE
@@ -311,9 +313,8 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.nav_accounts -> {
                 binding.ivHeaderMonogram.visibility = View.GONE
-                binding.tvHeaderTitle.text = getString(R.string.nav_accounts)
-                binding.tvHeaderTitle.textSize = 26f
-                binding.tvHeaderCount.text = accountCount.toString()
+                val connected = store.listAccounts().count { it.status == "ready" }
+                binding.tvHeaderCount.text = "$connected Muse Terhubung"
                 binding.tvHeaderCount.visibility = View.VISIBLE
             }
             R.id.nav_connection -> {
@@ -689,6 +690,8 @@ class MainActivity : AppCompatActivity() {
             binding.btnCheckConnection.isEnabled = true
             showToast(res.message)
             refreshUi()
+            // Periksa negara keluar agar bendera langsung tampil.
+            if (res.ok) runConnectionCheck()
         }
     }
 
@@ -798,13 +801,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // "US (United States)" menjadi "<bendera> United States".
+    private fun countryWithFlag(raw: String): String {
+        val code = raw.substringBefore(' ')
+        if (code.length != 2 || code.any { it !in 'A'..'Z' }) return raw
+        val flag = code.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
+        val name = raw.substringAfter('(', code).removeSuffix(")")
+        return "$flag $name"
+    }
+
     private fun buildConnectionSubtitle(profile: VpsProfile): String {
         val check = SshSocksProxy.getLastCheckResult()
         val verifiedCountry = if (SshSocksProxy.isConnected() && check != null && check.verifiedRouted && check.country != "—") {
             check.country
         } else null
         return if (verifiedCountry != null) {
-            "${profile.displayProfileName()} · $verifiedCountry"
+            "${profile.displayProfileName()} · ${countryWithFlag(verifiedCountry)}"
         } else {
             profile.displayProfileName()
         }
@@ -1602,6 +1614,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun openMuse(acc: MuseAccount, signup: Boolean) {
         if (isOpeningBrowser) return
+        if (!SessionIsolation.isSupported()) {
+            SessionIsolation.showUnsupportedDialog(this)
+            return
+        }
         if (!SshSocksProxy.isConnected()) {
             showToast("Hubungkan VPS terlebih dahulu sebelum membuka Muse (Mode Anti-Bocor).")
             switchToTab(R.id.nav_connection, animate = true)

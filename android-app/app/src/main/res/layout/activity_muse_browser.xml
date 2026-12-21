@@ -441,6 +441,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
+                        android:id="@+id/tvWzErrorHint"
                         android:text="Pastikan menggunakan Gmail (@gmail.com) atau coba ganti profil VPS lain jika terkena batas pendaftaran."
                         android:textColor="@color/color_text_primary"
                         android:textSize="12.5sp" />

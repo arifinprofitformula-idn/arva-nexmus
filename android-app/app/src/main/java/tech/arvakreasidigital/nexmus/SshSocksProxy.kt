@@ -1,8 +1,10 @@
 package tech.arvakreasidigital.nexmus
 
+import android.util.Log
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import com.jcraft.jsch.Channel
 import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
@@ -25,6 +27,7 @@ import java.util.Properties
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,6 +56,13 @@ data class IpCheckResult(
 )
 
 object SshSocksProxy {
+
+    // Jendela terima per kanal SSH. Bawaan JSch 128 KB, terlalu kecil untuk server jarak jauh.
+    private const val SSH_WINDOW_BYTES = 1024 * 1024
+
+    // Relay menolak sebagian koneksi jika banyak yang dibuka serentak.
+    private const val RELAY_ATTEMPTS = 4
+    private val relayHandshakes = Semaphore(16, true)
 
     private var sshSession: Session? = null
     private var serverSocket: ServerSocket? = null
@@ -227,13 +237,40 @@ object SshSocksProxy {
         }
     }
 
+    // Membatasi handshake serentak dan mencoba ulang jika relay menolak.
     private fun openUpstreamSocks5(
         profile: VpsProfile,
         cmd: Int,
         destHost: String,
         destPort: Int
     ): Pair<Socket, Pair<String, Int>> {
-        val sock = Socket()
+        var attempt = 1
+        while (true) {
+            relayHandshakes.acquire()
+            val sock = Socket()
+            try {
+                return handshakeSocks5(sock, profile, cmd, destHost, destPort)
+            } catch (e: Exception) {
+                runCatching { sock.close() }
+                // Tujuan sengaja tidak dicatat.
+                Log.w("SshSocksProxy", "Relay percobaan $attempt/$RELAY_ATTEMPTS gagal: ${e.javaClass.simpleName}: ${e.message}")
+                val authRejected = e.message?.contains("password relay") == true
+                if (authRejected || attempt >= RELAY_ATTEMPTS) throw e
+            } finally {
+                relayHandshakes.release()
+            }
+            Thread.sleep(300L * attempt)
+            attempt++
+        }
+    }
+
+    private fun handshakeSocks5(
+        sock: Socket,
+        profile: VpsProfile,
+        cmd: Int,
+        destHost: String,
+        destPort: Int
+    ): Pair<Socket, Pair<String, Int>> {
         sock.connect(InetSocketAddress(profile.vpsIp.trim(), profile.udpPort), 12000)
         sock.soTimeout = 15000
         sock.tcpNoDelay = true
@@ -425,6 +462,7 @@ object SshSocksProxy {
         var upstreamTcp: Socket? = null
         var localUdp: DatagramSocket? = null
         var upstreamUdp: DatagramSocket? = null
+        var awaitingReply = false
         try {
             client.soTimeout = 20000
             client.tcpNoDelay = true
@@ -462,7 +500,7 @@ object SshSocksProxy {
                 }
                 0x04 -> {
                     val b = ByteArray(16); input.readFully(b)
-                    "::"
+                    InetAddress.getByAddress(b).hostAddress ?: return
                 }
                 else -> {
                     output.write(byteArrayOf(0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
@@ -471,6 +509,7 @@ object SshSocksProxy {
                 }
             }
             val destPort = input.readUnsignedShort()
+            awaitingReply = true
 
             // CMD 0x03: UDP ASSOCIATE (only in socks5udp mode)
             if (cmd == 0x03) {
@@ -495,6 +534,7 @@ object SshSocksProxy {
                     )
                 )
                 output.flush()
+                awaitingReply = false
                 client.soTimeout = 0
 
                 val relayInet = InetAddress.getByName(relayAddr.first)
@@ -554,6 +594,7 @@ object SshSocksProxy {
                     setOrgIPAddress("127.0.0.1")
                     setOrgPort(0)
                 }
+                enlargeWindow(channel)
                 chIn = channel.inputStream
                 chOut = channel.outputStream
                 channel.connect(15000)
@@ -561,13 +602,17 @@ object SshSocksProxy {
 
             output.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
             output.flush()
+            awaitingReply = false
             client.soTimeout = 0
 
             val t = executor.submit { pipe(chIn, output) }
             pipe(input, chOut)
             runCatching { t.get() }
         } catch (_: Exception) {
-            /* connection closed */
+            // Balas "general failure" agar WebView tidak menunggu koneksi yang batal.
+            if (awaitingReply) runCatching {
+                client.getOutputStream().write(byteArrayOf(0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+            }
         } finally {
             runCatching { localUdp?.close() }
             runCatching { upstreamUdp?.close() }
@@ -577,8 +622,20 @@ object SshSocksProxy {
         }
     }
 
+    // Setter-nya package-private di JSch (kelasnya di-keep di proguard-rules.pro).
+    // Jika gagal, koneksi tetap jalan dengan jendela bawaan.
+    private fun enlargeWindow(channel: Channel) {
+        runCatching {
+            for (name in arrayOf("setLocalWindowSizeMax", "setLocalWindowSize")) {
+                Channel::class.java.getDeclaredMethod(name, Int::class.javaPrimitiveType!!)
+                    .apply { isAccessible = true }
+                    .invoke(channel, SSH_WINDOW_BYTES)
+            }
+        }.onFailure { Log.w("SshSocksProxy", "Gagal memperbesar jendela SSH", it) }
+    }
+
     private fun pipe(src: InputStream, dst: OutputStream) {
-        val buf = ByteArray(16384)
+        val buf = ByteArray(65536)
         try {
             while (true) {
                 val n = src.read(buf)

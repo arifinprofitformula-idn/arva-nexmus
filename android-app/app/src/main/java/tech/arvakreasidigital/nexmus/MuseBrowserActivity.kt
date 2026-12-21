@@ -199,6 +199,7 @@ class MuseBrowserActivity : AppCompatActivity() {
     private var currentAccountId: String = "default"
     private var currentAccountEmail: String = ""
     private var guidedWizardMode: Boolean = false
+    private var sessionIsolated: Boolean = false
     private var wizardOverlayVisible: Boolean = false
     private var lastWizardStep: String = ""
     private var lastDetectedAccountStatus: String = ""
@@ -345,11 +346,14 @@ class MuseBrowserActivity : AppCompatActivity() {
         val webView = binding.museWebView
 
         // Per-account isolated cookie & storage profile on AndroidX WebKit (WebView 119+)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-            runCatching {
-                WebViewCompat.setProfile(webView, "muse_$accountId")
-            }
+        // Gagal tertutup: tanpa profil terpisah, halaman apa pun tidak boleh dimuat.
+        val isolated = SessionIsolation.isSupported() &&
+            runCatching { WebViewCompat.setProfile(webView, "muse_$accountId") }.isSuccess
+        if (!isolated) {
+            SessionIsolation.showUnsupportedDialog(this) { finish() }
+            return
         }
+        sessionIsolated = true
 
         // Pasang WebRTC Relay-Only Guard sebelum script halaman berjalan
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -583,7 +587,7 @@ class MuseBrowserActivity : AppCompatActivity() {
                 val isTransient = desc.contains("SOCKS", ignoreCase = true) ||
                     desc.contains("RESET", ignoreCase = true) ||
                     desc.contains("TIMED_OUT", ignoreCase = true)
-                if (isTransient && networkErrorRetries < 2 && SshSocksProxy.isConnected()) {
+                if (isTransient && networkErrorRetries < 3 && SshSocksProxy.isConnected()) {
                     networkErrorRetries += 1
                     if (guidedWizardMode) {
                         showWizardStep("loading", "Menyambung ulang jalur VPS ($desc)…")
@@ -592,7 +596,7 @@ class MuseBrowserActivity : AppCompatActivity() {
                         if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
                             binding.museWebView.reload()
                         }
-                    }, 1500L)
+                    }, 1500L * networkErrorRetries)
                     return
                 }
                 if (guidedWizardMode) {
@@ -730,7 +734,8 @@ class MuseBrowserActivity : AppCompatActivity() {
         binding.tvWizardStepTag.text = when (step) {
             "email", "loading" -> "Langkah 1 dari 3 · Email"
             "otp" -> "Langkah 2 dari 3 · Verifikasi OTP"
-            "identity", "error_modal" -> "Langkah 3 dari 3 · Identitas"
+            "identity" -> "Langkah 3 dari 3 · Identitas"
+            "error_modal" -> "Proses terhenti"
             else -> "Memproses…"
         }
         if (step == "loading" || step == "submitting") {
@@ -742,6 +747,8 @@ class MuseBrowserActivity : AppCompatActivity() {
         }
         if (step == "error_modal" && detail.isNotBlank()) {
             binding.tvWzErrorDetail.text = detail
+            // Saran soal Gmail tidak relevan untuk gangguan jaringan.
+            binding.tvWzErrorHint.visibility = if (detail.contains("net::ERR")) View.GONE else View.VISIBLE
         }
     }
 
@@ -1011,7 +1018,7 @@ class MuseBrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && !isDestroyed && ::binding.isInitialized) {
+        if (sessionIsolated && !isFinishing && !isDestroyed && ::binding.isInitialized) {
             probeHandler.removeCallbacks(probeRunnable)
             probeHandler.postDelayed(probeRunnable, 900L)
         }
