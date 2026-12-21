@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.18",
+  "latest": "1.0.19",
   "android": {
     "version": "1.1.7",
     "releaseDate": "2026-12-20",
@@ -10,6 +10,20 @@
     "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
   },
   "releases": [
+    {
+      "version": "1.0.19",
+      "releaseDate": "2026-12-21",
+      "title": "Buka Akun di Google Chrome",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.19-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.19-portable.exe",
+      "sha256": "69b2107e0387a4205b48a7fcde0de2b9fa9d40a7fb4396f9d49a0840bc81a10c",
+      "changes": [
+        "Tombol baru Buka di Chrome di Kelola Akun: tiap akun memakai profil Chrome sendiri, terpisah dari Chrome pribadi Anda.",
+        "Login cukup dilakukan sekali di Chrome akun tersebut, lalu tersimpan di profilnya.",
+        "Akun yang sedang dibuka di Chrome otomatis tidak dipakai di jendela aplikasi maupun NexPool."
+      ]
+    },
     {
       "version": "1.0.18",
       "releaseDate": "2026-12-20",

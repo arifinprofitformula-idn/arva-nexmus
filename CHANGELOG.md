@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.19] — 2026-12-21
+
+### Buka Akun di Google Chrome
+- Tombol baru Buka di Chrome di Kelola Akun: tiap akun memakai profil Chrome sendiri, terpisah dari Chrome pribadi Anda.
+- Login cukup dilakukan sekali di Chrome akun tersebut, lalu tersimpan di profilnya.
+- Akun yang sedang dibuka di Chrome otomatis tidak dipakai di jendela aplikasi maupun NexPool.
+
+- **File:** `Arva-Nexmus-1.0.19-portable.exe`
+- **SHA-256:** `69b2107e0387a4205b48a7fcde0de2b9fa9d40a7fb4396f9d49a0840bc81a10c`
 ## [1.0.16] — 2026-12-20
 
 ### Pembaruan Arva Nexmus Desktop v1.0.16
