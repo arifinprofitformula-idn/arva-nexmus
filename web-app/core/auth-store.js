@@ -551,7 +551,13 @@ function registerUser({ name, username, email = "", password, role = "user" }) {
   const cleanEmail = normalizeEmail(email);
   let cleanUser = normalizeUsername(username);
   if (!cleanUser && cleanEmail) {
-    cleanUser = cleanEmail.split("@")[0].replace(/[^a-z0-9._-]/g, "").slice(0, 24) || `user${Date.now() % 10000}`;
+    // Username otomatis harus selalu valid dan unik (mis. budi@gmail.com vs budi@yahoo.com).
+    let base = cleanEmail.split("@")[0].replace(/[^a-z0-9._-]/g, "").slice(0, 24);
+    if (base.length < 3) base = `user${base}`;
+    cleanUser = base;
+    while (store.users.some((u) => normalizeUsername(u.username) === cleanUser)) {
+      cleanUser = `${base}_${crypto.randomBytes(2).toString("hex")}`;
+    }
   }
   const errUser = validateUsername(cleanUser);
   if (errUser) return { ok: false, message: errUser };

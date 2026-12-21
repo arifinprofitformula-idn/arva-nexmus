@@ -7,6 +7,7 @@ const orderStore = require("./order-store");
 const FILE = path.join(APP_DIR, "digital-products.json");
 const CATEGORIES = new Set(["account", "ecourse", "ebook", "license"]);
 const id = () => crypto.randomUUID();
+const RESERVATION_MS = 60 * 60 * 1000;
 function validHttpUrl(value) {
   try {
     const url = new URL(String(value || "").trim());
@@ -29,10 +30,12 @@ function load() {
   ensureAppDir();
   try {
     const data = JSON.parse(fs.readFileSync(FILE, "utf8"));
-    return {
+    const db = {
       products: Array.isArray(data.products) ? data.products.map((p) => ({ category: "account", ...p })) : [],
       orders: Array.isArray(data.orders) ? data.orders : [],
     };
+    if (releaseExpired(db)) save(db);
+    return db;
   } catch { return { products: [], orders: [] }; }
 }
 function save(db) {
@@ -40,6 +43,18 @@ function save(db) {
   const tmp = `${FILE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2), { encoding: "utf8", mode: 0o600 });
   fs.renameSync(tmp, FILE);
+}
+function releaseUnits(db, order) {
+  const p = db.products.find((x) => x.id === order.productId);
+  for (const a of p?.accesses || []) if (order.accessIds.includes(a.id) && a.status === "reserved" && a.orderId === order.id) { a.status = "available"; a.orderId = ""; }
+  order.status = "released";
+}
+/** Batalkan otomatis pesanan yang menahan stok lebih dari 1 jam tanpa pembayaran. */
+function releaseExpired(db) {
+  const cutoff = Date.now() - RESERVATION_MS;
+  const stale = db.orders.filter((o) => o.status === "pending_payment" && o.accessIds?.length && Date.parse(o.createdAt) <= cutoff);
+  for (const order of stale) releaseUnits(db, order);
+  return stale.length > 0;
 }
 function expired(access) {
   if (access.status === "expired") return true;
@@ -49,17 +64,30 @@ function expired(access) {
   return Number.isFinite(endOfDay) && endOfDay < Date.now();
 }
 function availableCount(product) { return (product.accesses || []).filter((a) => a.status === "available" && !expired(a)).length; }
+function slugify(value) {
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "produk";
+}
+function validCompareAtPrice(value) { return Number.isSafeInteger(value) && value >= 0; }
 function safeProduct(p) {
   return {
     id: p.id, name: p.name, description: p.description, price: p.price, active: p.active,
+    compareAtPrice: Number(p.compareAtPrice) > p.price ? Number(p.compareAtPrice) : 0,
     category: p.category || "account", stock: availableCount(p), academyModuleId: p.academyModuleId || "",
     coverImageUrl: p.coverImageUrl || "",
     createdAt: p.createdAt,
   };
 }
-function listPublic() { return load().products.filter((p) => p.active).map(safeProduct); }
+function listPublic() {
+  const all = load().products;
+  return all.filter((p) => p.active).map((p) => {
+    // Nama kembar: tambahkan potongan id agar setiap produk tetap punya URL sendiri.
+    const base = slugify(p.name);
+    const duplicate = all.some((other) => other.id !== p.id && slugify(other.name) === base);
+    return { ...safeProduct(p), slug: duplicate ? `${base}-${p.id.slice(0, 6)}` : base };
+  });
+}
 function listAdmin() {
-  return load().products.map((p) => ({ ...safeProduct(p), variantUniqueId: p.variantUniqueId, deliverableUrl: p.deliverableUrl || "", accesses: p.accesses || [] }));
+  return load().products.map((p) => ({ ...safeProduct(p), compareAtPrice: Number(p.compareAtPrice) || 0, variantUniqueId: p.variantUniqueId, deliverableUrl: p.deliverableUrl || "", accesses: p.accesses || [] }));
 }
 function validateCategoryProduct(category, { deliverableUrl = "", academyModuleId = "" } = {}) {
   if (!CATEGORIES.has(category)) return "Kategori produk tidak valid.";
@@ -76,13 +104,15 @@ function createProduct(input) {
   const deliverableUrl = String(input.deliverableUrl || "").trim().slice(0, 1000);
   const academyModuleId = String(input.academyModuleId || "").trim().slice(0, 80);
   const coverImageUrl = String(input.coverImageUrl || "").trim().slice(0, 1000);
+  const compareAtPrice = Math.round(Number(input.compareAtPrice || 0));
+  if (!validCompareAtPrice(compareAtPrice)) return { ok: false, message: "Harga coret harus berupa angka 0 atau lebih." };
   if (!validCoverImageUrl(coverImageUrl)) return { ok: false, message: "Cover harus memakai URL HTTP/HTTPS atau gambar yang diunggah." };
   const categoryError = validateCategoryProduct(category, { deliverableUrl, academyModuleId });
   if (categoryError) return { ok: false, message: categoryError };
   if (name.length < 2 || !description || !Number.isSafeInteger(price) || price < 1 || !variantUniqueId) return { ok: false, message: "Nama, deskripsi, harga, dan Variant Unique ID Scalev wajib diisi dengan benar." };
   const db = load();
   if (db.products.some((p) => p.variantUniqueId === variantUniqueId)) return { ok: false, message: "Variant Unique ID Scalev sudah dipakai produk lain." };
-  const product = { id: id(), name, description, price, variantUniqueId, category, deliverableUrl, academyModuleId, coverImageUrl, active: input.active !== false, accesses: [], createdAt: new Date().toISOString() };
+  const product = { id: id(), name, description, price, compareAtPrice, variantUniqueId, category, deliverableUrl, academyModuleId, coverImageUrl, active: input.active !== false, accesses: [], createdAt: new Date().toISOString() };
   db.products.push(product); save(db); return { ok: true, product: safeProduct(product) };
 }
 function updateProduct(productId, input) {
@@ -95,6 +125,7 @@ function updateProduct(productId, input) {
     name: input.name === undefined ? p.name : String(input.name).trim().slice(0, 100),
     description: input.description === undefined ? p.description : String(input.description).trim().slice(0, 2000),
     price: input.price === undefined ? p.price : Math.round(Number(input.price)),
+    compareAtPrice: input.compareAtPrice === undefined ? Number(p.compareAtPrice) || 0 : Math.round(Number(input.compareAtPrice || 0)),
     variantUniqueId: input.variantUniqueId === undefined ? p.variantUniqueId : String(input.variantUniqueId).trim().slice(0, 160),
     category: nextCategory,
     deliverableUrl: input.deliverableUrl === undefined ? p.deliverableUrl || "" : String(input.deliverableUrl).trim().slice(0, 1000),
@@ -104,6 +135,7 @@ function updateProduct(productId, input) {
   };
   const categoryError = validateCategoryProduct(next.category, next);
   if (categoryError) return { ok: false, message: categoryError };
+  if (!validCompareAtPrice(next.compareAtPrice)) return { ok: false, message: "Harga coret harus berupa angka 0 atau lebih." };
   if (!validCoverImageUrl(next.coverImageUrl)) return { ok: false, message: "Cover harus memakai URL HTTP/HTTPS atau gambar yang diunggah." };
   if (!next.name || !next.description || !Number.isSafeInteger(next.price) || next.price < 1 || !next.variantUniqueId) return { ok: false, message: "Periksa kembali nama, deskripsi, harga, dan varian Scalev." };
   if (db.products.some((x) => x.id !== p.id && x.variantUniqueId === next.variantUniqueId)) return { ok: false, message: "Variant Unique ID Scalev sudah digunakan." };
@@ -182,9 +214,7 @@ function attachPayment(orderId, { externalOrderId, paymentUrl, totalAmount }) {
 function release(orderId) {
   const db = load(); const order = db.orders.find((x) => x.id === orderId && x.status === "pending_payment");
   if (!order) return { ok: false, message: "Pesanan menunggu pembayaran tidak ditemukan." };
-  const p = db.products.find((x) => x.id === order.productId);
-  for (const a of p?.accesses || []) if (order.accessIds.includes(a.id) && a.status === "reserved") { a.status = "available"; a.orderId = ""; }
-  order.status = "released"; save(db); return { ok: true };
+  releaseUnits(db, order); save(db); return { ok: true };
 }
 function findOrderByExternalId(externalOrderId) { return load().orders.find((x) => x.externalOrderId && x.externalOrderId === String(externalOrderId)) || null; }
 function fulfill(externalOrderId) {
@@ -193,9 +223,17 @@ function fulfill(externalOrderId) {
   const p = db.products.find((x) => x.id === order.productId);
   if (!p) return { ok: false, message: "Produk pesanan tidak ditemukan." };
   const category = p.category || "account";
-  const selected = (p.accesses || []).filter((a) => order.accessIds.includes(a.id));
+  let selected = (p.accesses || []).filter((a) => order.accessIds.includes(a.id));
   if (order.status === "paid") return { ok: true, alreadyFulfilled: true, order, accesses: selected };
   if (["account", "license"].includes(category)) {
+    // Pembayaran masuk setelah pesanan batal: berikan unit yang masih tersedia, utamakan unit semula.
+    if (order.status === "released") {
+      const free = (p.accesses || []).filter((a) => a.status === "available" && !expired(a));
+      free.sort((a, b) => order.accessIds.includes(b.id) - order.accessIds.includes(a.id));
+      selected = free.slice(0, order.quantity);
+      order.accessIds = selected.map((a) => a.id);
+      for (const a of selected) { a.status = "reserved"; a.orderId = order.id; }
+    }
     if (selected.length !== order.quantity || selected.some((a) => a.status !== "reserved" || a.orderId !== order.id)) return { ok: false, message: "Stok pesanan tidak lagi dapat dipastikan; perlu pemeriksaan admin." };
     for (const a of selected) { a.status = "sold"; a.userId = order.buyerId; a.orderId = order.id; a.soldAt = new Date().toISOString(); }
   }

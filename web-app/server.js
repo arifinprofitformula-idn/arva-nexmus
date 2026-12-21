@@ -696,6 +696,84 @@ app.get("/payment-success", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "payment-success.html"));
 });
 
+// ==================== KATALOG PRODUK PUBLIK ====================
+
+app.get(["/products", "/products/:slug", "/order/:slug"], (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "shop.html"));
+});
+
+app.get("/api/public/products", (_req, res) => {
+  res.json({ ok: true, products: digitalProducts.listPublic() });
+});
+
+/** Validasi produk, stok, dan nomor WhatsApp sebelum akun dibuat atau stok dicadangkan. */
+function checkDigitalOrder(body = {}) {
+  const product = digitalProducts.listPublic().find((p) => p.id === String(body.productId || ""));
+  if (!product) return { ok: false, status: 404, message: "Produk tidak tersedia." };
+  if (!scalevApi.isApiPaylinkReady(process.env)) return { ok: false, status: 503, message: "Integrasi Scalev belum siap. Hubungi administrator." };
+  const phone = String(body.phone || "").trim();
+  const digits = phone.replace(/[^0-9]/g, "");
+  if (digits.length < 9 || digits.length > 15) return { ok: false, status: 400, message: "Masukkan nomor WhatsApp aktif yang valid (9–15 digit)." };
+  const inventory = ["account", "license"].includes(product.category);
+  const quantity = Math.floor(Number(body.quantity || 1));
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (inventory ? 20 : 1)) return { ok: false, status: 400, message: inventory ? "Jumlah pembelian harus 1 sampai 20." : "Kategori ini dibeli satu unit per transaksi." };
+  if (inventory && product.stock < quantity) return { ok: false, status: 409, message: `Stok tidak mencukupi. Tersedia ${product.stock} akses.` };
+  return { ok: true, product: digitalProducts.getProduct(product.id), phone, quantity };
+}
+
+async function createDigitalPayment(res, { product, phone, quantity }, buyer) {
+  const reserved = digitalProducts.reserve(product.id, quantity, buyer);
+  if (!reserved.ok) return res.status(409).json(reserved);
+  try {
+    const paid = await scalevApi.createScalevPaylinkOrder({
+      customerName: buyer.name,
+      customerEmail: buyer.email,
+      customerPhone: phone,
+      quantity: reserved.order.quantity,
+      variantUniqueId: product.variantUniqueId,
+    }, process.env);
+    if (!paid.ok) {
+      digitalProducts.release(reserved.order.id);
+      return res.status(502).json({ ok: false, message: paid.message || "Gagal membuat pembayaran Scalev." });
+    }
+    const scalevAmount = Number(paid.totalAmount);
+    if (Number.isFinite(scalevAmount) && scalevAmount > 0 && scalevAmount !== reserved.order.totalAmount) {
+      digitalProducts.release(reserved.order.id);
+      return res.status(409).json({ ok: false, message: "Harga varian Scalev tidak sama dengan harga produk. Admin perlu menyamakan harga katalog sebelum checkout dapat dilanjutkan." });
+    }
+    const attached = digitalProducts.attachPayment(reserved.order.id, { externalOrderId: paid.externalOrderId, paymentUrl: paid.redirectUrl, totalAmount: paid.totalAmount });
+    if (!attached.ok) return res.status(500).json(attached);
+    return res.json({ ok: true, order: { id: reserved.order.id, productName: product.name, quantity: reserved.order.quantity, totalAmount: paid.totalAmount || reserved.order.totalAmount }, paymentUrl: paid.redirectUrl });
+  } catch (err) {
+    digitalProducts.release(reserved.order.id);
+    console.error("[Digital products] Scalev checkout failed:", err?.message || err);
+    return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Coba lagi." });
+  }
+}
+
+/** Checkout dari halaman publik: pengunjung yang belum login sekaligus mendaftar akun. */
+app.post("/api/public/checkout", async (req, res) => {
+  if (!auth.checkRateLimit(`public-checkout:${req.ip}`, 12)) return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan checkout. Coba beberapa saat lagi." });
+  const body = req.body || {};
+  const checked = checkDigitalOrder(body);
+  if (!checked.ok) return res.status(checked.status).json({ ok: false, message: checked.message });
+
+  const sess = auth.getSession(req);
+  if (sess) return createDigitalPayment(res, checked, { id: sess.userId, email: sess.email, name: sess.name || sess.username });
+
+  const name = String(body.name || "").trim().slice(0, 100);
+  const email = String(body.email || "").trim().toLowerCase().slice(0, 254);
+  if (name.length < 2) return res.status(400).json({ ok: false, field: "name", message: "Nama lengkap wajib diisi (min. 2 karakter)." });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ ok: false, field: "email", message: "Masukkan alamat email aktif yang valid." });
+  if (auth.findUserByEmail(email)) return res.status(409).json({ ok: false, code: "EMAIL_EXISTS", field: "email", message: "Email ini sudah terdaftar. Silakan masuk untuk melanjutkan pembelian." });
+
+  const reg = auth.registerUser({ name, email, password: String(body.password || ""), role: "user" });
+  if (!reg.ok) return res.status(400).json({ ok: false, message: reg.message });
+  auth.setSessionCookie(req, res, auth.createSession(reg.user));
+  userData.recordActivity(reg.user.id, "system", "Akun member dibuat", `Lewat pembelian produk: ${checked.product.name}`, "success");
+  return createDigitalPayment(res, checked, { id: reg.user.id, email: reg.user.email, name: reg.user.name });
+});
+
 // ==================== PUBLIC / AUTHENTICATED CHECKOUT API ====================
 
 function extractClientIp(req) {
@@ -1224,38 +1302,9 @@ app.get("/api/digital-products/mine", (req, res) => {
 });
 app.post("/api/digital-products/checkout", async (req, res) => {
   if (!auth.checkRateLimit(`digital-checkout:${req.user.userId}`, 12)) return res.status(429).json({ ok: false, message: "Terlalu banyak percobaan checkout. Coba beberapa saat lagi." });
-  const product = digitalProducts.getProduct(String(req.body?.productId || ""));
-  if (!product || !product.active) return res.status(404).json({ ok: false, message: "Produk tidak tersedia." });
-  if (!scalevApi.isApiPaylinkReady(process.env)) return res.status(503).json({ ok: false, message: "Integrasi Scalev belum siap. Hubungi administrator." });
-  const phone = String(req.body?.phone || "").trim();
-  if (phone.replace(/[^0-9]/g, "").length < 9 || phone.replace(/[^0-9]/g, "").length > 15) return res.status(400).json({ ok: false, message: "Masukkan nomor WhatsApp aktif yang valid (9–15 digit)." });
-  const reserved = digitalProducts.reserve(product.id, req.body?.quantity, { id: req.user.userId, email: req.user.email, name: req.user.name || req.user.username });
-  if (!reserved.ok) return res.status(409).json(reserved);
-  try {
-    const paid = await scalevApi.createScalevPaylinkOrder({
-      customerName: req.user.name || req.user.username,
-      customerEmail: req.user.email,
-      customerPhone: phone,
-      quantity: reserved.order.quantity,
-      variantUniqueId: product.variantUniqueId,
-    }, process.env);
-    if (!paid.ok) {
-      digitalProducts.release(reserved.order.id);
-      return res.status(502).json({ ok: false, message: paid.message || "Gagal membuat pembayaran Scalev." });
-    }
-    const scalevAmount = Number(paid.totalAmount);
-    if (Number.isFinite(scalevAmount) && scalevAmount > 0 && scalevAmount !== reserved.order.totalAmount) {
-      digitalProducts.release(reserved.order.id);
-      return res.status(409).json({ ok: false, message: "Harga varian Scalev tidak sama dengan harga produk. Admin perlu menyamakan harga katalog sebelum checkout dapat dilanjutkan." });
-    }
-    const attached = digitalProducts.attachPayment(reserved.order.id, { externalOrderId: paid.externalOrderId, paymentUrl: paid.redirectUrl, totalAmount: paid.totalAmount });
-    if (!attached.ok) return res.status(500).json(attached);
-    return res.json({ ok: true, order: { id: reserved.order.id, productName: product.name, quantity: reserved.order.quantity, totalAmount: paid.totalAmount || reserved.order.totalAmount }, paymentUrl: paid.redirectUrl });
-  } catch (err) {
-    digitalProducts.release(reserved.order.id);
-    console.error("[Digital products] Scalev checkout failed:", err?.message || err);
-    return res.status(502).json({ ok: false, message: "Koneksi ke Scalev gagal. Coba lagi." });
-  }
+  const checked = checkDigitalOrder(req.body);
+  if (!checked.ok) return res.status(checked.status).json({ ok: false, message: checked.message });
+  return createDigitalPayment(res, checked, { id: req.user.userId, email: req.user.email, name: req.user.name || req.user.username });
 });
 app.get("/api/admin/digital-products", requireAdmin, (_req, res) => res.json({
   ok: true,

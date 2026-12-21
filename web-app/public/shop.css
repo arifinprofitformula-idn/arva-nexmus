@@ -1,0 +1,46 @@
+.shop-main { padding-top: 40px; padding-bottom: 64px; min-height: 70vh; }
+.shop-main h1 { margin: 8px 0; font: 700 clamp(26px, 5vw, 40px)/1.2 "Space Grotesk", sans-serif; color: var(--text-primary); }
+.shop-main h2 { margin: 18px 0 10px; font-size: 16px; color: var(--text-primary); }
+.shop-main h3 { margin: 0; font: 600 17px/1.35 "Space Grotesk", sans-serif; }
+.shop-main h3 a { color: var(--text-primary); text-decoration: none; }
+.shop-hero { text-align: center; margin-bottom: 32px; color: var(--text-secondary); }
+.shop-hero.small { margin-bottom: 24px; }
+.shop-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--primary); }
+.shop-trust, .shop-badges, .shop-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.shop-trust { justify-content: center; list-style: none; padding: 0; margin: 20px 0 0; }
+.shop-trust li, .shop-tab { padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; }
+.shop-tabs { justify-content: center; }
+.shop-tab { color: var(--text-secondary); text-decoration: none; font-weight: 600; }
+.shop-tab.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.shop-count, .shop-note, .shop-crumbs { font-size: 13px; color: var(--text-secondary); }
+.shop-count { text-align: center; margin: 14px 0 22px; }
+.shop-crumbs { margin-bottom: 18px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 20px; }
+.shop-card, .shop-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.shop-card { display: flex; flex-direction: column; }
+.shop-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 16px; }
+.shop-excerpt { margin: 0; font-size: 13px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.shop-card-body .shop-price { margin-top: auto; }
+.shop-cover { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--surface-muted); color: var(--text-secondary); font: 700 14px "Space Grotesk", sans-serif; }
+.shop-cover img { width: 100%; height: 100%; object-fit: cover; }
+.shop-badge { padding: 3px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
+.shop-badge.sale { background: var(--success-bg); color: var(--success-text); }
+.shop-badge.out { background: var(--warning-bg); color: var(--warning-text); }
+.shop-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.shop-price strong { font-size: 22px; color: var(--text-primary); }
+.shop-price s { font-size: 13px; color: var(--text-secondary); }
+.shop-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.shop-split article > .shop-cover { border-radius: 16px; overflow: hidden; margin-bottom: 16px; }
+.shop-panel { padding: 22px; }
+.shop-panel .shop-cover { border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.shop-desc { white-space: pre-line; line-height: 1.7; color: var(--text-secondary); }
+.shop-check { list-style: none; padding: 0; margin: 0 0 18px; font-size: 14px; line-height: 2; color: var(--text-secondary); }
+.shop-check li::before { content: "✓ "; color: var(--success-text); font-weight: 700; }
+.shop-total { display: flex; justify-content: space-between; gap: 12px; padding-top: 14px; margin-top: 12px; border-top: 1px solid var(--border); color: var(--text-primary); }
+.shop-divider { text-align: center; font-size: 12px; color: var(--text-secondary); }
+.shop-empty { text-align: center; padding: 48px 16px; color: var(--text-secondary); }
+.shop-footer { padding: 24px 0; border-top: 1px solid var(--border); text-align: center; font-size: 13px; color: var(--text-secondary); }
+@media (max-width: 800px) { .shop-split { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .site-header .brand-text-stack { display: none; } }
+.site-header, .site-header.is-scrolled { position: sticky; top: 0; background: var(--brand-navy); }
+.shop-card > a { text-decoration: none; }
