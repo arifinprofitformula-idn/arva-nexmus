@@ -2,12 +2,12 @@
   "product": "Arva Nexmus",
   "latest": "1.0.19",
   "android": {
-    "version": "1.1.7",
-    "releaseDate": "2026-12-20",
-    "fileName": "Arva-Nexmus-Android-1.1.7.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.7.apk",
-    "sha256": "",
-    "virusTotalUrl": "https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection"
+    "version": "1.1.8",
+    "releaseDate": "2026-12-21",
+    "fileName": "Arva-Nexmus-Android-1.1.8.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.8.apk",
+    "sha256": "5e2943c94c7922f416c8bfbee645e36f5866e16e04c889916c06044546dd3d6b",
+    "virusTotalUrl": ""
   },
   "releases": [
     {
@@ -22,6 +22,20 @@
         "Tombol baru Buka di Chrome di Kelola Akun: tiap akun memakai profil Chrome sendiri, terpisah dari Chrome pribadi Anda.",
         "Login cukup dilakukan sekali di Chrome akun tersebut, lalu tersimpan di profilnya.",
         "Akun yang sedang dibuka di Chrome otomatis tidak dipakai di jendela aplikasi maupun NexPool."
+      ]
+    },
+    {
+      "version": "1.1.8",
+      "releaseDate": "2026-12-21",
+      "title": "Sesi Akun Lebih Aman & Koneksi Lebih Stabil",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.1.8.apk",
+      "fileName": "Arva-Nexmus-Android-1.1.8.apk",
+      "sha256": "5e2943c94c7922f416c8bfbee645e36f5866e16e04c889916c06044546dd3d6b",
+      "changes": [
+        "Sesi tiap akun dijaga terpisah. Jika Android System WebView di HP belum mendukung, akun tidak dibuka dan Anda diminta memperbaruinya.",
+        "Koneksi server lebih stabil saat banyak data dimuat sekaligus.",
+        "Label jumlah akun terhubung dan bendera negara server agar lebih mudah dibaca."
       ]
     },
     {
