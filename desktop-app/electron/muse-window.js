@@ -369,46 +369,7 @@ function clearStatusMonitor(accountId) {
   statusPollTimers.delete(accountId);
 }
 
-async function probeMuseWindowStatus(win, accountId) {
-  if (!win || win.isDestroyed()) return;
-  const wc = win.webContents;
-  if (!wc || wc.isDestroyed()) return;
-  const url = String(wc.getURL() || "").trim();
-  if (!url || url.startsWith("data:") || url.startsWith("about:")) return;
-
-  let host = "";
-  let pathname = "";
-  try {
-    const u = new URL(url);
-    host = u.hostname.toLowerCase();
-    pathname = u.pathname.toLowerCase();
-  } catch {
-    return;
-  }
-
-  // OAuth / login provider pages -> clearly still registering/logging in
-  if (/(^|\.)(facebook\.com|meta\.com|accounts\.google\.com|appleid\.apple\.com)$/.test(host)) {
-    emitAccountStatus(accountId, {
-      status: "registering",
-      reason: "Menunggu proses login / otorisasi akun",
-    });
-    return;
-  }
-
-  if (!/(^|\.)muse\.ai$/.test(host)) return;
-
-  // URL-level block detection
-  if (/\/(suspended|disabled|banned|blocked|checkpoint|restricted)\b/i.test(pathname)) {
-    emitAccountStatus(accountId, {
-      status: "blocked",
-      reason: "Akun terdeteksi dibatasi atau diblokir di Muse",
-    });
-    return;
-  }
-
-  // Lightweight DOM probe inside muse.ai (zero network requests)
-  try {
-    const res = await wc.executeJavaScript(`(() => {
+const MUSE_DOM_PROBE_JS = `(() => {
       const bodyText = String(document.body?.innerText || "").slice(0, 3500);
       const lower = bodyText.toLowerCase();
       const blockedRe = /(account\\s+(has\\s+been\\s+)?(suspended|disabled|banned|locked)|akun\\s+(anda\\s+)?(ditangguhkan|diblokir|dinonaktifkan)|temporarily\\s+locked|access\\s+denied)/i;
@@ -450,7 +411,48 @@ async function probeMuseWindowStatus(win, accountId) {
       const isBlankPage = bodyTextLen < 8 && interactiveCount === 0 && mediaCount === 0;
 
       return { kind: "ok", hasComposer, hasPasswordInput, authBtns, isBlankPage };
-    })()`, true);
+    })()`;
+
+async function probeMuseWindowStatus(win, accountId) {
+  if (!win || win.isDestroyed()) return;
+  const wc = win.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const url = String(wc.getURL() || "").trim();
+  if (!url || url.startsWith("data:") || url.startsWith("about:")) return;
+
+  let host = "";
+  let pathname = "";
+  try {
+    const u = new URL(url);
+    host = u.hostname.toLowerCase();
+    pathname = u.pathname.toLowerCase();
+  } catch {
+    return;
+  }
+
+  // OAuth / login provider pages -> clearly still registering/logging in
+  if (/(^|\.)(facebook\.com|meta\.com|accounts\.google\.com|appleid\.apple\.com)$/.test(host)) {
+    emitAccountStatus(accountId, {
+      status: "registering",
+      reason: "Menunggu proses login / otorisasi akun",
+    });
+    return;
+  }
+
+  if (!/(^|\.)muse\.ai$/.test(host)) return;
+
+  // URL-level block detection
+  if (/\/(suspended|disabled|banned|blocked|checkpoint|restricted)\b/i.test(pathname)) {
+    emitAccountStatus(accountId, {
+      status: "blocked",
+      reason: "Akun terdeteksi dibatasi atau diblokir di Muse",
+    });
+    return;
+  }
+
+  // Lightweight DOM probe inside muse.ai (zero network requests)
+  try {
+    const res = await wc.executeJavaScript(MUSE_DOM_PROBE_JS, true);
 
     if (!res) return;
 
@@ -620,9 +622,29 @@ function tearDownWindow(win, delayMs = 2000) {
   }, delayMs);
 }
 
+function markDesktopOwner(account) {
+  if (account?.sessionOwner !== "chrome") return;
+  try {
+    require("./accounts-store").updateAccount(account.id, { sessionOwner: "desktop" });
+  } catch {
+    /* ignore */
+  }
+}
+
 async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWithoutReload = false } = {}) {
   if (!account || !account.id) {
     return { ok: false, message: "Data akun Muse tidak valid." };
+  }
+  try {
+    if (require("./chrome-launcher").isActive(account.id)) {
+      return {
+        ok: false,
+        inChrome: true,
+        message: "Akun ini sedang aktif di Chrome. Gunakan \"Fokuskan Chrome\" atau tutup Chrome akun ini dulu.",
+      };
+    }
+  } catch {
+    /* launcher tidak tersedia */
   }
   if (!proxy.isAccountNetworkReady(account)) {
     return {
@@ -639,6 +661,7 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
       existing.focus();
     }
     try {
+      markDesktopOwner(account);
       await prepareMuseSession(existing.webContents.session, account);
       const curUrl = existing.webContents.getURL() || "";
       if (reuseWithoutReload && curUrl && isAllowedHttpsUrl(curUrl)) {
@@ -736,6 +759,7 @@ async function openMuseWindow({ account, portalUrl, hideWindow = false, reuseWit
     emitOpenWindowsChange();
   });
 
+  markDesktopOwner(account);
   openWindows.set(account.id, win);
   wireIdleAutoClose(win, account.id);
   wireAccountStatusMonitor(win, account.id);
@@ -813,4 +837,7 @@ module.exports = {
   partitionForAccount,
   onAccountStatusDetected,
   onOpenWindowsChange,
+  MUSE_DOM_PROBE_JS,
+  ALLOWED_HOST_SUFFIXES,
+  emitAccountStatus,
 };

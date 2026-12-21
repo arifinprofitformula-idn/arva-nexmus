@@ -48,6 +48,26 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   openMuseAccount: (accountId) => ipcRenderer.invoke("muse:openAccount", accountId),
   closeAllMuseWindows: () => ipcRenderer.invoke("muse:closeAll"),
   resetMuseSession: (accountId) => ipcRenderer.invoke("muse:resetSession", accountId),
+
+  // Chrome Launcher (profil Chrome terkunci per akun)
+  chrome: {
+    open: (id) => ipcRenderer.invoke("chrome:open", id),
+    focus: (id) => ipcRenderer.invoke("chrome:focus", id),
+    close: (id) => ipcRenderer.invoke("chrome:close", id),
+    closeAll: () => ipcRenderer.invoke("chrome:closeAll"),
+    newTab: (id, url) => ipcRenderer.invoke("chrome:newTab", id, url),
+    activateTab: (id, targetId) => ipcRenderer.invoke("chrome:activateTab", id, targetId),
+    closeTab: (id, targetId) => ipcRenderer.invoke("chrome:closeTab", id, targetId),
+    syncNow: (id) => ipcRenderer.invoke("chrome:syncNow", id),
+    confirmIdentity: (id) => ipcRenderer.invoke("chrome:confirmIdentity", id),
+    resetProfile: (id) => ipcRenderer.invoke("chrome:resetProfile", id),
+    forceKillOrphan: (id) => ipcRenderer.invoke("chrome:forceKillOrphan", id),
+    getState: () => ipcRenderer.invoke("chrome:getState"),
+    getConfig: () => ipcRenderer.invoke("chrome:getConfig"),
+    setConfig: (patch) => ipcRenderer.invoke("chrome:setConfig", patch),
+    pickChromePath: () => ipcRenderer.invoke("chrome:pickChromePath"),
+    openExtensionStore: (id) => ipcRenderer.invoke("chrome:openExtensionStore", id),
+  },
   onAccountsChanged: (cb) => {
     if (typeof cb !== "function") return () => {};
     const handler = (_event, data) => cb(data);

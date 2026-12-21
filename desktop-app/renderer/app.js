@@ -778,6 +778,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderLicenseGate(lic);
   if (lic.activated) await refresh();
 
+  if (api && api.musepool && typeof api.musepool.onEvent === "function") {
+    api.musepool.onEvent((ev) => {
+      if (ev && ev.type === "chrome_alert" && ev.message) toast(ev.message);
+    });
+  }
+
   if (api && typeof api.onAccountsChanged === "function") {
     api.onAccountsChanged((ev) => {
       if (!state.data) return;
@@ -787,6 +793,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         museWindowsOpen: ev?.museWindowsOpen || state.data.museWindowsOpen,
         busyAccountIds: ev?.busyAccountIds || state.data.busyAccountIds || [],
         museRuntime: ev?.museRuntime || state.data.museRuntime,
+        chromeSessions: ev?.chromeSessions || state.data.chromeSessions || [],
       };
       renderState(next);
       if (ev?.statusChanged && ev.accountId) {

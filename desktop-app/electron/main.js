@@ -70,6 +70,7 @@ app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384");
 
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
+const chromeLauncher = require("./chrome-launcher");
 const signupWizard = require("./muse-signup-wizard");
 const cardly = require("./cardly-client");
 const localApiServer = require("./local-api-server");
@@ -514,6 +515,7 @@ ipcMain.handle("app:installUpdate", async (_e, payload = {}) => {
       setTimeout(async () => {
         try {
           museWindow.closeAllMuseWindows();
+          void chromeLauncher.closeAll({ reason: "vps-change" });
           await Promise.race([proxy.disconnect({ waitMs: 1000 }), sleep(1200)]);
         } catch {}
         shutdownFinished = true;
@@ -563,6 +565,7 @@ ipcMain.handle("license:getStatus", async () => licenseClient.verifyOnStartup())
 ipcMain.handle("license:activate", async (_e, key) => licenseClient.activate(key));
 ipcMain.handle("license:deactivate", async () => {
   museWindow.closeAllMuseWindows();
+  void chromeLauncher.closeAll({ reason: "vps-change" });
   await proxy.disconnect({ waitMs: 1500 });
   return licenseClient.deactivate();
 });
@@ -579,6 +582,7 @@ ipcMain.handle("app:getState", async () => {
     accounts: accounts.listAccounts(),
     museWindowsOpen: museWindow.listOpenAccountIds(),
     busyAccountIds: musepoolEngine.getBusyAccountIds(),
+    chromeSessions: chromeLauncher.getSnapshot(),
     museRuntime: museWindow.getRuntimeStats(),
     systemResources: musepoolEngine.getSystemResourceStats(),
     vpsProfiles: proxy.listVpsProfiles(),
@@ -593,6 +597,7 @@ ipcMain.handle("proxy:saveProfile", async (_e, profile) => {
   let message = "Pengaturan koneksi disimpan.";
   if (proxy.isConnected() && proxy.tunnelTargetChanged(current, merged)) {
     museWindow.closeAllMuseWindows();
+    void chromeLauncher.closeAll({ reason: "vps-change" });
     await proxy.disconnect();
     message = "Server berubah — koneksi diputus. Klik Hubungkan lagi.";
   }
@@ -610,6 +615,7 @@ ipcMain.handle("proxy:start", async () => {
 
 ipcMain.handle("proxy:stop", async () => {
   museWindow.closeAllMuseWindows();
+  void chromeLauncher.closeAll({ reason: "vps-change" });
   return Promise.race([
     proxy.disconnect({ waitMs: 2000 }),
     sleep(2200).then(() => ({ ok: true, message: "Koneksi diputuskan." })),
@@ -642,6 +648,7 @@ ipcMain.handle("proxy:setActiveVpsProfile", async (_e, id, formPatch) => {
   let message = "Profil diganti.";
   if (proxy.isConnected()) {
     museWindow.closeAllMuseWindows();
+    void chromeLauncher.closeAll({ reason: "vps-change" });
     await proxy.disconnect({ waitMs: 2000 });
     message = "Profil diganti — klik Hubungkan untuk server ini.";
   }
@@ -659,6 +666,7 @@ ipcMain.handle("proxy:setActiveVpsProfile", async (_e, id, formPatch) => {
 ipcMain.handle("proxy:createVpsProfile", async (_e, name) => {
   if (proxy.isConnected()) {
     museWindow.closeAllMuseWindows();
+    void chromeLauncher.closeAll({ reason: "vps-change" });
     await proxy.disconnect({ waitMs: 2000 });
   }
   const entry = proxy.createVpsProfile(name);
@@ -739,10 +747,12 @@ ipcMain.handle("accounts:update", (_e, id, patch) => {
   return { ok: true, account: updated, accounts: accounts.listAccounts() };
 });
 
-ipcMain.handle("accounts:delete", (_e, id) => {
+ipcMain.handle("accounts:delete", async (_e, id) => {
   const removed = accounts.deleteAccount(id);
   if (!removed) return { ok: false, message: "Akun tidak ditemukan." };
   setTimeout(() => museWindow.closeMuseForAccount(id, 3000), 0);
+  try { await chromeLauncher.close(id, { sync: false }); } catch {}
+  setTimeout(() => { void chromeLauncher.deleteProfile(id); }, 3000);
   if (removed.partition) cleanup.scheduleRemovePartitionData(removed.partition, 10000);
   return { ok: true, accounts: accounts.listAccounts(), museWindowsOpen: museWindow.listOpenAccountIds() };
 });
@@ -784,6 +794,7 @@ function broadcastAccountsChanged(extra = {}) {
         accounts: accounts.listAccounts(),
         museWindowsOpen: museWindow.listOpenAccountIds(),
         busyAccountIds: musepoolEngine.getBusyAccountIds(),
+        chromeSessions: chromeLauncher.getSnapshot(),
         museRuntime: museWindow.getRuntimeStats(),
       });
       mainWindow.webContents.send("musepool:event", {
@@ -861,6 +872,94 @@ async function openMuseForAccount(accountId, mode) {
 ipcMain.handle("muse:openSignup", async (_e, id) => openMuseForAccount(id, "signup"));
 ipcMain.handle("muse:openAccount", async (_e, id) => openMuseForAccount(id, "home"));
 
+// ==================== CHROME LAUNCHER (profil Chrome terkunci per akun) ====================
+async function openChromeForAccount(accountId) {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const account = accounts.listAccounts().find((a) => a.id === accountId);
+  if (!account) return { ok: false, message: "Akun tidak ditemukan." };
+  if (chromeLauncher.isActive(accountId)) return chromeLauncher.launch(account, {});
+
+  if (!proxy.isConnected() && !proxy.isAccountNetworkReady(account)) {
+    return { ok: false, message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar IP tidak bocor." };
+  }
+  if (proxy.isConnected()) {
+    const relayMsg = await proxy.verifyRelayReady();
+    if (relayMsg) return { ok: false, message: relayMsg };
+    const leakMsg = await proxy.assertMuseLeakGuard();
+    if (leakMsg) return { ok: false, message: leakMsg };
+  }
+  if (musepoolEngine.getBusyAccountIds().includes(accountId)) {
+    return { ok: false, message: "Akun sedang mengerjakan tugas NexPool. Tunggu selesai dulu." };
+  }
+  museWindow.closeMuseForAccount(accountId, 0);
+  let rules;
+  try {
+    ({ rules } = await proxy.ensureProfileProxyRules(account.vpsProfileId || ""));
+  } catch (e) {
+    return { ok: false, message: String(e.message || e) };
+  }
+  const res = await chromeLauncher.launch(account, { proxyRules: rules });
+  broadcastAccountsChanged({ chromeChanged: true, accountId });
+  return res;
+}
+
+function chromeSafe(fn) {
+  return async (_e, ...args) => {
+    try {
+      const r = await fn(...args);
+      broadcastAccountsChanged({ chromeChanged: true });
+      return r;
+    } catch (e) {
+      return { ok: false, message: String(e?.message || e) };
+    }
+  };
+}
+
+ipcMain.handle("chrome:open", chromeSafe((id) => openChromeForAccount(id)));
+ipcMain.handle("chrome:focus", chromeSafe((id) => chromeLauncher.focus(id)));
+ipcMain.handle("chrome:close", chromeSafe((id) => chromeLauncher.close(id, { reason: "user" })));
+ipcMain.handle("chrome:closeAll", chromeSafe(() => chromeLauncher.closeAll({ reason: "user" })));
+ipcMain.handle("chrome:newTab", chromeSafe((id, url) => chromeLauncher.newTab(id, url)));
+ipcMain.handle("chrome:activateTab", chromeSafe((id, targetId) => chromeLauncher.activateTab(id, targetId)));
+ipcMain.handle("chrome:closeTab", chromeSafe((id, targetId) => chromeLauncher.closeTab(id, targetId)));
+ipcMain.handle("chrome:syncNow", chromeSafe((id) => chromeLauncher.syncNow(id)));
+ipcMain.handle("chrome:confirmIdentity", chromeSafe((id) => chromeLauncher.confirmIdentity(id)));
+ipcMain.handle("chrome:resetProfile", chromeSafe(async (id) => {
+  if (chromeLauncher.isActive(id)) return { ok: false, message: "Tutup Chrome akun ini dulu." };
+  const r = await chromeLauncher.deleteProfile(id);
+  if (r.ok) accounts.updateAccount(id, { sessionOwner: "desktop" });
+  return r.ok ? { ok: true, message: "Profil Chrome akun ini direset. Sesi akan disalin ulang dari aplikasi saat dibuka." } : r;
+}));
+ipcMain.handle("chrome:forceKillOrphan", chromeSafe((id) => chromeLauncher.forceKillOrphan(id)));
+ipcMain.handle("chrome:getState", () => chromeLauncher.getSnapshot());
+ipcMain.handle("chrome:getConfig", () => chromeLauncher.getConfig());
+ipcMain.handle("chrome:setConfig", (_e, patch) => chromeLauncher.setConfig(patch || {}));
+ipcMain.handle("chrome:pickChromePath", async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: "Pilih chrome.exe",
+    properties: ["openFile"],
+    filters: [{ name: "Chrome", extensions: ["exe"] }],
+  });
+  if (res.canceled || !res.filePaths[0]) return { ok: false, message: "Dibatalkan." };
+  return { ok: true, config: chromeLauncher.setConfig({ chromePath: res.filePaths[0] }) };
+});
+ipcMain.handle("chrome:openExtensionStore", chromeSafe((id) => chromeLauncher.newTab(id, chromeLauncher.getConfig().museExtensionUrl)));
+
+chromeLauncher.onChange(() => broadcastAccountsChanged({ chromeChanged: true }));
+chromeLauncher.onAlert(({ accountId, message, kind }) => {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("musepool:event", { type: "chrome_alert", accountId, message, kind });
+      if (kind === "leak") {
+        void dialog.showMessageBox(mainWindow, { type: "error", title: "Arva Nexmus — Peringatan Keamanan", message, buttons: ["OK"] });
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+});
+
 // ==================== NATIVE GUIDED SIGNUP WIZARD IPCs ====================
 signupWizard.setStateEmitter((payload) => {
   try {
@@ -920,16 +1019,9 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
 
-  if (mode === "signup" && account.status === "draft") {
-    accounts.updateAccount(accountId, {
-      status: "registering",
-      statusSource: "auto",
-      statusReason: "Proses pendaftaran Muse dibuka",
-      statusVerifiedAt: new Date().toISOString(),
-    });
-    broadcastAccountsChanged({ accountId, status: "registering" });
-  }
   museWindow.closeMuseForAccount(accountId, 0);
+  try { await chromeLauncher.close(accountId, { sync: false }); } catch {}
+  try { await chromeLauncher.deleteProfile(accountId); } catch {}
   const part = museWindow.partitionForAccount(account);
   const ses = session.fromPartition(part);
   await ses.clearStorageData();
@@ -937,6 +1029,7 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   if (typeof ses.closeAllConnections === "function") ses.closeAllConnections();
   accounts.updateAccount(accountId, {
     status: "draft",
+    sessionOwner: "desktop",
     statusSource: "auto",
     statusReason: "Session direset — perlu login ulang",
     statusVerifiedAt: new Date().toISOString(),
@@ -1149,6 +1242,7 @@ app.whenReady().then(async () => {
   // Kill-switch: tutup semua jendela Muse seketika jika tunnel VPS putus mendadak
   proxy.onTunnelDrop(() => {
     museWindow.closeAllMuseWindows();
+    void chromeLauncher.closeAll({ reason: "vps-change" });
   });
   // Forward MusePool live worker/vault events to renderer
   musepoolEngine.setEventSink((ev) => {
@@ -1175,6 +1269,7 @@ app.whenReady().then(async () => {
 
 async function shutdown() {
   museWindow.closeAllMuseWindows();
+  await Promise.race([chromeLauncher.closeAll({ reason: "shutdown" }), sleep(6000)]);
   await Promise.race([localApiServer.stop(), sleep(2000)]);
   await Promise.race([proxy.disconnect(), sleep(6000)]);
   await Promise.race([cleanup.cleanupOnQuit(), sleep(8000)]);

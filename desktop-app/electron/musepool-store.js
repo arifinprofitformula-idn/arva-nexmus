@@ -269,7 +269,13 @@ function getPoolAccounts(allAccounts = []) {
       totalRenders: 0,
       lastUsedAt: "",
     };
-    const eligible = acc.status === "ready" && Boolean(pm.enabled);
+    let inChrome = false;
+    try {
+      inChrome = require("./chrome-launcher").isActive(acc.id);
+    } catch {
+      inChrome = false;
+    }
+    const eligible = acc.status === "ready" && Boolean(pm.enabled) && !inChrome;
     return {
       ...acc,
       poolGroupId: pm.groupId || "grp_default",
@@ -278,6 +284,7 @@ function getPoolAccounts(allAccounts = []) {
       poolMemoryNotes: pm.memoryNotes || "",
       poolHandle: pm.handle || "",
       poolEligible: eligible,
+      poolInChrome: inChrome,
       totalRenders: Number(pm.totalRenders) || 0,
       lastUsedAt: pm.lastUsedAt || "",
     };

@@ -43,6 +43,7 @@
     sweep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>`,
     closeWin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10 6 6M15 10l-6 6"/></svg>`,
     bolt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    chrome: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="M12 8.4h8.2M8.9 13.8 4.8 6.7M15.1 13.8l-4.1 7.1"/></svg>`,
   };
 
   const STATUS_META = {
@@ -66,6 +67,8 @@
     vmErrorsById: new Map(), // accountId -> error message
     usageProbingIds: new Set(),
     usageErrorsById: new Map(), // accountId -> error message
+    chromeMap: new Map(), // accountId -> snapshot sesi Chrome
+    chromeCfg: null,
     activePopover: null, // { type: 'account'|'global', accountId?, anchorEl }
     drawer: null, // { mode: 'edit'|'create'|'vm'|'confirm', accountId?, dirty, confirmDiscard, ... }
     lastFocusEl: null,
@@ -354,6 +357,14 @@
         return;
       }
 
+      const chromeBtn = e.target.closest("[data-ka-chrome-id]");
+      if (chromeBtn) {
+        const id = chromeBtn.dataset.kaChromeId;
+        if (ui.chromeMap.has(id)) openChromeDrawer(id, chromeBtn);
+        else void runPrimaryAction(id, "chrome-open", chromeBtn);
+        return;
+      }
+
       const moreBtn = e.target.closest("[data-ka-more-id]");
       if (moreBtn) {
         e.stopPropagation();
@@ -485,8 +496,15 @@
     const isWorking = ui.workingSet.has(acc.id) || ui.vmProbingIds.has(acc.id) || ui.usageProbingIds.has(acc.id);
     const stKey = normalizeStatus(acc.status);
     const stMeta = STATUS_META[stKey];
-    const primary = getPrimaryAction(acc, isOpen);
+    const chromeS = ui.chromeMap.get(acc.id) || null;
+    const primary = chromeS
+      ? { action: "chrome-focus", label: "Fokuskan Chrome", cls: "is-open", icon: ICONS.arrowRight }
+      : getPrimaryAction(acc, isOpen);
     const isBusy = ui.busyIds.has(acc.id);
+    const chromeWarn = chromeS && (chromeS.ipGuard?.status === "leak" || chromeS.identityUnverified);
+    const chromePill = chromeS
+      ? `<span class="ka-chrome-pill ${chromeWarn ? "is-warn" : ""}" title="${esc(chromeS.identityUnverified ? "Perlu konfirmasi akun di Panel Chrome" : chromeS.ipGuard?.status === "leak" ? "IP bocor terdeteksi" : "Chrome profil terkunci aktif")}">${ICONS.chrome}<span>${chromeS.identityUnverified ? "Perlu konfirmasi" : chromeS.ipGuard?.status === "leak" ? "BOCOR" : "Aktif di Chrome"}</span></span>`
+      : "";
     const emailDisplay = acc.email ? acc.email : "Email belum diisi";
     const popExpanded =
       ui.activePopover && ui.activePopover.type === "account" && ui.activePopover.accountId === acc.id;
@@ -523,7 +541,9 @@
 
         <div class="ka-win ${isOpen ? "is-open" : ""}">
           ${
-            isWorking
+            chromePill
+              ? chromePill
+              : isWorking
               ? `<span class="ka-working-pill" title="Akun sedang memproses tugas"><span class="ka-working-dot" aria-hidden="true"></span><span>Sedang bekerja</span></span>`
               : `${isOpen ? ICONS.winOpen : ICONS.winClosed}<span>${isOpen ? "Terbuka" : "Tidak terbuka"}</span>`
           }
@@ -532,6 +552,9 @@
         <div class="ka-actions">
           <button type="button" class="ka-btn ka-act ${primary.cls}" data-ka-primary="${esc(primary.action)}" data-ka-id="${esc(acc.id)}" ${isBusy ? "disabled" : ""}>
             <span>${isBusy ? "Membuka…" : esc(primary.label)}</span>${isBusy ? "" : primary.icon}
+          </button>
+          <button type="button" class="ka-btn ka-btn-square ka-btn-chrome" data-ka-chrome-id="${esc(acc.id)}" aria-label="${chromeS ? "Panel Chrome" : "Buka di Chrome"} untuk ${esc(acc.label)}" title="${chromeS ? "Panel Chrome" : "Buka di Chrome (profil terkunci)"}" ${isBusy ? "disabled" : ""}>
+            ${ICONS.chrome}
           </button>
           <button type="button" class="ka-btn ka-btn-square ka-btn-more" data-ka-more-id="${esc(acc.id)}" aria-haspopup="menu" aria-expanded="${popExpanded ? "true" : "false"}" aria-label="Tindakan lainnya untuk ${esc(acc.label)}" title="Tindakan lainnya">
             ${ICONS.more}
@@ -552,7 +575,7 @@
     const hasBoundCluster = Boolean(
       acc.vpsProfileId && (ui.vpsProfiles || []).some((p) => p.id === acc.vpsProfileId && p.vpsIp)
     );
-    if (action !== "focus-window" && !ui.proxyOn && !hasBoundCluster) {
+    if (action !== "focus-window" && action !== "chrome-focus" && !ui.proxyOn && !hasBoundCluster) {
       showToast("Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu.");
       const banner = document.getElementById("kaVpsBanner");
       if (banner) {
@@ -560,6 +583,11 @@
         banner.scrollIntoView({ behavior: "smooth", block: "nearest" });
         banner.querySelector("#kaGoVpsBtn")?.focus();
       }
+      return;
+    }
+
+    if (action === "chrome-focus" || action === "chrome-open") {
+      void runChromeOpen(accountId, triggerEl);
       return;
     }
 
@@ -599,6 +627,209 @@
         triggerEl.focus();
       }
     }
+  }
+
+  /* ==================== CHROME LAUNCHER ==================== */
+  async function runChromeOpen(accountId, triggerEl) {
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    const api = getApi();
+    if (!acc || !api) return;
+    if (!api.chrome) {
+      showToast("Fitur Chrome belum tersedia di versi ini.");
+      return;
+    }
+    if (ui.busyIds.has(accountId)) return;
+    ui.busyIds.add(accountId);
+    renderBody();
+    try {
+      const res = await api.chrome.open(accountId);
+      if (res?.code === "PROFILE_IN_USE") {
+        openConfirmModal({
+          title: "Paksa tutup Chrome akun ini?",
+          desc: `Akun: ${acc.label}`,
+          impact: "Profil Chrome akun ini masih dipakai proses Chrome lain. Proses itu akan dihentikan paksa (hanya yang memakai profil akun ini, Chrome pribadi Anda aman).",
+          confirmLabel: "Paksa tutup",
+          danger: true,
+          triggerEl,
+          onConfirm: async () => {
+            const r = await api.chrome.forceKillOrphan(accountId);
+            showToast(r?.message || "Proses Chrome dihentikan. Coba buka lagi.");
+            await triggerRefresh();
+          },
+        });
+      } else if (res?.message) {
+        showToast(res.message);
+      }
+      await triggerRefresh();
+    } catch (err) {
+      showToast(String(err?.message || "Gagal membuka Chrome."));
+    } finally {
+      ui.busyIds.delete(accountId);
+      renderBody();
+    }
+  }
+
+  async function chromeCall(fn, okFallback) {
+    try {
+      const res = await fn();
+      showToast(res?.message || okFallback || "Selesai.");
+    } catch (err) {
+      showToast(String(err?.message || "Gagal."));
+    }
+    await triggerRefresh();
+  }
+
+  function openChromeDrawer(accountId, triggerEl) {
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    const dlg = getDrawerEl();
+    if (!acc || !dlg) return;
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "chrome", accountId };
+    dlg.className = "is-drawer";
+    renderChromeDrawerContent();
+    if (!dlg.open) dlg.showModal();
+    const api = getApi();
+    if (api?.chrome?.getConfig) {
+      void api.chrome.getConfig().then((cfg) => {
+        ui.chromeCfg = cfg;
+        renderChromeDrawerContent();
+      });
+    }
+  }
+
+  function renderChromeDrawerContent() {
+    const dlg = getDrawerEl();
+    if (!dlg || !ui.drawer || ui.drawer.mode !== "chrome") return;
+    const accountId = ui.drawer.accountId;
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    if (!acc) {
+      forceCloseDrawer();
+      return;
+    }
+    const s = ui.chromeMap.get(accountId) || null;
+    const cfg = ui.chromeCfg || {};
+    const guard = s?.ipGuard?.status === "leak" ? "BOCOR — Chrome ditutup" : s ? "Aman (lewat tunnel VPS)" : "—";
+    const tabsHtml = s && s.tabs.length
+      ? s.tabs
+          .map(
+            (t) => `<div class="ka-vmrow" style="gap:8px;">
+              <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:230px;" title="${esc(t.url)}">${esc(t.title || t.url || "Tab")}</span>
+              <span style="display:flex; gap:6px;">
+                <button type="button" class="ka-btn ka-btn-border" data-ch-tab-focus="${esc(t.targetId)}" style="min-height:28px; font-size:11.5px;">Fokus</button>
+                <button type="button" class="ka-btn ka-btn-border" data-ch-tab-close="${esc(t.targetId)}" style="min-height:28px; font-size:11.5px;">Tutup</button>
+              </span>
+            </div>`
+          )
+          .join("")
+      : `<div class="ka-vm-status is-idle">${s ? "Belum ada tab terbuka." : "Chrome akun ini belum berjalan."}</div>`;
+    const identityHtml = s?.identityUnverified
+      ? `<div class="ka-vm-status is-err" role="alert">
+          <div>Sesi Chrome sempat logout. Login ulang di jendela Chrome dengan akun <strong>yang sama</strong>, lalu konfirmasi.</div>
+          <button type="button" class="ka-btn ka-btn-border" id="kaChConfirm" style="margin-top:10px; min-height:34px;">Konfirmasi akun sama &amp; sinkronkan</button>
+        </div>`
+      : "";
+
+    dlg.innerHTML = `
+      <div class="ka-dtop">
+        <h2 id="kaDrawerTitle">Panel Chrome</h2>
+        <button type="button" class="ka-btn ka-btn-square" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
+          ${renderAvatarHtml(acc)}
+          <div style="min-width:0;">
+            <strong style="display:block; font-size:15.5px;">${esc(acc.label)}</strong>
+            <span class="ka-email">${esc(acc.email || "Email belum diisi")}</span>
+          </div>
+        </div>
+        <div class="ka-vmrow"><span>Status Chrome</span><strong>${s ? "Berjalan" : "Tidak berjalan"}</strong></div>
+        ${s ? `<div class="ka-vmrow"><span>Versi / PID</span><strong>${esc(s.chromeVersion || "—")} · ${esc(String(s.pid || "—"))}</strong></div>
+        <div class="ka-vmrow"><span>Dimulai</span><strong>${esc(formatDateTime(s.startedAt) || "—")}</strong></div>
+        <div class="ka-vmrow"><span>IP keluar (VPS)</span><strong>${esc(s.egressIp || "—")}</strong></div>
+        <div class="ka-vmrow"><span>Port tunnel</span><strong>${esc(String(s.proxyPort || "—"))}</strong></div>
+        <div class="ka-vmrow"><span>IP Guard</span><strong>${esc(guard)}</strong></div>
+        <div class="ka-vmrow"><span>Sinkron sesi terakhir</span><strong>${esc(formatDateTime(s.lastSyncAt) || "belum")}</strong></div>
+        ${s.lastSyncError ? `<div class="ka-vmrow"><span>Catatan sinkron</span><strong style="max-width:230px; text-align:right; font-weight:600;">${esc(s.lastSyncError)}</strong></div>` : ""}
+        <div class="ka-vmrow"><span>Status Muse</span><strong>${esc(s.museStatus || "belum terbaca")}</strong></div>
+        <div class="ka-vmrow" style="border-bottom:0;"><span>Extension terpasang</span><strong>${esc(String(s.extensionCount || 0))}</strong></div>` : ""}
+        ${identityHtml}
+        <div class="ka-vm-box">
+          <h3>Tab terbuka</h3>
+          ${tabsHtml}
+        </div>
+        <div class="ka-vm-box">
+          <h3>Aksi</h3>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            ${s ? `
+              <button type="button" class="ka-btn ka-btn-border" id="kaChFocus">Fokuskan Chrome</button>
+              <button type="button" class="ka-btn ka-btn-border" id="kaChNewTab">Tab baru muse.ai</button>
+              <button type="button" class="ka-btn ka-btn-border" id="kaChSync">Sinkron sekarang</button>
+              <button type="button" class="ka-btn ka-btn-border" id="kaChExt">Pasang / buka extension Muse</button>
+              <button type="button" class="ka-btn ka-btn-border" id="kaChClose">Tutup Chrome</button>` : `
+              <button type="button" class="ka-btn ka-btn-primary" id="kaChOpen">Buka di Chrome</button>`}
+          </div>
+          <p style="font-size:12px; color:var(--ka-muted, #64748b); margin:10px 0 0;">Profil Chrome ini khusus untuk akun ini dan tidak tercampur dengan Chrome pribadi Anda. Extension resmi Muse cukup dipasang sekali di profil ini.</p>
+        </div>
+        <div class="ka-vm-box">
+          <h3>Lokasi Chrome</h3>
+          <div class="ka-vmrow" style="border-bottom:0; gap:8px;">
+            <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:250px;" title="${esc(cfg.detectedChromePath || "")}">${esc(cfg.detectedChromePath || "Tidak ditemukan")}</span>
+            <button type="button" class="ka-btn ka-btn-border" id="kaChPick" style="min-height:28px; font-size:11.5px;">Pilih chrome.exe</button>
+          </div>
+        </div>
+        <div class="ka-vm-box">
+          <h3>Reset profil Chrome</h3>
+          <p style="font-size:12px; margin:0 0 8px;">Menghapus profil Chrome akun ini (extension &amp; riwayat). Sesi disalin ulang dari aplikasi saat dibuka lagi.</p>
+          <button type="button" class="ka-btn ka-btn-border ka-danger" id="kaChReset" ${s ? "disabled" : ""}>Reset profil Chrome</button>
+        </div>
+      </div>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaChDone">Tutup panel</button>
+      </div>
+    `;
+
+    const api = getApi();
+    const ch = api?.chrome;
+    const on = (sel, fn) => dlg.querySelector(sel)?.addEventListener("click", fn);
+    on("#kaCloseBtn", () => forceCloseDrawer());
+    on("#kaChDone", () => forceCloseDrawer());
+    if (!ch) return;
+    on("#kaChOpen", () => void runChromeOpen(accountId));
+    on("#kaChFocus", () => void chromeCall(() => ch.focus(accountId)));
+    on("#kaChNewTab", () => void chromeCall(() => ch.newTab(accountId)));
+    on("#kaChSync", () => void chromeCall(() => ch.syncNow(accountId)));
+    on("#kaChExt", () => void chromeCall(() => ch.openExtensionStore(accountId)));
+    on("#kaChClose", () => void chromeCall(() => ch.close(accountId), "Chrome ditutup."));
+    on("#kaChConfirm", () => void chromeCall(() => ch.confirmIdentity(accountId)));
+    on("#kaChPick", async () => {
+      const r = await ch.pickChromePath();
+      if (r?.ok) {
+        ui.chromeCfg = r.config;
+        renderChromeDrawerContent();
+      }
+    });
+    on("#kaChReset", () => {
+      openConfirmModal({
+        title: "Reset profil Chrome akun ini?",
+        desc: `Akun: ${acc.label}`,
+        impact: "Folder profil Chrome akun ini (extension, riwayat) dihapus. Sesi login tidak hilang — disalin ulang dari aplikasi saat dibuka lagi.",
+        confirmLabel: "Reset profil",
+        danger: true,
+        triggerEl: null,
+        onConfirm: async () => {
+          const res = await ch.resetProfile(accountId);
+          showToast(res?.message || "Profil Chrome direset.");
+          await triggerRefresh();
+        },
+      });
+    });
+    dlg.querySelectorAll("[data-ch-tab-focus]").forEach((b) =>
+      b.addEventListener("click", () => void chromeCall(() => ch.activateTab(accountId, b.dataset.chTabFocus), "Tab difokuskan."))
+    );
+    dlg.querySelectorAll("[data-ch-tab-close]").forEach((b) =>
+      b.addEventListener("click", () => void chromeCall(() => ch.closeTab(accountId, b.dataset.chTabClose), "Tab ditutup."))
+    );
   }
 
   /* ==================== POPOVER MENU (#kaPop) ==================== */
@@ -662,6 +893,9 @@
       <button type="button" class="ka-btn" data-pop-act="pin">${ICONS.pinOutline}<span>${acc.pinned ? "Lepas sematan" : "Sematkan di atas"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="toggle-auto">${ICONS.bolt}<span>${acc.autoApprove ? "Matikan Auto-Approve" : "Aktifkan Auto-Approve"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail, kuota &amp; VM</span></button>
+      <button type="button" class="ka-btn" data-pop-act="${ui.chromeMap.has(acc.id) ? "chrome-focus" : "chrome-open"}">${ICONS.chrome}<span>${ui.chromeMap.has(acc.id) ? "Fokuskan Chrome" : "Buka di Chrome"}</span></button>
+      <button type="button" class="ka-btn" data-pop-act="chrome-panel">${ICONS.chrome}<span>Panel Chrome</span></button>
+      ${ui.chromeMap.has(acc.id) ? `<button type="button" class="ka-btn" data-pop-act="chrome-close">${ICONS.closeWin}<span>Tutup Chrome</span></button>` : ""}
       <button type="button" class="ka-btn" data-pop-act="${altSignup ? "open-signup" : "open-muse"}">
         ${altSignup ? ICONS.signup : ICONS.launch}
         <span>${altSignup ? "Buka pendaftaran" : "Buka Muse"}</span>
@@ -688,6 +922,7 @@
       <button type="button" class="ka-btn" data-pop-act="global-close-all">
         ${ICONS.closeWin}<span>Tutup semua Muse${openCount > 0 ? ` (${openCount})` : ""}</span>
       </button>
+      ${ui.chromeMap.size > 0 ? `<button type="button" class="ka-btn" data-pop-act="global-close-chrome">${ICONS.chrome}<span>Tutup semua Chrome (${ui.chromeMap.size})</span></button>` : ""}
       <button type="button" class="ka-btn" data-pop-act="global-prune">
         ${ICONS.sweep}<span>Bersihkan cache</span>
       </button>
@@ -729,6 +964,12 @@
             await triggerRefresh();
           },
         });
+      } else if (action === "global-close-chrome") {
+        if (api.chrome) {
+          const res = await api.chrome.closeAll();
+          showToast(res?.message || "Semua Chrome ditutup.");
+          await triggerRefresh();
+        }
       } else if (action === "global-prune") {
         openConfirmModal({
           title: "Bersihkan cache aplikasi?",
@@ -778,6 +1019,12 @@
       }
     } else if (action === "vm") {
       openVmDrawer(accountId, anchorEl);
+    } else if (action === "chrome-open" || action === "chrome-focus") {
+      void runChromeOpen(accountId, anchorEl);
+    } else if (action === "chrome-panel") {
+      openChromeDrawer(accountId, anchorEl);
+    } else if (action === "chrome-close") {
+      if (api.chrome) void chromeCall(() => api.chrome.close(accountId), "Chrome ditutup.");
     } else if (action === "open-signup") {
       void runPrimaryAction(accountId, "open-signup", anchorEl);
     } else if (action === "open-muse") {
@@ -1632,6 +1879,7 @@
     ui.openSet = new Set(Array.isArray(d.museWindowsOpen) ? d.museWindowsOpen : []);
     ui.workingSet = new Set(Array.isArray(d.busyAccountIds) ? d.busyAccountIds : []);
     ui.proxyOn = Boolean(d.proxyOn);
+    ui.chromeMap = new Map((Array.isArray(d.chromeSessions) ? d.chromeSessions : []).map((s) => [s.accountId, s]));
 
     if (!ensureShell()) return;
     syncToolbarState();
@@ -1640,6 +1888,9 @@
     // If VM drawer is open, refresh its data live without losing account binding
     if (ui.drawer?.mode === "vm") {
       renderVmDrawerContent();
+    }
+    if (ui.drawer?.mode === "chrome") {
+      renderChromeDrawerContent();
     }
   };
 
