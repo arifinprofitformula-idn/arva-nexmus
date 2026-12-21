@@ -2945,3 +2945,28 @@ section[id] {
     font-size: 16px;
   }
 }
+
+/* Hero ponsel: label satu baris, judul lebih kecil, paragraf ringkas */
+.only-mobile {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .only-desktop {
+    display: none;
+  }
+  .only-mobile {
+    display: block;
+  }
+  .hero-pill {
+    padding-left: 14px;
+    padding-right: 14px;
+    font-size: clamp(11px, 3.3vw, 13px);
+    white-space: nowrap;
+  }
+  .hero h1 {
+    font-size: clamp(27px, 8.2vw, 34px);
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+}
