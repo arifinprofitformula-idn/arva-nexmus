@@ -20,8 +20,8 @@ android {
         applicationId = "tech.arvakreasidigital.nexmus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.1.8"
+        versionCode = 12
+        versionName = "1.2.0"
 
         buildConfigField(
             "String",

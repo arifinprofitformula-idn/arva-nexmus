@@ -475,32 +475,13 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="20dp"
                 android:paddingTop="6dp"
-                android:paddingBottom="24dp">
-
-                <!-- Single Add Account Button on Akun Screen -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAccountsAdd"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/action_add_account"
-                    android:textAllCaps="false"
-                    android:textColor="@color/color_on_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/color_primary"
-                    app:cornerRadius="12dp"
-                    app:icon="@drawable/ic_plus"
-                    app:iconGravity="textStart"
-                    app:iconPadding="8dp"
-                    app:iconSize="18dp"
-                    app:iconTint="@color/color_on_primary" />
+                android:paddingBottom="96dp">
 
                 <!-- Search Field with Icon & Clear Button -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="4dp"
                     android:layout_marginBottom="16dp"
                     android:background="@drawable/bg_search_field"
                     android:gravity="center_vertical"
@@ -739,6 +720,60 @@
                         android:layout_marginTop="4dp"
                         android:textColor="@color/color_text_secondary"
                         android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Daftar server -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_surface_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Daftar server"
+                        android:textColor="@color/color_text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/listServers"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="vertical" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAddServer"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="8dp"
+                            android:text="Tambah server"
+                            android:textAllCaps="false"
+                            app:cornerRadius="12dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnImportServers"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Import massal"
+                            android:textAllCaps="false"
+                            app:cornerRadius="12dp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Collapsible Section 1: Pengaturan server -->
@@ -1445,6 +1480,21 @@
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
+
+        <!-- Satu-satunya tombol tambah akun di tab Akun -->
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fabAddAccount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="16dp"
+            android:contentDescription="@string/action_add_account"
+            android:src="@drawable/ic_plus"
+            android:visibility="gone"
+            app:backgroundTint="@color/color_primary"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+            app:tint="@color/color_on_primary" />
     </FrameLayout>
 
     <View
@@ -1456,25 +1506,29 @@
 
     <!-- Floating Pill Bottom Navigation Dock (Arva Nexmus Midnight Navy + Emerald/Blue) -->
     <FrameLayout
+        android:id="@+id/navWrapper"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="14dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="10dp">
+        android:paddingHorizontal="44dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp">
 
         <com.google.android.material.bottomnavigation.BottomNavigationView
             android:id="@+id/bottomNav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_floating_dock"
-            android:elevation="8dp"
+            android:elevation="4dp"
+            android:minHeight="56dp"
+            app:itemPaddingTop="8dp"
+            app:itemPaddingBottom="8dp"
             app:elevation="0dp"
             app:itemActiveIndicatorStyle="@style/Widget.ArvaNexmus.BottomNavIndicator"
             app:itemIconTint="@color/bottom_nav_tint"
             app:itemTextAppearanceActive="@style/TextAppearance.ArvaNexmus.NavActive"
             app:itemTextAppearanceInactive="@style/TextAppearance.ArvaNexmus.NavInactive"
             app:itemTextColor="@color/bottom_nav_tint"
-            app:labelVisibilityMode="labeled"
+            app:labelVisibilityMode="unlabeled"
             app:menu="@menu/bottom_nav" />
     </FrameLayout>
 </LinearLayout>

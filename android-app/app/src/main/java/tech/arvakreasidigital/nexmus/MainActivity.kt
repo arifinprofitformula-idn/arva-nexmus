@@ -15,6 +15,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -63,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var licenseClient: LicenseClient
 
     private var activeTabId: Int = R.id.nav_overview
+    private var keyboardOpen = false
     private var searchQuery: String = ""
     private var isServerExpanded: Boolean = false
     private var isTechExpanded: Boolean = false
@@ -86,6 +88,13 @@ class MainActivity : AppCompatActivity() {
     private var pendingInstallApk: java.io.File? = null
 
     private var activeBottomSheet: BottomSheetDialog? = null
+    private val serverList by lazy {
+        ServerListController(this, store, binding.listServers, ::selectServer) { message ->
+            loadVpsForm()
+            showToast(message)
+            refreshUi()
+        }
+    }
     private var pendingAvatarUploadCallback: ((CustomAvatarUploadResult) -> Unit)? = null
 
     private val avatarImagePicker = registerForActivityResult(
@@ -205,7 +214,11 @@ class MainActivity : AppCompatActivity() {
         val headerBaseTop = binding.headerBar.paddingTop
         val headerBaseStart = binding.headerBar.paddingStart
         val headerBaseEnd = binding.headerBar.paddingEnd
-        val navBaseBottom = binding.bottomNav.paddingBottom
+        val navBaseBottom = binding.navWrapper.paddingBottom
+        val navBaseStart = binding.navWrapper.paddingStart
+        val navBaseEnd = binding.navWrapper.paddingEnd
+        // Jarak navigasi sistem ditaruh di luar kapsul, bukan di dalamnya.
+        ViewCompat.setOnApplyWindowInsetsListener(binding.bottomNav) { _, insets -> insets }
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainRoot) { _, insets ->
             val sys = insets.getInsets(
@@ -223,12 +236,14 @@ class MainActivity : AppCompatActivity() {
 
             // Hide bottom navigation cleanly while IME keyboard is open so Save buttons are never covered
             binding.bottomNav.visibility = if (imeOpen) View.GONE else View.VISIBLE
-            binding.bottomNavDivider.visibility = if (imeOpen) View.GONE else View.VISIBLE
+            keyboardOpen = imeOpen
+            updateAddAccountFab()
 
-            binding.bottomNav.setPadding(
-                sys.left,
-                binding.bottomNav.paddingTop,
-                sys.right,
+            binding.navWrapper.visibility = if (imeOpen) View.GONE else View.VISIBLE
+            binding.navWrapper.setPaddingRelative(
+                navBaseStart + sys.left,
+                binding.navWrapper.paddingTop,
+                navBaseEnd + sys.right,
                 navBaseBottom + sys.bottom
             )
 
@@ -301,7 +316,14 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // Saat belum ada akun, kartu kosong sudah punya tombol sendiri.
+    private fun updateAddAccountFab() {
+        val show = activeTabId == R.id.nav_accounts && !keyboardOpen && store.listAccounts().isNotEmpty()
+        if (show) binding.fabAddAccount.show() else binding.fabAddAccount.hide()
+    }
+
     private fun updateHeaderForTab(tabId: Int, accountCount: Int) {
+        updateAddAccountFab()
         // Tab Akun hanya menampilkan pil jumlah, tanpa judul.
         binding.tvHeaderTitle.visibility = if (tabId == R.id.nav_accounts) View.GONE else View.VISIBLE
         when (tabId) {
@@ -434,7 +456,7 @@ class MainActivity : AppCompatActivity() {
     // ==================== TAB 2: AKUN ACTIONS ====================
 
     private fun setupAccountsActions() {
-        binding.btnAccountsAdd.setOnClickListener {
+        binding.fabAddAccount.setOnClickListener {
             showAccountEditorSheet(editingAccount = null)
         }
 
@@ -456,8 +478,43 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== TAB 3: KONEKSI ACTIONS ====================
 
+    // Ganti server pilihan. Jika sedang terhubung, langsung pindah ke server baru.
+    private fun selectServer(serverId: String) {
+        if (isConnectingProxy || isOpeningBrowser) return
+        val proceed = {
+            store.setActiveServer(serverId)
+            loadVpsForm()
+            val server = store.loadVpsProfile()
+            if (SshSocksProxy.isConnected()) {
+                SshSocksProxy.disconnect()
+                if (server.isComplete()) connectProxy(server)
+            }
+            refreshUi()
+        }
+        if (isVpsFormDirty) confirmDiscardUnsavedVpsChanges(proceed) else proceed()
+    }
+
     private fun setupConnectionActions() {
         binding.btnCheckConnection.setOnClickListener { runConnectionCheck() }
+
+        binding.btnAddServer.setOnClickListener {
+            if (isConnectingProxy) return@setOnClickListener
+            val proceed = {
+                SshSocksProxy.disconnect()
+                store.addServer()
+                loadVpsForm()
+                isServerExpanded = true
+                applyCollapsibleStates(animate = true)
+                refreshUi()
+                binding.etVpsIp.requestFocus()
+                Unit
+            }
+            if (isVpsFormDirty) confirmDiscardUnsavedVpsChanges(proceed) else proceed()
+        }
+
+        binding.btnImportServers.setOnClickListener {
+            if (!isConnectingProxy) serverList.showImportDialog()
+        }
 
         binding.btnPrimaryConnAction.setOnClickListener {
             val profile = store.loadVpsProfile()
@@ -768,6 +825,7 @@ class MainActivity : AppCompatActivity() {
         refreshOverviewUi(accounts)
         renderAccountsLists(accounts)
         refreshConnectionUi()
+        serverList.render()
         refreshLicenseUi()
     }
 
@@ -1044,48 +1102,6 @@ class MainActivity : AppCompatActivity() {
         for (acc in filtered) {
             binding.listAllAccounts.addView(buildAccountCardView(acc))
         }
-        binding.listAllAccounts.addView(buildAddAccountPillRow())
-    }
-
-    private fun buildAddAccountPillRow(): View {
-        val dp = resources.displayMetrics.density
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_add_account_row)
-            isClickable = true
-            isFocusable = true
-            setPadding((16 * dp).toInt(), (14 * dp).toInt(), (16 * dp).toInt(), (14 * dp).toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (2 * dp).toInt()
-                bottomMargin = (14 * dp).toInt()
-            }
-            addView(ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_plus)
-                setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.brand_emerald))
-                layoutParams = LinearLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt()).apply {
-                    marginEnd = (14 * dp).toInt()
-                }
-            })
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(this@MainActivity).apply {
-                    text = "Tambahkan Akun"
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_text_primary))
-                })
-                addView(TextView(this@MainActivity).apply {
-                    text = "Ketuk untuk membuat ruang akun Muse baru"
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.color_text_secondary))
-                })
-            })
-            setOnClickListener { showAccountEditorSheet(editingAccount = null) }
-        }
     }
 
     private fun buildAccountCardView(acc: MuseAccount): View {
@@ -1104,6 +1120,7 @@ class MainActivity : AppCompatActivity() {
             else -> "● Draft" to R.color.color_text_secondary
         }
         val extraTags = buildList {
+            if (store.listServers().size > 1) add(store.serverFor(acc).displayProfileName())
             if (acc.lastOpenedAt > 0L) {
                 val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                 add("terakhir ${timeFmt.format(java.util.Date(acc.lastOpenedAt))}")
@@ -1349,6 +1366,20 @@ class MainActivity : AppCompatActivity() {
 
         refreshAvatarChoice()
 
+        val servers = store.listServers()
+        if (servers.size > 1) {
+            sb.boxAccountServer.visibility = View.VISIBLE
+            sb.spAccountServer.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                servers.map { it.displayProfileName() }
+            )
+            val current = if (editingAccount != null) store.serverFor(editingAccount).id else store.loadVpsProfile().id
+            sb.spAccountServer.setSelection(servers.indexOfFirst { it.id == current }.coerceAtLeast(0))
+        }
+        fun chosenServerId(): String =
+            servers.getOrNull(if (servers.size > 1) sb.spAccountServer.selectedItemPosition else 0)?.id.orEmpty()
+
         sb.btnCloseEditorSheet.setOnClickListener { sheet.dismiss() }
 
         sb.btnEditorUploadAvatar.setOnClickListener {
@@ -1392,11 +1423,12 @@ class MainActivity : AppCompatActivity() {
             saving = true
             sb.btnSaveAccount.isEnabled = false
             if (editingAccount == null) {
-                val created = store.createAccount(rawName, rawEmail, selectedAvatar)
+                val created = store.createAccount(rawName, rawEmail, selectedAvatar, chosenServerId())
                 showToast("Akun \"${created.label}\" ditambahkan.")
             } else {
                 val oldAvatar = editingAccount.avatar
                 store.updateAccount(editingAccount.id, rawName, rawEmail, editingAccount.status, selectedAvatar)
+                store.updateAccountServer(editingAccount.id, chosenServerId())
                 if (oldAvatar != selectedAvatar) {
                     AvatarManager.deleteCustomFileIfUnused(this, oldAvatar, store.listAccounts())
                 }
@@ -1618,25 +1650,45 @@ class MainActivity : AppCompatActivity() {
             SessionIsolation.showUnsupportedDialog(this)
             return
         }
-        if (!SshSocksProxy.isConnected()) {
-            showToast("Hubungkan VPS terlebih dahulu sebelum membuka Muse (Mode Anti-Bocor).")
+        if (isConnectingProxy) return
+        val server = store.serverFor(acc)
+        if (!server.isComplete()) {
+            store.setActiveServer(server.id)
+            loadVpsForm()
+            showToast("Lengkapi ${server.displayProfileName()} terlebih dahulu.")
             switchToTab(R.id.nav_connection, animate = true)
             return
         }
         isOpeningBrowser = true
-        showToast("Memverifikasi rute anti-bocor VPS...")
         lifecycleScope.launch {
             try {
+                // Akun hanya boleh lewat server miliknya sendiri.
+                if (!SshSocksProxy.isConnected() || SshSocksProxy.getActiveProfile() != server) {
+                    showToast("Menyambungkan ${server.displayProfileName()}…")
+                    store.setActiveServer(server.id)
+                    loadVpsForm()
+                    isConnectingProxy = true
+                    val result = try {
+                        SshSocksProxy.connect(server)
+                    } finally {
+                        isConnectingProxy = false
+                    }
+                    refreshUi()
+                    if (!result.ok) {
+                        showToast("${result.message} Akun tidak dibuka.")
+                        return@launch
+                    }
+                }
+                showToast("Memverifikasi rute anti-bocor VPS...")
                 val (ready, reason) = SshSocksProxy.ensureStrictReadyForBrowser()
-                if (!ready) {
-                    showToast(reason)
+                if (!ready || SshSocksProxy.getActiveProfile() != server) {
+                    showToast(if (ready) "Server berubah. Akun tidak dibuka." else reason)
                     refreshConnectionUi()
                     return@launch
                 }
                 store.markAccountOpened(acc.id)
                 val useGuidedWizard = signup || acc.status != "ready"
-                val profile = store.loadVpsProfile()
-                val url = if (useGuidedWizard) profile.museSignupUrl else profile.museHomeUrl
+                val url = if (useGuidedWizard) server.museSignupUrl else server.museHomeUrl
                 val intent = Intent(this@MainActivity, MuseBrowserActivity::class.java).apply {
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_ID, acc.id)
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)

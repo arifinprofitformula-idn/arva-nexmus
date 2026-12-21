@@ -75,6 +75,7 @@ object SshSocksProxy {
     private val proxyOverrideActive = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool()
     private val dropListeners = CopyOnWriteArraySet<(String) -> Unit>()
+    private val liveClients = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Socket, Boolean>())
 
     @Volatile
     private var status: ConnectionStatus = ConnectionStatus.UNCHECKED
@@ -92,6 +93,7 @@ object SshSocksProxy {
     fun getActivePort(): Int = activePort
     fun getActiveVpsIp(): String = activeVpsIp
     fun getActiveMode(): String = activeMode
+    fun getActiveProfile(): VpsProfile? = activeProfile
     fun getLastError(): String? = lastError
     fun getLastCheckResult(): IpCheckResult? = lastCheckResult
 
@@ -255,7 +257,9 @@ object SshSocksProxy {
                 // Tujuan sengaja tidak dicatat.
                 Log.w("SshSocksProxy", "Relay percobaan $attempt/$RELAY_ATTEMPTS gagal: ${e.javaClass.simpleName}: ${e.message}")
                 val authRejected = e.message?.contains("password relay") == true
-                if (authRejected || attempt >= RELAY_ATTEMPTS) throw e
+                // Uji awal ke server yang mati tidak perlu diulang; ulangan hanya untuk jalur yang sudah aktif.
+                val unreachable = !running.get() && e is java.io.IOException
+                if (authRejected || unreachable || attempt >= RELAY_ATTEMPTS) throw e
             } finally {
                 relayHandshakes.release()
             }
@@ -368,10 +372,14 @@ object SshSocksProxy {
         proxyOverrideActive.set(false)
         runCatching { serverSocket?.close() }
         serverSocket = null
+        // Terowongan lama tidak boleh dipakai ulang setelah pindah server.
+        for (client in liveClients) runCatching { client.close() }
+        liveClients.clear()
         runCatching { sshSession?.disconnect() }
         sshSession = null
         activeVpsIp = ""
         activeProfile = null
+        lastCheckResult = null
         status = nextStatus
         clearWebViewProxy()
         if (wasRunning && !dropReason.isNullOrBlank()) {
@@ -463,6 +471,7 @@ object SshSocksProxy {
         var localUdp: DatagramSocket? = null
         var upstreamUdp: DatagramSocket? = null
         var awaitingReply = false
+        liveClients.add(client)
         try {
             client.soTimeout = 20000
             client.tcpNoDelay = true
@@ -614,6 +623,7 @@ object SshSocksProxy {
                 client.getOutputStream().write(byteArrayOf(0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
             }
         } finally {
+            liveClients.remove(client)
             runCatching { localUdp?.close() }
             runCatching { upstreamUdp?.close() }
             runCatching { upstreamTcp?.close() }

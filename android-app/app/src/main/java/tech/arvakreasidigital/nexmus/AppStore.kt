@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URI
 import java.util.UUID
 
 data class MuseAccount(
@@ -17,7 +18,8 @@ data class MuseAccount(
     val autoApprove: Boolean = false,
     val usagePercent: Int = -1,
     val usageRemainingText: String = "",
-    val usageCheckedAt: Long = 0L
+    val usageCheckedAt: Long = 0L,
+    val serverId: String = ""
 ) {
     fun recencyTimestamp(): Long = maxOf(lastOpenedAt, createdAt)
 }
@@ -34,7 +36,8 @@ data class VpsProfile(
     val udpPassword: String = "",
     val localPort: Int = 1080,
     val museSignupUrl: String = "https://muse.ai/join",
-    val museHomeUrl: String = "https://muse.ai/"
+    val museHomeUrl: String = "https://muse.ai/",
+    val id: String = ""
 ) {
     fun isComplete(): Boolean {
         if (vpsIp.isBlank()) return false
@@ -52,10 +55,13 @@ data class VpsProfile(
     fun displayProfileName(): String = profileName.trim().ifEmpty { "Profil utama" }
 }
 
+data class ImportResult(val added: List<VpsProfile>, val skipped: Int)
+
 class AppStore(context: Context) {
 
     private val accountsFile = File(context.filesDir, "accounts.json")
-    private val vpsFile = File(context.filesDir, "vps-profile.json")
+    private val legacyVpsFile = File(context.filesDir, "vps-profile.json")
+    private val serversFile = File(context.filesDir, "vps-profiles.json")
 
     fun listAccounts(): List<MuseAccount> {
         if (!accountsFile.exists()) return emptyList()
@@ -77,7 +83,8 @@ class AppStore(context: Context) {
                             autoApprove = o.optBoolean("autoApprove", false),
                             usagePercent = o.optInt("usagePercent", -1),
                             usageRemainingText = o.optString("usageRemainingText", ""),
-                            usageCheckedAt = o.optLong("usageCheckedAt", 0L)
+                            usageCheckedAt = o.optLong("usageCheckedAt", 0L),
+                            serverId = o.optString("serverId", "")
                         )
                     )
                 }
@@ -120,6 +127,7 @@ class AppStore(context: Context) {
                     put("usagePercent", a.usagePercent)
                     put("usageRemainingText", a.usageRemainingText)
                     put("usageCheckedAt", a.usageCheckedAt)
+                    put("serverId", a.serverId)
                 }
             )
         }
@@ -129,7 +137,8 @@ class AppStore(context: Context) {
     fun createAccount(
         rawLabel: String,
         email: String = "",
-        avatar: String = suggestDefaultAvatar()
+        avatar: String = suggestDefaultAvatar(),
+        serverId: String = ""
     ): MuseAccount {
         val current = listAccounts().toMutableList()
         val label = rawLabel.trim().ifEmpty {
@@ -144,7 +153,8 @@ class AppStore(context: Context) {
             status = "draft",
             createdAt = now,
             lastOpenedAt = 0L,
-            avatar = avatar.trim().ifEmpty { AvatarManager.DEFAULT_AVATAR }
+            avatar = avatar.trim().ifEmpty { AvatarManager.DEFAULT_AVATAR },
+            serverId = serverId
         )
         current.add(0, acc)
         saveAccounts(current)
@@ -220,43 +230,192 @@ class AppStore(context: Context) {
         saveAccounts(listAccounts().filterNot { it.id == id })
     }
 
+    fun updateAccountServer(id: String, serverId: String) {
+        saveAccounts(listAccounts().map { if (it.id == id) it.copy(serverId = serverId) else it })
+    }
+
+    // ---------- Daftar server ----------
+
+    fun listServers(): List<VpsProfile> = loadServerState().second
+
+    /** Server yang dipilih di tab Koneksi. */
     fun loadVpsProfile(): VpsProfile {
-        if (!vpsFile.exists()) return VpsProfile()
-        return runCatching {
-            val o = JSONObject(vpsFile.readText(Charsets.UTF_8))
-            VpsProfile(
-                profileName = o.optString("profileName", "Profil utama").ifBlank { "Profil utama" },
-                connectionMode = o.optString("connectionMode", "ssh"),
-                vpsIp = o.optString("vpsIp", ""),
-                sshPort = o.optInt("sshPort", 22),
-                sshUser = o.optString("sshUser", "root"),
-                sshPassword = o.optString("sshPassword", ""),
-                udpPort = o.optInt("udpPort", 10808),
-                udpUser = o.optString("udpUser", "arva"),
-                udpPassword = o.optString("udpPassword", ""),
-                localPort = o.optInt("localPort", 1080),
-                museSignupUrl = o.optString("museSignupUrl", "https://muse.ai/join"),
-                museHomeUrl = o.optString("museHomeUrl", "https://muse.ai/")
-            )
-        }.getOrDefault(VpsProfile())
+        val (activeId, servers) = loadServerState()
+        return servers.firstOrNull { it.id == activeId } ?: servers.first()
+    }
+
+    /** Akun tanpa pilihan server memakai server pertama, bukan server yang kebetulan aktif. */
+    fun serverFor(account: MuseAccount): VpsProfile {
+        val servers = listServers()
+        return servers.firstOrNull { it.id == account.serverId } ?: servers.first()
+    }
+
+    fun setActiveServer(id: String) {
+        val servers = listServers()
+        if (servers.any { it.id == id }) saveServerState(id, servers)
     }
 
     fun saveVpsProfile(profile: VpsProfile) {
-        val o = JSONObject().apply {
-            put("profileName", profile.profileName.trim().ifEmpty { "Profil utama" })
-            put("connectionMode", if (profile.connectionMode == "socks5udp") "socks5udp" else "ssh")
-            put("vpsIp", profile.vpsIp.trim())
-            put("sshPort", profile.sshPort.coerceIn(1, 65535))
-            put("sshUser", profile.sshUser.trim().ifEmpty { "root" })
-            put("sshPassword", profile.sshPassword)
-            put("udpPort", profile.udpPort.coerceIn(1, 65535))
-            put("udpUser", profile.udpUser.trim().ifEmpty { "arva" })
-            put("udpPassword", profile.udpPassword)
-            put("localPort", profile.localPort.coerceIn(1024, 65535))
-            put("museSignupUrl", profile.museSignupUrl.trim().ifEmpty { "https://muse.ai/join" })
-            put("museHomeUrl", profile.museHomeUrl.trim().ifEmpty { "https://muse.ai/" })
+        val (activeId, servers) = loadServerState()
+        val targetId = profile.id.ifEmpty { activeId }
+        saveServerState(activeId, servers.map { if (it.id == targetId) profile.copy(id = targetId) else it })
+    }
+
+    fun addServer(): VpsProfile {
+        val servers = listServers()
+        val created = VpsProfile(profileName = "Server ${servers.size + 1}", id = UUID.randomUUID().toString())
+        saveServerState(created.id, servers + created)
+        return created
+    }
+
+    /** Akun yang memakai server terhapus dipindah ke server pertama yang tersisa. */
+    fun deleteServer(id: String): VpsProfile? {
+        val (activeId, servers) = loadServerState()
+        val remaining = servers.filterNot { it.id == id }
+        if (remaining.isEmpty() || remaining.size == servers.size) return null
+        val replacement = remaining.first()
+        saveAccounts(
+            listAccounts().map {
+                if (serverFor(it).id == id) it.copy(serverId = replacement.id) else it
+            }
+        )
+        saveServerState(if (activeId == id) replacement.id else activeId, remaining)
+        return replacement
+    }
+
+    /** Format sama dengan desktop: IP:Port:User:Pass, Nama|IP:Port|User|Pass, atau socks5://. */
+    fun importSocksServers(rawText: String, prefix: String): ImportResult {
+        val (activeId, current) = loadServerState()
+        val cleanPrefix = prefix.trim().ifEmpty { "IP-Klaster" }
+        val seen = current.filter { it.connectionMode == "socks5udp" }
+            .map { Triple(it.vpsIp, it.udpPort, it.udpUser) }.toMutableSet()
+        val added = mutableListOf<VpsProfile>()
+        var skipped = 0
+        var sequence = current.count { it.vpsIp.isNotBlank() }
+
+        for (line in rawText.lines().map { it.trim() }) {
+            if (line.isEmpty() || line.startsWith("#")) continue
+            var name = ""
+            var host = ""
+            var port = 0
+            var user = ""
+            var password = ""
+            if (Regex("^socks5?://.*", RegexOption.IGNORE_CASE).matches(line)) {
+                runCatching {
+                    val uri = URI(line)
+                    host = uri.host.orEmpty()
+                    port = if (uri.port > 0) uri.port else 1080
+                    val info = uri.userInfo.orEmpty()
+                    user = info.substringBefore(':')
+                    password = info.substringAfter(':', "")
+                }
+            } else if (line.contains('|')) {
+                val parts = line.split('|').map { it.trim() }
+                name = parts[0]
+                val address = parts.getOrElse(1) { "" }
+                host = address.substringBefore(':').trim()
+                port = address.substringAfter(':', "1080").trim().toIntOrNull() ?: 0
+                user = parts.getOrElse(2) { "" }
+                password = parts.getOrElse(3) { "" }
+            } else {
+                val parts = line.split(':', limit = 4)
+                host = parts[0].trim()
+                port = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+                user = parts.getOrElse(2) { "" }.trim()
+                password = parts.getOrElse(3) { "" }.trim()
+            }
+
+            if (host.isEmpty() || host.contains(' ') || port !in 1..65535 || !seen.add(Triple(host, port, user))) {
+                skipped++
+                continue
+            }
+            sequence++
+            added += VpsProfile(
+                profileName = name.ifEmpty { "$cleanPrefix ${sequence.toString().padStart(2, '0')}" },
+                connectionMode = "socks5udp",
+                vpsIp = host,
+                udpPort = port,
+                udpUser = user,
+                udpPassword = password,
+                id = UUID.randomUUID().toString()
+            )
         }
-        vpsFile.writeText(o.toString(2), Charsets.UTF_8)
+
+        if (added.isNotEmpty()) {
+            // Profil kosong bawaan tidak perlu dipertahankan setelah ada server sungguhan.
+            val kept = current.filter { it.vpsIp.isNotBlank() }
+            val all = kept + added
+            saveServerState(if (all.any { it.id == activeId }) activeId else all.first().id, all)
+        }
+        return ImportResult(added, skipped)
+    }
+
+    /** Bagikan server ke semua akun secara berurutan. */
+    fun distributeServers(servers: List<VpsProfile>) {
+        if (servers.isEmpty()) return
+        saveAccounts(listAccounts().mapIndexed { i, a -> a.copy(serverId = servers[i % servers.size].id) })
+    }
+
+    private fun loadServerState(): Pair<String, List<VpsProfile>> {
+        if (serversFile.exists()) {
+            val parsed = runCatching {
+                val root = JSONObject(serversFile.readText(Charsets.UTF_8))
+                val arr = root.getJSONArray("profiles")
+                root.optString("activeId") to List(arr.length()) { profileFromJson(arr.getJSONObject(it)) }
+            }.getOrNull()
+            if (parsed != null && parsed.second.isNotEmpty()) return parsed
+        }
+        // Pertama kali: bawa pengaturan lama menjadi "Profil utama".
+        val legacy = runCatching { profileFromJson(JSONObject(legacyVpsFile.readText(Charsets.UTF_8))) }
+            .getOrDefault(VpsProfile())
+        val first = legacy.copy(id = UUID.randomUUID().toString())
+        saveServerState(first.id, listOf(first))
+        return first.id to listOf(first)
+    }
+
+    private fun saveServerState(activeId: String, servers: List<VpsProfile>) {
+        val arr = JSONArray()
+        for (server in servers) arr.put(profileToJson(server))
+        val root = JSONObject().put("activeId", activeId).put("profiles", arr)
+        val temp = File(serversFile.path + ".tmp")
+        temp.writeText(root.toString(2), Charsets.UTF_8)
+        if (!temp.renameTo(serversFile)) {
+            serversFile.writeText(temp.readText(Charsets.UTF_8), Charsets.UTF_8)
+            temp.delete()
+        }
+    }
+
+    private fun profileFromJson(o: JSONObject) = VpsProfile(
+        profileName = o.optString("profileName", "Profil utama").ifBlank { "Profil utama" },
+        connectionMode = o.optString("connectionMode", "ssh"),
+        vpsIp = o.optString("vpsIp", ""),
+        sshPort = o.optInt("sshPort", 22),
+        sshUser = o.optString("sshUser", "root"),
+        sshPassword = o.optString("sshPassword", ""),
+        udpPort = o.optInt("udpPort", 10808),
+        udpUser = o.optString("udpUser", "arva"),
+        udpPassword = o.optString("udpPassword", ""),
+        localPort = o.optInt("localPort", 1080),
+        museSignupUrl = o.optString("museSignupUrl", "https://muse.ai/join"),
+        museHomeUrl = o.optString("museHomeUrl", "https://muse.ai/"),
+        id = o.optString("id", "")
+    )
+
+    private fun profileToJson(profile: VpsProfile) = JSONObject().apply {
+        put("id", profile.id)
+        put("profileName", profile.profileName.trim().ifEmpty { "Profil utama" })
+        put("connectionMode", if (profile.connectionMode == "socks5udp") "socks5udp" else "ssh")
+        put("vpsIp", profile.vpsIp.trim())
+        put("sshPort", profile.sshPort.coerceIn(1, 65535))
+        put("sshUser", profile.sshUser.trim().ifEmpty { "root" })
+        put("sshPassword", profile.sshPassword)
+        put("udpPort", profile.udpPort.coerceIn(1, 65535))
+        // Proxy tanpa autentikasi harus tetap kosong.
+        put("udpUser", profile.udpUser.trim())
+        put("udpPassword", profile.udpPassword)
+        put("localPort", profile.localPort.coerceIn(1024, 65535))
+        put("museSignupUrl", profile.museSignupUrl.trim().ifEmpty { "https://muse.ai/join" })
+        put("museHomeUrl", profile.museHomeUrl.trim().ifEmpty { "https://muse.ai/" })
     }
 
     /**
@@ -279,7 +438,7 @@ class AppStore(context: Context) {
                 connectionMode = "socks5udp",
                 vpsIp = vpsIp.trim(),
                 udpPort = port.coerceIn(1, 65535),
-                udpUser = username.trim().ifEmpty { "arva" },
+                udpUser = username.trim().ifEmpty { if (newPasswordOrBlank.isEmpty() && prev.udpPassword.isEmpty()) "" else "arva" },
                 udpPassword = if (newPasswordOrBlank.isNotEmpty()) newPasswordOrBlank else prev.udpPassword,
                 localPort = localPort.coerceIn(1024, 65535)
             )
