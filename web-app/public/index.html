@@ -1423,28 +1423,211 @@
           </section>
 
           <section class="page" id="page-admin-products" data-page="admin-products">
-            <div class="dp-heading">
-              <span class="dp-eyebrow">ADMINISTRASI • INVENTARIS</span>
-              <h2>Order Produk &amp; stok akses</h2>
-              <p>Atur cara setiap produk diberikan: akses akun, e-course Nexmus Academy, ebook, atau lisensi tambahan.</p>
+            <div class="dp-heading dp-heading-row">
+              <div>
+                <span class="dp-eyebrow">ADMINISTRASI • INVENTARIS</span>
+                <h2>Order Produk &amp; stok akses</h2>
+                <p>Atur cara setiap produk diberikan: akses akun, e-course Nexmus Academy, ebook, atau lisensi tambahan.</p>
+              </div>
+              <div class="dp-heading-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="dpRefreshAdminBtn" aria-label="Muat ulang data produk dan pesanan">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                    <path d="M21 3v5h-5" />
+                    <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                    <path d="M8 16H3v5" />
+                  </svg>
+                  <span>Muat ulang</span>
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="dpToggleCreateBtn" aria-expanded="false" aria-controls="dpCreateForm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14" class="dp-toggle-plus-v"/></svg>
+                  <span id="dpToggleCreateLabel">Tambah produk</span>
+                </button>
+              </div>
             </div>
+
+            <div class="admin-kpi-grid dp-kpi-grid" id="dpAdminKpis" aria-label="Ringkasan inventaris produk digital"></div>
+
             <div class="dp-admin-layout">
-              <form id="dpCreateForm" class="card dp-admin-form">
-                <h3>Tambah produk</h3>
-                <label>Nama produk<input class="input" name="name" required maxlength="100" placeholder="Contoh: Akun Premium 1 Bulan"></label>
-                <label>Deskripsi<textarea class="input" name="description" required rows="3" placeholder="Jelaskan produk yang diterima pembeli"></textarea></label>
-                <div class="dp-cover-control"><label>Cover image URL<input class="input" name="coverImageUrl" placeholder="https:// atau unggah dari perangkat"></label><label class="dp-cover-upload">Unggah cover<input type="file" data-dp-cover-file accept="image/png,image/jpeg,image/webp"></label><img class="dp-cover-preview" data-dp-cover-preview hidden alt="Pratinjau cover produk"><small data-dp-cover-status>PNG, JPG, atau WebP · maksimal 4 MB</small></div>
-                <label>Kategori deliverable<select class="input" name="category" id="dpCreateCategory"><option value="account">Akses Akun</option><option value="ecourse">E-course · Nexmus Academy</option><option value="ebook">Ebook</option><option value="license">Lisensi tambahan produk</option></select></label>
-                <label class="dp-create-module hidden">Modul Nexmus Academy<select class="input" name="academyModuleId" id="dpCreateModule"></select></label>
-                <label class="dp-create-ebook hidden">Link file atau halaman ebook<input class="input" name="deliverableUrl" type="url" placeholder="https://"></label>
-                <label><span id="dpCreatePriceText">Harga per akses (Rp)</span><input class="input" name="price" required type="number" min="1" step="1" placeholder="150000"></label>
-                <label>Harga coret / harga normal (opsional)<input class="input" name="compareAtPrice" type="number" min="0" step="1" placeholder="300000"></label>
-                <label>Scalev Variant Unique ID<input class="input" name="variantUniqueId" required placeholder="var_xxxxxxxxx"></label>
-                <p class="dp-note">Pastikan harga dan varian ini sudah dikonfigurasi sama di katalog Scalev. Scalev menentukan nominal tagihan aktual.</p>
-                <button class="btn btn-primary" type="submit">Simpan produk</button>
-                <div id="dpAdminMessage" class="dp-message" aria-live="polite"></div>
+              <form id="dpCreateForm" class="card dp-admin-form dp-create-card hidden">
+                <div class="dp-create-head">
+                  <div>
+                    <span class="dp-section-kicker">KATALOG BARU</span>
+                    <h3>Tambah produk digital</h3>
+                    <p>Lengkapi detail deliverable, harga, varian Scalev, dan gambar cover sebelum dipublikasikan ke Member Area.</p>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-xs" id="dpCloseCreateBtn" aria-label="Tutup form tambah produk">Tutup</button>
+                </div>
+
+                <div class="dp-create-grid">
+                  <div class="dp-create-fields">
+                    <div class="dp-form-section">
+                      <span class="dp-form-section-title">Informasi produk</span>
+                      <div class="dp-field-row dp-field-row-2">
+                        <label>
+                          <span>Nama produk <em class="dp-req">*</em></span>
+                          <input class="input" name="name" required maxlength="100" placeholder="Contoh: Akun Premium 1 Bulan">
+                        </label>
+                        <label>
+                          <span>Kategori deliverable <em class="dp-req">*</em></span>
+                          <select class="input" name="category" id="dpCreateCategory">
+                            <option value="account">Akses Akun</option>
+                            <option value="ecourse">E-course · Nexmus Academy</option>
+                            <option value="ebook">Ebook</option>
+                            <option value="license">Lisensi tambahan produk</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <label class="dp-create-module hidden">
+                        <span>Modul Nexmus Academy</span>
+                        <select class="input" name="academyModuleId" id="dpCreateModule"></select>
+                      </label>
+
+                      <label class="dp-create-ebook hidden">
+                        <span>Link file atau halaman ebook</span>
+                        <input class="input" name="deliverableUrl" type="url" placeholder="https://">
+                      </label>
+
+                      <label>
+                        <span>Deskripsi <em class="dp-req">*</em></span>
+                        <textarea class="input" name="description" required rows="3" placeholder="Jelaskan manfaat dan detail yang akan diterima pembeli setelah pembayaran"></textarea>
+                      </label>
+                    </div>
+
+                    <div class="dp-form-section">
+                      <span class="dp-form-section-title">Harga &amp; integrasi Scalev</span>
+                      <div class="dp-field-row dp-field-row-3">
+                        <label>
+                          <span><span id="dpCreatePriceText">Harga per akses (Rp)</span> <em class="dp-req">*</em></span>
+                          <input class="input" name="price" required type="number" min="1" step="1" placeholder="150000">
+                        </label>
+                        <label>
+                          <span>Harga coret (opsional)</span>
+                          <input class="input" name="compareAtPrice" type="number" min="0" step="1" placeholder="300000">
+                        </label>
+                        <label>
+                          <span>Scalev Variant Unique ID <em class="dp-req">*</em></span>
+                          <input class="input" name="variantUniqueId" required placeholder="variant_xxxxxxxxx">
+                        </label>
+                      </div>
+                      <p class="dp-note">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                        <span>Pastikan harga dan Variant Unique ID sama dengan katalog Scalev. Scalev menentukan nominal tagihan aktual saat checkout.</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="dp-cover-panel">
+                    <span class="dp-form-section-title">Cover produk</span>
+                    <div class="dp-cover-stage" data-dp-cover-stage>
+                      <img class="dp-cover-stage-img" data-dp-cover-preview hidden alt="Pratinjau cover produk">
+                      <div class="dp-cover-stage-empty" data-dp-cover-empty>
+                        <div class="dp-cover-stage-icon" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="m21 15-4.5-4.5L7 19"/></svg>
+                        </div>
+                        <strong>Pratinjau Cover 16:9</strong>
+                        <span>Unggah gambar atau tempel URL cover di bawah</span>
+                      </div>
+                    </div>
+
+                    <div class="dp-cover-input-group">
+                      <label class="dp-cover-url-field">
+                        <span>Cover image URL (opsional)</span>
+                        <input class="input" name="coverImageUrl" placeholder="https:// atau unggah dari perangkat">
+                      </label>
+                      <div class="dp-cover-actions">
+                        <label class="btn btn-secondary btn-sm dp-cover-upload-btn">
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                          <span>Unggah cover</span>
+                          <input type="file" data-dp-cover-file accept="image/png,image/jpeg,image/webp">
+                        </label>
+                        <button type="button" class="btn btn-ghost btn-sm hidden" data-dp-cover-clear>Hapus</button>
+                      </div>
+                      <small class="dp-cover-hint" data-dp-cover-status>PNG, JPG, atau WebP · maksimal 4 MB</small>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="dp-create-footer">
+                  <div id="dpAdminMessage" class="dp-message" aria-live="polite"></div>
+                  <div class="dp-create-footer-actions">
+                    <button class="btn btn-secondary" type="reset" id="dpCreateResetBtn">Reset form</button>
+                    <button class="btn btn-primary" type="submit">Simpan produk</button>
+                  </div>
+                </div>
               </form>
-              <div class="dp-admin-main"><div id="dpAdminProducts" class="dp-admin-products"></div><section class="card dp-orders-card"><h3>Pesanan produk</h3><div id="dpAdminOrders"></div></section></div>
+
+              <div id="dpAdminToast" class="dp-admin-banner hidden" aria-live="polite"></div>
+
+              <div class="dp-admin-tabs-wrap">
+                <nav class="dp-tabs dp-admin-tabs" role="tablist" aria-label="Bagian inventaris produk digital">
+                  <button type="button" class="dp-tab active" role="tab" aria-selected="true" data-dp-admin-tab="catalog">
+                    <span>Katalog &amp; Stok</span>
+                    <span class="dp-tab-count" id="dpTabCatalogCount">0</span>
+                  </button>
+                  <button type="button" class="dp-tab" role="tab" aria-selected="false" data-dp-admin-tab="orders">
+                    <span>Pesanan Produk</span>
+                    <span class="dp-tab-count" id="dpTabOrdersCount">0</span>
+                  </button>
+                </nav>
+              </div>
+
+              <div id="dpAdminCatalogPanel" class="dp-admin-panel">
+                <div class="card dp-toolbar-card">
+                  <div class="dp-toolbar">
+                    <div class="search-field dp-search-field">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                      </svg>
+                      <input type="search" id="dpAdminSearch" class="input search-input" placeholder="Cari nama produk, deskripsi, atau Variant Scalev…" aria-label="Cari produk digital">
+                    </div>
+                    <select id="dpAdminFilterCategory" class="input select" aria-label="Filter kategori produk">
+                      <option value="all">Semua kategori</option>
+                      <option value="account">Akses Akun</option>
+                      <option value="ecourse">E-course · Nexmus Academy</option>
+                      <option value="ebook">Ebook</option>
+                      <option value="license">Lisensi tambahan</option>
+                    </select>
+                    <select id="dpAdminFilterState" class="input select" aria-label="Filter status produk">
+                      <option value="all">Semua status</option>
+                      <option value="active">Produk aktif</option>
+                      <option value="inactive">Nonaktif</option>
+                      <option value="low_stock">Stok habis</option>
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-sm hidden" id="dpAdminFilterReset">Atur ulang</button>
+                  </div>
+                </div>
+                <div id="dpAdminProducts" class="dp-admin-products"></div>
+              </div>
+
+              <div id="dpAdminOrdersPanel" class="dp-admin-panel hidden">
+                <section class="card dp-orders-card">
+                  <div class="dp-orders-head">
+                    <div>
+                      <h3>Pesanan produk digital</h3>
+                      <p class="card-desc">Pantau pembayaran dan kelola pelepasan stok cadangan untuk pesanan yang kedaluwarsa.</p>
+                    </div>
+                    <div class="dp-orders-filters">
+                      <div class="search-field dp-search-field">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <circle cx="11" cy="11" r="8" />
+                          <path d="m21 21-4.3-4.3" />
+                        </svg>
+                        <input type="search" id="dpAdminOrderSearch" class="input search-input" placeholder="Cari email pembeli atau produk…" aria-label="Cari pesanan produk digital">
+                      </div>
+                      <select id="dpAdminOrderStatus" class="input select" aria-label="Filter status pesanan">
+                        <option value="all">Semua status</option>
+                        <option value="paid">Lunas</option>
+                        <option value="pending_payment">Menunggu pembayaran</option>
+                        <option value="released">Stok dilepas</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div id="dpAdminOrders"></div>
+                </section>
+              </div>
             </div>
           </section>
 
