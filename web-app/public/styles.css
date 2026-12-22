@@ -4191,12 +4191,208 @@ body.no-scroll {
 
 .plan-price {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
+}
+
+.plan-sub {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.plan-card-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-addon-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 223, 176, 0.14);
+  color: #087e6c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+[data-theme="dark"] .plan-addon-pill {
+  color: #00dfb0;
+}
+
+.portal-tile.emerald {
+  background: rgba(0, 223, 176, 0.14);
+  color: #087e6c;
+}
+
+[data-theme="dark"] .portal-tile.emerald {
+  color: #00dfb0;
+}
+
+.buy-license-split {
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 0.95fr);
+}
+
+.buy-license-card {
+  gap: 16px;
+}
+
+.buy-card-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.buy-card-head .card-desc {
+  margin-top: 3px;
+}
+
+.buy-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.buy-plan-grid .plan-card {
+  padding: 15px;
+  gap: 8px;
+}
+
+.buy-option-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.buy-option-bar strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.buy-option-bar small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.buy-android-target {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.buy-android-eligible {
+  display: grid;
+  gap: 8px;
+}
+
+.buy-android-label {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.buy-android-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.buy-android-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.buy-android-empty p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.buy-summary-card {
+  gap: 14px;
+}
+
+.buy-summary-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
+.buy-summary-box {
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 4px;
+}
+
+.buy-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.buy-summary-row span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.buy-summary-devices {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.buy-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.buy-total-row small {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.buy-payment-caption {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 960px) {
+  .buy-license-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .buy-plan-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .qty-pills {

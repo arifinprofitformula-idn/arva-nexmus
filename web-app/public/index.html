@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=38" />
+    <link rel="stylesheet" href="/styles.css?v=39" />
     <link rel="stylesheet" href="/affiliate.css?v=30" />
     <link rel="stylesheet" href="/admin-affiliate.css?v=31" />
     <link rel="stylesheet" href="/academy.css?v=36" />
@@ -1202,19 +1202,19 @@
               </div>
 
               <!-- TAB 1: PILIH PAKET -->
-              <div id="buyTabPlans" class="portal-split">
-                <article class="card portal-stack" style="gap:18px;">
-                  <div>
-                    <h2 style="margin:0; font-family:var(--font-display); font-size:20px;">Pilih perangkat</h2>
-                    <p class="card-desc" style="margin-top:4px;">Lisensi seumur hidup · Sekali bayar per lisensi tanpa langganan bulanan</p>
+              <div id="buyTabPlans" class="portal-split buy-license-split">
+                <article class="card portal-stack buy-license-card">
+                  <div class="buy-card-head">
+                    <h2>Pilih perangkat</h2>
+                    <p class="card-desc">Lisensi seumur hidup · Sekali bayar tanpa langganan</p>
                   </div>
 
-                  <!-- Equal Full-Price Plan Cards -->
-                  <div class="portal-duo" role="group" aria-label="Pilihan paket perangkat">
+                  <!-- 3 Clean Plan Cards: Windows | Windows + Android | Android (Add-on) -->
+                  <div class="buy-plan-grid" role="group" aria-label="Pilihan paket perangkat">
                     <button type="button" class="plan-card" id="planCardDesktop" data-select-plan="desktop" aria-pressed="true">
                       <div class="plan-card-head">
                         <span class="portal-tile blue">
-                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="2" y="3" width="20" height="14" rx="2" />
                             <path d="M8 21h8M12 17v4" />
                           </svg>
@@ -1223,13 +1223,13 @@
                       </div>
                       <h3>Windows</h3>
                       <div class="plan-price" id="planPriceDesktop">Rp 149.000</div>
-                      <small style="color:var(--text-secondary);">1 PC Windows · Lifetime · Termasuk Nexmus Academy</small>
+                      <small class="plan-sub">1 PC Windows · Lifetime</small>
                     </button>
 
                     <button type="button" class="plan-card" id="planCardBundle" data-select-plan="bundle" aria-pressed="false">
                       <div class="plan-card-head">
                         <span class="portal-tile green">
-                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="2" y="3" width="14" height="11" rx="2" />
                             <rect x="14" y="9" width="8" height="12" rx="1.5" />
                           </svg>
@@ -1238,15 +1238,33 @@
                       </div>
                       <h3>Windows + Android</h3>
                       <div class="plan-price" id="planPriceBundle">Rp 199.000</div>
-                      <small style="color:var(--text-secondary);">1 PC Windows + 1 HP Android · Lifetime · 2 slot perangkat</small>
+                      <small class="plan-sub">1 PC + 1 HP Android · 2 slot</small>
+                    </button>
+
+                    <button type="button" class="plan-card" id="planCardAndroid" data-select-plan="android" aria-pressed="false">
+                      <div class="plan-card-head">
+                        <span class="portal-tile emerald">
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="6" y="2" width="12" height="20" rx="2" />
+                            <path d="M12 18h.01" />
+                          </svg>
+                        </span>
+                        <div class="plan-card-head-right">
+                          <span class="plan-addon-pill">Add-on</span>
+                          <span class="plan-radio" aria-hidden="true"></span>
+                        </div>
+                      </div>
+                      <h3>Tambah Android</h3>
+                      <div class="plan-price" id="planPriceAndroid">+Rp 50.000</div>
+                      <small class="plan-sub">+1 HP Android untuk lisensi Windows</small>
                     </button>
                   </div>
 
-                  <!-- Quantity Selector (1, 2, 3, 5) -->
-                  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding-top:6px; border-top:1px solid var(--border);">
+                  <!-- Quantity Selector (for Windows / Windows + Android) -->
+                  <div class="buy-option-bar" id="buyQtyRow">
                     <div>
-                      <strong style="display:block; font-size:14px;">Jumlah lisensi</strong>
-                      <small style="color:var(--text-secondary);">Pilih jumlah lisensi yang dibutuhkan</small>
+                      <strong>Jumlah lisensi</strong>
+                      <small>Pilih jumlah lisensi yang dibutuhkan</small>
                     </div>
                     <div class="qty-pills" id="buyQtyPills" role="group" aria-label="Jumlah lisensi">
                       <button type="button" class="qty-pill-btn" data-buy-qty="1" aria-pressed="true">1</button>
@@ -1256,37 +1274,44 @@
                     </div>
                   </div>
 
-                  <!-- Collapsible Academy Topics Preview -->
-                  <details style="padding-top:6px; border-top:1px solid var(--border);">
-                    <summary style="cursor:pointer; font-weight:600; font-size:13.5px; color:var(--text-primary);">Lihat 7 topik Nexmus Academy yang termasuk</summary>
-                    <p style="margin:8px 0 8px; font-size:12.5px; color:var(--text-secondary);">Ketersediaan masing-masing materi dapat dilihat di halaman Nexmus Academy.</p>
-                    <ol id="buyBonusPreviewList" style="margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--text-secondary);"></ol>
-                  </details>
+                  <!-- Target Windows License Selector (for Tambah Android) -->
+                  <div class="buy-android-target hidden" id="buyAndroidTargetRow">
+                    <div id="buyAndroidEligibleWrap" class="buy-android-eligible">
+                      <label class="buy-android-label" for="buyAndroidLicenseSelect">
+                        <span>Lisensi Windows tujuan</span>
+                        <select id="buyAndroidLicenseSelect" class="input select"></select>
+                      </label>
+                      <small class="buy-android-hint">Kunci lisensi lama dan perangkat Windows Anda tetap aktif. Akses Android langsung terbuka setelah pembayaran.</small>
+                    </div>
+                    <div id="buyAndroidEmptyWrap" class="buy-android-empty hidden">
+                      <p id="buyAndroidEmptyText">Tambah Android memerlukan lisensi Windows aktif.</p>
+                      <button type="button" class="btn btn-secondary btn-sm" id="btnSwitchToBundle">Pilih Windows + Android</button>
+                    </div>
+                  </div>
                 </article>
 
-                <!-- Right Column: Order Summary -->
-                <aside class="card portal-stack" style="gap:16px;">
-                  <h2 style="margin:0; font-family:var(--font-display); font-size:18px;">Rincian pesanan</h2>
+                <!-- Right Column: Compact Order Summary -->
+                <aside class="card portal-stack buy-summary-card">
+                  <h2 class="buy-summary-title">Rincian pesanan</h2>
 
-                  <div style="padding:14px; border-radius:12px; background:var(--surface-muted); border:1px solid var(--border);">
-                    <strong id="buySummaryPlanName" style="display:block; font-size:15px;">Windows</strong>
-                    <div id="buySummaryCalc" style="font-size:13px; color:var(--text-secondary); margin-top:4px;">1 × Rp 149.000</div>
-                    <div id="buySummaryDevices" style="font-size:12.5px; color:var(--text-secondary); margin-top:4px;">1 PC Windows</div>
+                  <div class="buy-summary-box">
+                    <div class="buy-summary-row">
+                      <strong id="buySummaryPlanName">Windows</strong>
+                      <span id="buySummaryCalc" class="portal-num">1 × Rp 149.000</span>
+                    </div>
+                    <div id="buySummaryDevices" class="buy-summary-devices">1 PC Windows</div>
                   </div>
 
-                  <div>
-                    <small style="color:var(--text-secondary); display:block;">Subtotal lisensi</small>
+                  <div class="buy-total-row">
+                    <small>Total</small>
                     <div class="summary-price-big" id="orderTotalDisplay">Rp 149.000</div>
-                    <p style="margin:6px 0 0; font-size:12.5px; color:var(--text-secondary);" id="buySummaryNote">
-                      Pembayaran otomatis (QRIS / Virtual Account) atau transfer sesuai metode aktif di halaman checkout.
-                    </p>
                   </div>
 
-                  <button type="button" class="btn btn-primary btn-block" id="btnCreateOrder" style="min-height:46px;">
+                  <button type="button" class="btn btn-primary btn-block" id="btnCreateOrder" style="min-height:44px;">
                     Tinjau pesanan &rarr;
                   </button>
 
-                  <div id="orderPaymentInfoBox" style="font-size:12.5px; line-height:1.55;"></div>
+                  <div id="orderPaymentInfoBox" class="buy-payment-caption"></div>
                 </aside>
               </div>
 
@@ -2147,7 +2172,7 @@
 
     <script src="/qr.js"></script>
     <script src="/app.js?v=38"></script>
-    <script src="/portal.js?v=44"></script>
+    <script src="/portal.js?v=45"></script>
     <script src="/academy.js?v=39"></script>
     <script src="/admin-portal.js?v=34"></script>
     <script src="/affiliate.js?v=34"></script>

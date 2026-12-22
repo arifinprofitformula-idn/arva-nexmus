@@ -13,8 +13,9 @@
     revealedKeys: {},
     // Beli Lisensi
     buyTab: "plans",
-    buyPlan: "desktop", // "desktop" | "bundle"
+    buyPlan: "desktop", // "desktop" | "bundle" | "android"
     buyQty: 1,
+    buyAndroidLicenseId: "",
     submittingOrder: false,
     // Nexmus Academy
     activeBonusId: null,
@@ -152,6 +153,21 @@
     $("buyTabHistory")?.classList.toggle("hidden", portalState.buyTab !== "history");
   }
 
+  function getEligibleAndroidLicenses() {
+    const lics = portalState.dashboard?.licenses || [];
+    return lics.filter((l) => l.active && l.includeAndroid === false);
+  }
+
+  function findOpenAndroidUpgradeOrder(licId) {
+    const orders = portalState.dashboard?.orders || [];
+    return orders.find(
+      (o) =>
+        o.orderType === "android_upgrade" &&
+        o.targetLicenseId === licId &&
+        ["pending_payment", "awaiting_verification", "needs_followup"].includes(o.status)
+    );
+  }
+
   function updateOrderCalculator() {
     const cat = portalState.dashboard?.catalog || { baseLicensePrice: 149000, androidAddonPrice: 50000 };
     const base = Number(cat.baseLicensePrice || 149000);
@@ -160,27 +176,95 @@
 
     if ($("planPriceDesktop")) $("planPriceDesktop").textContent = formatIdr(base);
     if ($("planPriceBundle")) $("planPriceBundle").textContent = formatIdr(bundle);
+    if ($("planPriceAndroid")) $("planPriceAndroid").textContent = `+${formatIdr(addon)}`;
 
-    const isBundle = portalState.buyPlan === "bundle";
-    const unit = isBundle ? bundle : base;
+    const plan = ["desktop", "bundle", "android"].includes(portalState.buyPlan) ? portalState.buyPlan : "desktop";
+    const isAndroid = plan === "android";
+    const isBundle = plan === "bundle";
     const qty = [1, 2, 3, 5].includes(portalState.buyQty) ? portalState.buyQty : 1;
-    const subtotal = unit * qty;
 
-    $("planCardDesktop")?.setAttribute("aria-pressed", String(!isBundle));
+    $("planCardDesktop")?.setAttribute("aria-pressed", String(plan === "desktop"));
     $("planCardBundle")?.setAttribute("aria-pressed", String(isBundle));
+    $("planCardAndroid")?.setAttribute("aria-pressed", String(isAndroid));
 
     document.querySelectorAll("[data-buy-qty]").forEach((btn) => {
       btn.setAttribute("aria-pressed", String(Number(btn.dataset.buyQty) === qty));
     });
 
+    $("buyQtyRow")?.classList.toggle("hidden", isAndroid);
+    $("buyAndroidTargetRow")?.classList.toggle("hidden", !isAndroid);
+
+    const ctaBtn = $("btnCreateOrder");
+
+    if (isAndroid) {
+      const eligible = getEligibleAndroidLicenses();
+      const allActive = (portalState.dashboard?.licenses || []).filter((l) => l.active);
+      const hasEligible = eligible.length > 0;
+
+      $("buyAndroidEligibleWrap")?.classList.toggle("hidden", !hasEligible);
+      $("buyAndroidEmptyWrap")?.classList.toggle("hidden", hasEligible);
+
+      if (hasEligible) {
+        if (!eligible.some((l) => l.id === portalState.buyAndroidLicenseId)) {
+          portalState.buyAndroidLicenseId = eligible[0].id;
+        }
+        const sel = $("buyAndroidLicenseSelect");
+        if (sel) {
+          sel.innerHTML = eligible
+            .map((l, idx) => {
+              const openOrd = findOpenAndroidUpgradeOrder(l.id);
+              const tag = openOrd ? " · Tagihan terbuka" : "";
+              return `<option value="${esc(l.id)}" ${l.id === portalState.buyAndroidLicenseId ? "selected" : ""}>Lisensi #${idx + 1} (${esc(maskLicenseKey(l.key))}) · Windows${tag}</option>`;
+            })
+            .join("");
+        }
+        const selectedLic = eligible.find((l) => l.id === portalState.buyAndroidLicenseId) || eligible[0];
+        const openOrd = selectedLic ? findOpenAndroidUpgradeOrder(selectedLic.id) : null;
+
+        if ($("buySummaryPlanName")) $("buySummaryPlanName").textContent = "Tambah Android (Add-on)";
+        if ($("buySummaryCalc")) $("buySummaryCalc").textContent = `1 × ${formatIdr(addon)}`;
+        if ($("buySummaryDevices")) {
+          $("buySummaryDevices").textContent = `+1 HP Android pada lisensi ${maskLicenseKey(selectedLic.key)}`;
+        }
+        if ($("orderTotalDisplay")) $("orderTotalDisplay").textContent = formatIdr(addon);
+        if (ctaBtn && !portalState.submittingOrder) {
+          ctaBtn.disabled = false;
+          ctaBtn.textContent = openOrd ? "Lanjutkan pembayaran QRIS →" : "Bayar via QRIS →";
+        }
+      } else {
+        const emptyText = $("buyAndroidEmptyText");
+        if (emptyText) {
+          emptyText.textContent = allActive.length
+            ? "Semua lisensi aktif Anda sudah mendukung Android. Pilih Windows + Android jika ingin menambah paket baru."
+            : "Tambah Android memerlukan lisensi Windows aktif. Pilih paket Windows + Android untuk langsung mendapatkan keduanya.";
+        }
+        if ($("buySummaryPlanName")) $("buySummaryPlanName").textContent = "Tambah Android (Add-on)";
+        if ($("buySummaryCalc")) $("buySummaryCalc").textContent = `1 × ${formatIdr(addon)}`;
+        if ($("buySummaryDevices")) $("buySummaryDevices").textContent = "Memerlukan lisensi Windows aktif";
+        if ($("orderTotalDisplay")) $("orderTotalDisplay").textContent = formatIdr(addon);
+        if (ctaBtn && !portalState.submittingOrder) {
+          ctaBtn.disabled = true;
+          ctaBtn.textContent = allActive.length ? "Semua lisensi sudah Android" : "Lisensi Windows diperlukan";
+        }
+      }
+      return;
+    }
+
+    const unit = isBundle ? bundle : base;
+    const subtotal = unit * qty;
+
     if ($("buySummaryPlanName")) $("buySummaryPlanName").textContent = isBundle ? "Windows + Android" : "Windows";
     if ($("buySummaryCalc")) $("buySummaryCalc").textContent = `${qty} × ${formatIdr(unit)}`;
     if ($("buySummaryDevices")) {
       $("buySummaryDevices").textContent = isBundle
-        ? `${qty} PC Windows + ${qty} HP Android (${qty * 2} slot perangkat)`
-        : `${qty} PC Windows (${qty} slot perangkat)`;
+        ? `${qty} PC Windows + ${qty} HP Android (${qty * 2} slot)`
+        : `${qty} PC Windows (${qty} slot)`;
     }
     if ($("orderTotalDisplay")) $("orderTotalDisplay").textContent = formatIdr(subtotal);
+    if (ctaBtn && !portalState.submittingOrder) {
+      ctaBtn.disabled = false;
+      ctaBtn.textContent = "Tinjau pesanan →";
+    }
   }
 
   function renderOrdersHtml(orders, pay) {
@@ -699,26 +783,16 @@
     if (!box) return;
     const bankName = String(pay?.bankName || "").trim();
     const accNum = String(pay?.accountNumber || "").trim();
-    const holder = String(pay?.accountHolder || "").trim();
     const hasValidBank = Boolean(bankName && accNum && accNum !== "—" && accNum !== "-");
     const waNum = String(pay?.whatsappNumber || "").replace(/[^0-9]/g, "");
 
-    if (hasValidBank) {
-      box.innerHTML = `
-        <div style="padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px solid var(--border);">
-          <strong style="display:block; margin-bottom:4px;">Metode pembayaran tersedia</strong>
-          <div>QRIS / Virtual Account (otomatis) atau transfer <strong>${esc(bankName)}</strong> · <code>${esc(accNum)}</code>${holder ? ` (a.n. ${esc(holder)})` : ""}</div>
-        </div>`;
-    } else {
-      box.innerHTML = `
-        <div style="padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px solid var(--border); color:var(--text-secondary);">
-          Metode pembayaran otomatis (QRIS / Virtual Account / E-Wallet) ditampilkan langsung di halaman checkout resmi.${
-            waNum
-              ? ` Butuh bantuan? <a href="https://wa.me/${waNum}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); font-weight:600;">Hubungi admin</a>.`
-              : ""
-          }
-        </div>`;
-    }
+    box.innerHTML = hasValidBank
+      ? `Pembayaran via <strong>QRIS / Virtual Account</strong> (otomatis) atau transfer <strong>${esc(bankName)}</strong>.`
+      : `Pembayaran otomatis via <strong>QRIS / Virtual Account</strong> di halaman checkout.${
+          waNum
+            ? ` <a href="https://wa.me/${waNum}" target="_blank" rel="noopener noreferrer" style="color:var(--primary); font-weight:600;">Bantuan</a>`
+            : ""
+        }`;
   }
 
   /* =====================================================================
@@ -2264,9 +2338,20 @@
     // Plan cards
     document.querySelectorAll("[data-select-plan]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        portalState.buyPlan = btn.dataset.selectPlan === "bundle" ? "bundle" : "desktop";
+        const next = btn.dataset.selectPlan;
+        portalState.buyPlan = ["desktop", "bundle", "android"].includes(next) ? next : "desktop";
         updateOrderCalculator();
       });
+    });
+
+    $("buyAndroidLicenseSelect")?.addEventListener("change", (e) => {
+      portalState.buyAndroidLicenseId = e.target.value || "";
+      updateOrderCalculator();
+    });
+
+    $("btnSwitchToBundle")?.addEventListener("click", () => {
+      portalState.buyPlan = "bundle";
+      updateOrderCalculator();
     });
 
     // Qty pills
@@ -2278,10 +2363,37 @@
     });
 
     // Review / Checkout CTA with double-click guard
-    $("btnCreateOrder")?.addEventListener("click", () => {
+    $("btnCreateOrder")?.addEventListener("click", async () => {
       if (portalState.submittingOrder) return;
-      portalState.submittingOrder = true;
       const btn = $("btnCreateOrder");
+
+      if (portalState.buyPlan === "android") {
+        const licId = portalState.buyAndroidLicenseId || getEligibleAndroidLicenses()[0]?.id;
+        if (!licId) {
+          notify("Pilih lisensi Windows aktif yang ingin ditambah akses Android.", "error");
+          return;
+        }
+        portalState.submittingOrder = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Membuat tagihan QRIS…";
+        }
+        try {
+          const res = await apiJson(`/api/member/licenses/${encodeURIComponent(licId)}/upgrade-android`, {
+            method: "POST",
+            body: JSON.stringify({}),
+          });
+          notify(res.existing ? "Mengarahkan ke tagihan upgrade…" : "Mengarahkan ke pembayaran QRIS…");
+          window.location.href = res.paymentUrl || `/payment/${encodeURIComponent(res.order.orderCode)}`;
+        } catch (err) {
+          notify(err.message, "error");
+          portalState.submittingOrder = false;
+          updateOrderCalculator();
+        }
+        return;
+      }
+
+      portalState.submittingOrder = true;
       if (btn) {
         btn.disabled = true;
         btn.textContent = "Membuka halaman checkout…";
