@@ -574,6 +574,13 @@ ipcMain.handle("license:deactivate", async () => {
 
 // ==================== APP & PROXY IPC ====================
 
+function listAccountsWithChromeMeta() {
+  return accounts.listAccounts().map((a) => ({
+    ...a,
+    chromeProfileSaved: chromeLauncher.hasSavedProfile(a.id),
+  }));
+}
+
 ipcMain.handle("app:getState", async () => {
   const profile = proxy.loadProfile();
   return {
@@ -581,7 +588,7 @@ ipcMain.handle("app:getState", async () => {
     profile,
     proxyOn: proxy.isConnected(),
     proxyError: proxy.getLastError(),
-    accounts: accounts.listAccounts(),
+    accounts: listAccountsWithChromeMeta(),
     museWindowsOpen: museWindow.listOpenAccountIds(),
     busyAccountIds: musepoolEngine.getBusyAccountIds(),
     chromeSessions: chromeLauncher.getSnapshot(),
@@ -733,7 +740,7 @@ ipcMain.handle("cleanup:prune", async () => {
 
 // ==================== ACCOUNTS & ISOLATED MUSE WINDOWS ====================
 
-ipcMain.handle("accounts:list", () => accounts.listAccounts());
+ipcMain.handle("accounts:list", () => listAccountsWithChromeMeta());
 
 ipcMain.handle("accounts:create", (_e, label) => {
   const blocked = requireLicense();
@@ -746,7 +753,7 @@ ipcMain.handle("accounts:update", (_e, id, patch) => {
   const updated = accounts.updateAccount(id, patch);
   if (!updated) return { ok: false, message: "Akun tidak ditemukan." };
   broadcastAccountsChanged({ accountId: id, updated: true });
-  return { ok: true, account: updated, accounts: accounts.listAccounts() };
+  return { ok: true, account: updated, accounts: listAccountsWithChromeMeta() };
 });
 
 ipcMain.handle("accounts:delete", async (_e, id) => {
@@ -782,7 +789,20 @@ ipcMain.handle("accounts:probeUsage", async (_e, accountId, opts = {}) => {
   }
   return {
     ...res,
-    accounts: accounts.listAccounts(),
+    accounts: listAccountsWithChromeMeta(),
+  };
+});
+
+ipcMain.handle("accounts:probeReferral", async (_e, accountId, opts = {}) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const res = await musepoolEngine.probeAccountReferral(accountId, opts);
+  if (res?.ok) {
+    broadcastAccountsChanged({ accountId, referralProbed: true });
+  }
+  return {
+    ...res,
+    accounts: listAccountsWithChromeMeta(),
   };
 });
 
@@ -878,14 +898,169 @@ ipcMain.handle("muse:openSignup", async (_e, id) => openMuseForAccount(id, "sign
 ipcMain.handle("muse:openAccount", async (_e, id) => openMuseForAccount(id, "home"));
 
 // ==================== CHROME LAUNCHER (profil Chrome terkunci per akun) ====================
-async function openChromeForAccount(accountId) {
+async function openChromeForAccount(accountId, options = {}) {
   const blocked = requireLicense();
   if (blocked) return blocked;
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
-  const res = await chromeLauncher.open(account, () => prepareChromeLaunch(account));
+  const res = await chromeLauncher.open(account, () => prepareChromeLaunch(account), options);
   broadcastAccountsChanged({ chromeChanged: true, accountId });
+  if (res?.ok && !options?.initialUrl && !account.referralCode) {
+    // Deteksi referral otomatis ringan setelah halaman Muse selesai termuat di Chrome
+    setTimeout(() => {
+      if (!chromeLauncher.isActive(accountId)) return;
+      void musepoolEngine.probeAccountReferral(accountId, { force: false }).then((r) => {
+        if (r?.ok && (r.referralInfo?.code || r.referralInfo?.link)) {
+          broadcastAccountsChanged({ accountId, referralProbed: true });
+        }
+      }).catch(() => {});
+    }, 6500);
+  }
   return res;
+}
+
+function resolveAccountVpsKey(account, vpsProfiles, activeGlobalId, globalProfile) {
+  const profId = account?.vpsProfileId || "";
+  if (profId) {
+    const prof = (vpsProfiles || []).find((p) => p.id === profId);
+    return {
+      key: prof?.vpsIp ? `ip:${prof.vpsIp}` : `prof:${profId}`,
+      label: prof ? `${prof.name} (${prof.vpsIp || "tanpa IP"})` : `Profil VPS ${profId}`,
+    };
+  }
+  const activeProf = (vpsProfiles || []).find((p) => p.id === activeGlobalId);
+  const ip = activeProf?.vpsIp || globalProfile?.vpsIp || "";
+  return {
+    key: ip ? `ip:${ip}` : "global-default",
+    label: activeProf ? `${activeProf.name} (${ip || "default"})` : (ip ? `VPS Utama (${ip})` : "VPS Utama"),
+  };
+}
+
+async function openMuseInviteInChrome(payload = {}) {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+
+  const targetAccountId = String(payload.targetAccountId || "").trim();
+  const sourceAccountId = String(payload.sourceAccountId || "").trim();
+  const externalLabel = String(payload.externalLabel || "").trim().slice(0, 60);
+  let rawUrl = String(payload.inviteUrl || "").trim();
+  const ignoreSameIpWarning = Boolean(payload.ignoreSameIpWarning);
+
+  if (!targetAccountId) return { ok: false, message: "Pilih akun tujuan terlebih dahulu." };
+  if (sourceAccountId && sourceAccountId === targetAccountId) {
+    return { ok: false, message: "Akun asal dan akun tujuan tidak boleh sama." };
+  }
+
+  const allAccounts = accounts.listAccounts();
+  const targetAcc = allAccounts.find((a) => a.id === targetAccountId);
+  if (!targetAcc) return { ok: false, message: "Akun tujuan tidak ditemukan." };
+  const sourceAcc = sourceAccountId ? allAccounts.find((a) => a.id === sourceAccountId) : null;
+
+  // Cek apakah kedua akun sudah tercatat saling terhubung di Jaringan Muse
+  if (sourceAcc) {
+    const targetHasSource = (Array.isArray(targetAcc.museConnections) ? targetAcc.museConnections : []).some(
+      (c) => c.peerAccountId === sourceAcc.id
+    );
+    const sourceHasTarget = (Array.isArray(sourceAcc.museConnections) ? sourceAcc.museConnections : []).some(
+      (c) => c.peerAccountId === targetAcc.id
+    );
+    if (targetHasSource || sourceHasTarget) {
+      return {
+        ok: false,
+        code: "ALREADY_CONNECTED",
+        message: `"${sourceAcc.label}" dan "${targetAcc.label}" sudah saling terhubung di Jaringan Muse. Putuskan catatan koneksi dulu jika jaringan di Muse sudah terputus.`,
+      };
+    }
+  }
+
+  // Pre-flight check: deteksi apakah akun asal dan tujuan memakai server/IP VPS yang sama
+  if (sourceAcc && !ignoreSameIpWarning) {
+    const vpsProfiles = proxy.listVpsProfiles();
+    const activeGlobalId = proxy.getActiveVpsProfileId();
+    const globalProfile = proxy.loadProfile();
+    const srcVps = resolveAccountVpsKey(sourceAcc, vpsProfiles, activeGlobalId, globalProfile);
+    const dstVps = resolveAccountVpsKey(targetAcc, vpsProfiles, activeGlobalId, globalProfile);
+    const snaps = chromeLauncher.getSnapshot();
+    const srcSnap = snaps.find((s) => s.accountId === sourceAcc.id);
+    const dstSnap = snaps.find((s) => s.accountId === targetAcc.id);
+    const sameLiveIp = Boolean(srcSnap?.egressIp && dstSnap?.egressIp && srcSnap.egressIp !== "—" && srcSnap.egressIp === dstSnap.egressIp);
+
+    if (sameLiveIp || srcVps.key === dstVps.key) {
+      return {
+        ok: false,
+        code: "SAME_IP_WARNING",
+        message: `Peringatan keamanan: "${sourceAcc.label}" dan "${targetAcc.label}" memakai server VPS yang sama (${dstVps.label}). Ganti profil VPS salah satu akun agar tidak terdeteksi satu klaster.`,
+      };
+    }
+  }
+
+  // Jika tautan belum diisi manual dan berasal dari akun lokal, ambil otomatis dari Chrome akun asal (atau cache tersimpan)
+  if (!rawUrl && sourceAcc) {
+    if (chromeLauncher.isActive(sourceAcc.id)) {
+      const fetched = await musepoolEngine.fetchMuseNetworkInvite(sourceAcc.id);
+      if (fetched?.ok && fetched.inviteUrl) {
+        rawUrl = fetched.inviteUrl;
+      } else if (sourceAcc.museNetworkInviteUrl) {
+        rawUrl = sourceAcc.museNetworkInviteUrl;
+      } else {
+        return fetched || { ok: false, message: `Gagal mengambil tautan otomatis dari Chrome "${sourceAcc.label}".` };
+      }
+    } else if (sourceAcc.museNetworkInviteUrl) {
+      rawUrl = sourceAcc.museNetworkInviteUrl;
+    } else {
+      return {
+        ok: false,
+        code: "CHROME_NOT_OPEN",
+        message: `Buka Chrome milik "${sourceAcc.label}" terlebih dahulu agar tautan Jaringan Muse bisa diambil otomatis.`,
+      };
+    }
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    return { ok: false, message: "Tautan undangan belum tersedia atau tidak valid. Pastikan akun asal terbuka di Chrome atau tempel link https://." };
+  }
+  if (parsedUrl.protocol !== "https:") {
+    return { ok: false, message: "Hanya tautan HTTPS yang diizinkan untuk keamanan." };
+  }
+
+  const res = await openChromeForAccount(targetAccountId, { initialUrl: parsedUrl.toString() });
+  if (!res?.ok) return res;
+
+  // Catat relasi Jaringan Muse secara lokal di metadata akun untuk audit
+  const now = new Date().toISOString();
+  const peerLabel = sourceAcc ? sourceAcc.label : (externalLabel || "Partner Eksternal");
+  const peerId = sourceAcc ? sourceAcc.id : "";
+  const appendConn = (acc, entry) => {
+    const prev = Array.isArray(acc.museConnections) ? acc.museConnections : [];
+    const exists = prev.some((c) => (entry.peerAccountId ? c.peerAccountId === entry.peerAccountId : c.peerLabel === entry.peerLabel));
+    if (exists) return;
+    accounts.updateAccount(acc.id, { museConnections: [...prev, entry] });
+  };
+  appendConn(targetAcc, {
+    id: `mc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    peerAccountId: peerId,
+    peerLabel,
+    kind: sourceAcc ? "internal" : "external",
+    createdAt: now,
+  });
+  if (sourceAcc) {
+    appendConn(sourceAcc, {
+      id: `mc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      peerAccountId: targetAcc.id,
+      peerLabel: targetAcc.label,
+      kind: "internal",
+      createdAt: now,
+    });
+  }
+  broadcastAccountsChanged({ chromeChanged: true, accountId: targetAccountId });
+  return {
+    ok: true,
+    reused: Boolean(res.reused),
+    message: `Tautan Jaringan Muse dibuka aman di Chrome "${targetAcc.label}".`,
+  };
 }
 
 /** Pemeriksaan sebelum peluncuran. Kunci akun sudah aktif selama fungsi ini berjalan. */
@@ -967,6 +1142,28 @@ ipcMain.handle("chrome:pickChromePath", async () => {
   return { ok: true, config: chromeLauncher.setConfig({ chromePath: res.filePaths[0] }) };
 });
 ipcMain.handle("chrome:openExtensionStore", chromeSafe((id) => chromeLauncher.newTab(id, chromeLauncher.getConfig().museExtensionUrl)));
+ipcMain.handle("chrome:openInvite", chromeSafe((payload) => openMuseInviteInChrome(payload)));
+ipcMain.handle("chrome:fetchNetworkInvite", chromeSafe((accountId) => musepoolEngine.fetchMuseNetworkInvite(accountId)));
+ipcMain.handle("chrome:removeMuseConnection", chromeSafe((accountId, connId) => {
+  const all = accounts.listAccounts();
+  const acc = all.find((a) => a.id === accountId);
+  if (!acc) return { ok: false, message: "Akun tidak ditemukan." };
+  const prev = Array.isArray(acc.museConnections) ? acc.museConnections : [];
+  const removed = prev.find((c) => c.id === connId);
+  const next = prev.filter((c) => c.id !== connId);
+  accounts.updateAccount(accountId, { museConnections: next });
+  // Hapus juga catatan koneksi balik pada akun lokal pasangannya agar kedua sisi sinkron
+  if (removed?.peerAccountId) {
+    const peer = all.find((a) => a.id === removed.peerAccountId);
+    if (peer) {
+      const peerNext = (Array.isArray(peer.museConnections) ? peer.museConnections : []).filter(
+        (c) => c.peerAccountId !== accountId
+      );
+      accounts.updateAccount(peer.id, { museConnections: peerNext });
+    }
+  }
+  return { ok: true, message: "Koneksi ditandai terputus. Anda bisa menghubungkan ulang kapan saja." };
+}));
 
 chromeLauncher.onChange(() => broadcastAccountsChanged({ chromeChanged: true }));
 chromeLauncher.onAlert(({ accountId, message, kind }) => {

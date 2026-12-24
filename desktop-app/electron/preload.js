@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   deleteAccount: (id) => ipcRenderer.invoke("accounts:delete", id),
   probeAccountVm: (accountId) => ipcRenderer.invoke("accounts:probeVm", accountId),
   probeAccountUsage: (accountId, opts) => ipcRenderer.invoke("accounts:probeUsage", accountId, opts),
+  probeAccountReferral: (accountId, opts) => ipcRenderer.invoke("accounts:probeReferral", accountId, opts),
   getSystemResources: () => ipcRenderer.invoke("system:getResources"),
   openMuseSignup: (accountId) => ipcRenderer.invoke("muse:openSignup", accountId),
   openMuseAccount: (accountId) => ipcRenderer.invoke("muse:openAccount", accountId),
@@ -63,6 +64,9 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     setConfig: (patch) => ipcRenderer.invoke("chrome:setConfig", patch),
     pickChromePath: () => ipcRenderer.invoke("chrome:pickChromePath"),
     openExtensionStore: (id) => ipcRenderer.invoke("chrome:openExtensionStore", id),
+    openInvite: (payload) => ipcRenderer.invoke("chrome:openInvite", payload),
+    fetchNetworkInvite: (accountId) => ipcRenderer.invoke("chrome:fetchNetworkInvite", accountId),
+    removeMuseConnection: (accountId, connId) => ipcRenderer.invoke("chrome:removeMuseConnection", accountId, connId),
   },
   onAccountsChanged: (cb) => {
     if (typeof cb !== "function") return () => {};

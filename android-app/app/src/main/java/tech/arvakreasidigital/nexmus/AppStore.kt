@@ -19,7 +19,8 @@ data class MuseAccount(
     val usagePercent: Int = -1,
     val usageRemainingText: String = "",
     val usageCheckedAt: Long = 0L,
-    val serverId: String = ""
+    val serverId: String = "",
+    val museConnections: List<String> = emptyList()
 ) {
     fun recencyTimestamp(): Long = maxOf(lastOpenedAt, createdAt)
 }
@@ -84,7 +85,16 @@ class AppStore(context: Context) {
                             usagePercent = o.optInt("usagePercent", -1),
                             usageRemainingText = o.optString("usageRemainingText", ""),
                             usageCheckedAt = o.optLong("usageCheckedAt", 0L),
-                            serverId = o.optString("serverId", "")
+                            serverId = o.optString("serverId", ""),
+                            museConnections = buildList {
+                                val cArr = o.optJSONArray("museConnections")
+                                if (cArr != null) {
+                                    for (j in 0 until cArr.length()) {
+                                        val s = cArr.optString(j, "").trim()
+                                        if (s.isNotEmpty()) add(s)
+                                    }
+                                }
+                            }
                         )
                     )
                 }
@@ -128,10 +138,30 @@ class AppStore(context: Context) {
                     put("usageRemainingText", a.usageRemainingText)
                     put("usageCheckedAt", a.usageCheckedAt)
                     put("serverId", a.serverId)
+                    put("museConnections", JSONArray(a.museConnections))
                 }
             )
         }
         accountsFile.writeText(arr.toString(2), Charsets.UTF_8)
+    }
+
+    fun addMuseConnection(id: String, peerLabel: String) {
+        val clean = peerLabel.trim().take(60).ifEmpty { "Partner / Laptop" }
+        val updated = listAccounts().map { acc ->
+            if (acc.id == id && acc.museConnections.none { it.equals(clean, ignoreCase = true) }) {
+                acc.copy(museConnections = acc.museConnections + clean)
+            } else acc
+        }
+        saveAccounts(updated)
+    }
+
+    fun removeMuseConnection(id: String, peerLabel: String) {
+        val updated = listAccounts().map { acc ->
+            if (acc.id == id) {
+                acc.copy(museConnections = acc.museConnections.filterNot { it.equals(peerLabel, ignoreCase = true) })
+            } else acc
+        }
+        saveAccounts(updated)
     }
 
     fun createAccount(

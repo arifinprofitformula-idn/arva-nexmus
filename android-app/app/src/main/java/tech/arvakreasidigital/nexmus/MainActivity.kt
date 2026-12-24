@@ -44,6 +44,7 @@ import tech.arvakreasidigital.nexmus.databinding.ItemAccountCardBinding
 import tech.arvakreasidigital.nexmus.databinding.SheetAccountEditorBinding
 import tech.arvakreasidigital.nexmus.databinding.SheetAccountOptionsBinding
 import tech.arvakreasidigital.nexmus.databinding.SheetAvatarPickerBinding
+import tech.arvakreasidigital.nexmus.databinding.SheetMuseNetworkBinding
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1281,6 +1282,16 @@ class MainActivity : AppCompatActivity() {
             sheet.dismiss()
             showAccountEditorSheet(editingAccount = acc)
         }
+        val netCount = acc.museConnections.size
+        sb.tvOptMuseNetworkSub.text = if (netCount > 0) {
+            "Terhubung: $netCount koneksi · Buka tautan undangan aman"
+        } else {
+            "Buka tautan undangan aman lewat VPS akun ini"
+        }
+        sb.optMuseNetwork.setOnClickListener {
+            sheet.dismiss()
+            showMuseNetworkSheet(acc)
+        }
         sb.tvOptAutoApprove.text = if (acc.autoApprove) "Matikan Mode Auto-Approve" else "Aktifkan Mode Auto-Approve"
         sb.optAutoApprove.setOnClickListener {
             val next = !acc.autoApprove
@@ -1642,9 +1653,64 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showMuseNetworkSheet(acc: MuseAccount) {
+        activeBottomSheet?.dismiss()
+        val sheet = BottomSheetDialog(this)
+        val sb = SheetMuseNetworkBinding.inflate(LayoutInflater.from(this))
+        sheet.setContentView(sb.root)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+
+        val server = store.serverFor(acc)
+        sb.tvNetSheetTitle.text = "Jaringan Muse · ${acc.label}"
+        sb.tvNetAccountRoute.text = "Tautan dibuka di WebView terisolasi \"${acc.label}\" melalui ${server.displayProfileName()} (anti-bocor IP)."
+
+        val conns = acc.museConnections
+        sb.tvNetConnectionsInfo.text = if (conns.isNotEmpty()) {
+            "Koneksi tercatat (${conns.size}): ${conns.joinToString(", ")}"
+        } else {
+            "Belum ada koneksi tercatat. Salin tautan dari Laptop/Partner lalu klik Tempel."
+        }
+
+        sb.btnCloseNetSheet.setOnClickListener { sheet.dismiss() }
+        sb.btnNetPaste.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (clipText.isNotEmpty()) {
+                sb.etNetInviteUrl.setText(clipText)
+                sb.etNetInviteUrl.setSelection(clipText.length)
+            } else {
+                showToast("Clipboard kosong.")
+            }
+        }
+        sb.btnNetOpenInvite.setOnClickListener {
+            val url = sb.etNetInviteUrl.text?.toString()?.trim().orEmpty()
+            val peer = sb.etNetPeerLabel.text?.toString()?.trim().orEmpty().ifEmpty { "Partner / Laptop" }
+            val parsed = runCatching { Uri.parse(url) }.getOrNull()
+            if (parsed == null || !parsed.scheme.equals("https", ignoreCase = true) || parsed.host.isNullOrBlank()) {
+                showToast("Masukkan tautan undangan HTTPS yang valid (contoh: https://muse.ai/peer/accept#...).")
+                return@setOnClickListener
+            }
+            if (acc.museConnections.any { it.equals(peer, ignoreCase = true) }) {
+                showToast("Akun ini sudah tercatat terhubung dengan \"$peer\".")
+                return@setOnClickListener
+            }
+            store.addMuseConnection(acc.id, peer)
+            sheet.dismiss()
+            refreshUi()
+            openMuse(acc, signup = false, customUrl = url)
+        }
+
+        sheet.setOnDismissListener {
+            if (activeBottomSheet === sheet) activeBottomSheet = null
+        }
+        activeBottomSheet = sheet
+        sheet.show()
+    }
+
     // ==================== MUSE BROWSER & SESSION HELPERS ====================
 
-    private fun openMuse(acc: MuseAccount, signup: Boolean) {
+    private fun openMuse(acc: MuseAccount, signup: Boolean, customUrl: String? = null) {
         if (isOpeningBrowser) return
         if (!SessionIsolation.isSupported()) {
             SessionIsolation.showUnsupportedDialog(this)
@@ -1687,8 +1753,9 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
                 store.markAccountOpened(acc.id)
-                val useGuidedWizard = signup || acc.status != "ready"
-                val url = if (useGuidedWizard) server.museSignupUrl else server.museHomeUrl
+                val hasCustomUrl = !customUrl.isNullOrBlank()
+                val useGuidedWizard = !hasCustomUrl && (signup || acc.status != "ready")
+                val url = if (hasCustomUrl) customUrl!! else if (useGuidedWizard) server.museSignupUrl else server.museHomeUrl
                 val intent = Intent(this@MainActivity, MuseBrowserActivity::class.java).apply {
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_ID, acc.id)
                     putExtra(MuseBrowserActivity.EXTRA_ACCOUNT_LABEL, acc.label)

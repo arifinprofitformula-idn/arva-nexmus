@@ -131,23 +131,51 @@ object SshSocksProxy {
         return "••••${value.takeLast(4)}"
     }
 
+    private fun sanitizeHost(raw: String): String {
+        return raw
+            .replace(Regex("[\\u200B-\\u200D\\uFEFF\\u00A0\\s]+"), "")
+            .replace(Regex("^(?:https?|ssh|socks5?)://", RegexOption.IGNORE_CASE), "")
+            .substringBefore("/")
+            .trim()
+    }
+
+    private fun resolveDirectAddress(host: String): InetAddress {
+        val parts = host.split(".")
+        if (parts.size == 4) {
+            val bytes = ByteArray(4)
+            var validIpv4 = true
+            for (i in 0..3) {
+                val n = parts[i].toIntOrNull()
+                if (n == null || n !in 0..255) {
+                    validIpv4 = false
+                    break
+                }
+                bytes[i] = n.toByte()
+            }
+            if (validIpv4) return InetAddress.getByAddress(host, bytes)
+        }
+        return InetAddress.getByName(host)
+    }
+
     suspend fun connect(profile: VpsProfile): ProxyConnectResult = withContext(Dispatchers.IO) {
-        if (profile.vpsIp.isBlank()) {
+        val cleanHost = sanitizeHost(profile.vpsIp)
+        if (cleanHost.isBlank()) {
             status = ConnectionStatus.FAILED
             lastError = "Alamat server wajib diisi."
             return@withContext ProxyConnectResult(false, lastError!!)
         }
+        val cleanProfile = profile.copy(vpsIp = cleanHost)
 
         disconnectInternal(nextStatus = ConnectionStatus.CHECKING)
         checking.set(true)
 
-        if (profile.connectionMode == "socks5udp") {
-            val res = connectSocks5Udp(profile)
+        if (cleanProfile.connectionMode == "socks5udp") {
+            val res = connectSocks5Udp(cleanProfile)
             checking.set(false)
             return@withContext res
         }
 
-        if (profile.sshPassword.isBlank()) {
+        if (cleanProfile.sshPassword.isBlank()) {
             checking.set(false)
             status = ConnectionStatus.FAILED
             lastError = "Password SSH wajib diisi."
@@ -156,8 +184,8 @@ object SshSocksProxy {
 
         try {
             val jsch = JSch()
-            val session = jsch.getSession(profile.sshUser.ifBlank { "root" }, profile.vpsIp.trim(), profile.sshPort)
-            session.setPassword(profile.sshPassword)
+            val session = jsch.getSession(cleanProfile.sshUser.ifBlank { "root" }, cleanHost, cleanProfile.sshPort)
+            session.setPassword(cleanProfile.sshPassword)
             val cfg = Properties().apply {
                 put("StrictHostKeyChecking", "no")
                 put("PreferredAuthentications", "password,keyboard-interactive")
@@ -167,15 +195,15 @@ object SshSocksProxy {
             session.serverAliveCountMax = 4
             session.connect(15000)
 
-            val bindPort = profile.localPort.coerceIn(1024, 65535)
+            val bindPort = cleanProfile.localPort.coerceIn(1024, 65535)
             val ss = ServerSocket(bindPort, 64, InetAddress.getByName("127.0.0.1"))
 
             sshSession = session
             serverSocket = ss
             activePort = bindPort
-            activeVpsIp = profile.vpsIp.trim()
+            activeVpsIp = cleanHost
             activeMode = "ssh"
-            activeProfile = profile
+            activeProfile = cleanProfile
             running.set(true)
             status = ConnectionStatus.CONNECTED
             lastError = null
@@ -195,7 +223,12 @@ object SshSocksProxy {
             ProxyConnectResult(true, "Terhubung ke ${profile.displayProfileName()}.")
         } catch (e: Exception) {
             checking.set(false)
-            val msg = e.message?.take(140) ?: "Tidak dapat terhubung ke server SSH."
+            val isDnsErr = e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException
+            val msg = if (isDnsErr) {
+                "Server \"$cleanHost\" tidak dapat dijangkau. Cek koneksi internet HP/emulator atau format alamat IP."
+            } else {
+                e.message?.take(140) ?: "Tidak dapat terhubung ke server SSH."
+            }
             disconnectInternal(nextStatus = ConnectionStatus.FAILED)
             lastError = msg
             ProxyConnectResult(false, "Koneksi gagal: $msg")
@@ -275,7 +308,8 @@ object SshSocksProxy {
         destHost: String,
         destPort: Int
     ): Pair<Socket, Pair<String, Int>> {
-        sock.connect(InetSocketAddress(profile.vpsIp.trim(), profile.udpPort), 12000)
+        val cleanHost = sanitizeHost(profile.vpsIp)
+        sock.connect(InetSocketAddress(resolveDirectAddress(cleanHost), profile.udpPort), 12000)
         sock.soTimeout = 15000
         sock.tcpNoDelay = true
         val inp = DataInputStream(sock.getInputStream())

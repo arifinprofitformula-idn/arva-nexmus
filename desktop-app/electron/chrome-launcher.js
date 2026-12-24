@@ -116,6 +116,16 @@ function watchOrphans() {
   orphanTimer.unref?.();
 }
 
+/** Cek apakah folder profil Chrome untuk akun ini sudah pernah dibuat & tersimpan. */
+function hasSavedProfile(accountId) {
+  if (!isValidId(accountId)) return false;
+  try {
+    return fs.existsSync(path.join(profileDir(accountId), "arva-profile.json"));
+  } catch {
+    return false;
+  }
+}
+
 /** Akun terkunci untuk Chrome: sedang diluncurkan, berjalan, atau profilnya masih dipegang proses lain. */
 function isActive(accountId) {
   return sessions.has(accountId) || launching.has(accountId) || isProfileHeld(accountId);
@@ -184,20 +194,38 @@ const PROFILE_IN_USE = {
 /**
  * Buka (atau fokuskan) Chrome sebuah akun. `prepare` menjalankan pemeriksaan milik pemanggil
  * dan mengembalikan { ok, proxyRules }. Kunci akun aktif selama proses ini berjalan.
+ * `options.initialUrl` (opsional, harus https://) membuka URL tertentu di tab Chrome akun ini.
  */
-function open(account, prepare) {
+function open(account, prepare, options = {}) {
   const id = account?.id;
   if (!isValidId(id)) return Promise.resolve({ ok: false, message: "ID akun tidak valid." });
+  const initialUrl = typeof options?.initialUrl === "string" && /^https:\/\//i.test(options.initialUrl.trim())
+    ? options.initialUrl.trim()
+    : "";
   if (launching.has(id)) return launching.get(id);
   if (sessions.has(id)) {
-    return focus(id).then((r) => (r.ok ? { ok: true, reused: true, message: "Chrome akun ini sudah terbuka — difokuskan." } : r));
+    return (async () => {
+      if (initialUrl) {
+        const tabRes = await newTab(id, initialUrl);
+        if (!tabRes?.ok) return tabRes;
+      }
+      const r = await focus(id);
+      if (!r?.ok) return r;
+      return {
+        ok: true,
+        reused: true,
+        message: initialUrl
+          ? "Tautan dibuka di tab baru Chrome akun ini."
+          : "Chrome akun ini sudah terbuka — difokuskan.",
+      };
+    })();
   }
   if (isProfileHeld(id)) return Promise.resolve({ ...PROFILE_IN_USE });
   const startEpoch = epoch;
   const job = (async () => {
     const pre = await prepare();
     if (!pre?.ok) return pre;
-    return launch(account, pre.proxyRules, () => epoch !== startEpoch);
+    return launch(account, pre.proxyRules, () => epoch !== startEpoch, initialUrl);
   })()
     .catch((e) => ({ ok: false, message: `Gagal membuka Chrome: ${e.message || e}` }))
     .finally(() => {
@@ -208,7 +236,7 @@ function open(account, prepare) {
   return job;
 }
 
-async function launch(account, proxyRules, isCancelled) {
+async function launch(account, proxyRules, isCancelled, initialUrl = "") {
   const cancelled = { ok: false, message: "Peluncuran dibatalkan karena koneksi berubah atau Chrome diminta ditutup." };
   const port = Number((String(proxyRules || "").match(/127\.0\.0\.1:(\d+)/) || [])[1]);
   if (!port) return { ok: false, message: "Tunnel VPS belum siap." };
@@ -281,7 +309,9 @@ async function launch(account, proxyRules, isCancelled) {
     s.chromeVersion = v.product || "";
     wireCdpEvents(s);
     await cdp.send("Target.setDiscoverTargets", { discover: true });
-    if (![...s.tabs.values()].some((t) => t.muse)) {
+    if (initialUrl) {
+      await cdp.send("Target.createTarget", { url: initialUrl });
+    } else if (![...s.tabs.values()].some((t) => t.muse)) {
       await cdp.send("Target.createTarget", { url: cfg.startUrl });
     }
     for (const [targetId, t] of s.tabs) {
@@ -457,15 +487,46 @@ async function forceKillOrphan(accountId) {
     : { ok: true, message: "Proses Chrome yang menahan profil ini sudah dihentikan." };
 }
 
+async function evalInMuseTab(accountId, expression) {
+  const s = sessions.get(accountId);
+  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
+  const targetEntry = [...s.tabs.entries()].find(([, t]) => t.muse) || [...s.tabs.entries()].find(([, t]) => t.page && !t.blank);
+  if (!targetEntry) return { ok: false, message: "Tab Muse tidak ditemukan di Chrome akun ini." };
+  const [targetId] = targetEntry;
+  let sessionId = "";
+  try {
+    const attached = await s.cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    sessionId = attached?.sessionId || "";
+    if (!sessionId) return { ok: false, message: "Gagal menyambung ke tab Muse." };
+    const evaluated = await s.cdp.send(
+      "Runtime.evaluate",
+      { expression, awaitPromise: true, returnByValue: true },
+      sessionId
+    );
+    if (evaluated?.exceptionDetails) {
+      return { ok: false, message: evaluated.exceptionDetails.text || "Gagal membaca halaman Muse." };
+    }
+    return { ok: true, value: evaluated?.result?.value ?? null };
+  } catch (e) {
+    return { ok: false, message: `Gagal memeriksa tab Chrome: ${e.message}` };
+  } finally {
+    if (sessionId) {
+      s.cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+    }
+  }
+}
+
 module.exports = {
   open,
   focus,
   close,
   closeAll,
   newTab,
+  evalInMuseTab,
   deleteProfile,
   forceKillOrphan,
   healthCheck,
+  hasSavedProfile,
   isActive,
   isProfileHeld,
   profileDir,

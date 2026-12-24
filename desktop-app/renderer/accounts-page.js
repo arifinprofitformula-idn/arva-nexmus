@@ -67,6 +67,8 @@
     vmErrorsById: new Map(), // accountId -> error message
     usageProbingIds: new Set(),
     usageErrorsById: new Map(), // accountId -> error message
+    refProbingIds: new Set(),
+    refProbingAll: false,
     chromeMap: new Map(), // accountId -> snapshot sesi Chrome
     chromeCfg: null,
     activePopover: null, // { type: 'account'|'global', accountId?, anchorEl }
@@ -204,20 +206,10 @@
   }
 
   function getPrimaryAction(acc, isOpen) {
-    const st = normalizeStatus(acc.status);
     if (isOpen) {
       return { action: "focus-window", label: "Ke jendela", cls: "is-open", icon: ICONS.arrowRight };
     }
-    if (st === "ready") {
-      return { action: "open-muse", label: "Buka Muse", cls: "", icon: ICONS.launch };
-    }
-    if (st === "registering") {
-      return { action: "open-signup", label: "Lanjut daftar", cls: "is-pending", icon: ICONS.arrowRight };
-    }
-    if (st === "draft") {
-      return { action: "open-signup", label: "Mulai daftar", cls: "is-pending", icon: ICONS.arrowRight };
-    }
-    return { action: "open-muse", label: "Buka Muse", cls: "", icon: ICONS.launch };
+    return { action: "chrome-open", label: "Buka di Chrome", cls: "", icon: ICONS.chrome };
   }
 
   function ensureShell() {
@@ -257,6 +249,11 @@
           </select>
         </div>
 
+        <button type="button" class="ka-btn ka-btn-border ka-net-btn" id="kaNetworkBtn" title="Buka tautan undangan Jaringan Muse secara aman di Chrome akun tujuan">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Jaringan Muse</span>
+        </button>
+
         <div class="ka-switch" role="group" aria-label="Mode tampilan">
           <button type="button" class="ka-btn" data-ka-view="list" aria-pressed="true" title="Tampilan Daftar">
             ${ICONS.list}<span>Daftar</span>
@@ -266,6 +263,8 @@
           </button>
         </div>
       </div>
+
+      <div id="kaRefSummaryBar" class="ka-ref-summary-bar" hidden></div>
 
       <div id="kaListMount"></div>
     `;
@@ -286,6 +285,35 @@
       if (typeof window.__arvaNavigate === "function") {
         window.__arvaNavigate("connection");
       }
+    });
+
+    root.querySelector("#kaNetworkBtn")?.addEventListener("click", (e) => {
+      openMuseNetworkDrawer("", e.currentTarget);
+    });
+
+    root.querySelector("#kaRefSummaryBar")?.addEventListener("click", (e) => {
+      if (e.target.closest("#kaProbeAllRefBtn")) {
+        void runReferralProbeAll();
+        return;
+      }
+      const copyBtn = e.target.closest("[data-ka-copy-ref]");
+      if (!copyBtn) return;
+      const code = copyBtn.dataset.kaCopyRef || "";
+      if (!code) return;
+      navigator.clipboard
+        .writeText(code)
+        .then(() => {
+          showToast(`Kode referral "${code}" disalin.`);
+          const lbl = copyBtn.querySelector("[data-ka-copy-lbl]");
+          if (lbl) {
+            const orig = lbl.textContent;
+            lbl.textContent = "Tersalin ✓";
+            setTimeout(() => {
+              lbl.textContent = orig;
+            }, 1500);
+          }
+        })
+        .catch(() => showToast("Gagal menyalin kode referral."));
     });
 
     root.querySelector("#kaFiltersGroup")?.addEventListener("click", (e) => {
@@ -332,6 +360,35 @@
       const emptyAdd = e.target.closest("[data-ka-empty-add]");
       if (emptyAdd) {
         openCreateDrawer(emptyAdd);
+        return;
+      }
+
+      const copyRefBtn = e.target.closest("[data-ka-copy-ref]");
+      if (copyRefBtn) {
+        e.stopPropagation();
+        const code = copyRefBtn.dataset.kaCopyRef || "";
+        if (!code) return;
+        navigator.clipboard
+          .writeText(code)
+          .then(() => {
+            showToast(`Kode referral "${code}" disalin.`);
+            const lbl = copyRefBtn.querySelector("[data-ka-copy-lbl]");
+            if (lbl) {
+              const orig = lbl.textContent;
+              lbl.textContent = "Tersalin ✓";
+              setTimeout(() => {
+                lbl.textContent = orig;
+              }, 1500);
+            }
+          })
+          .catch(() => showToast("Gagal menyalin kode referral."));
+        return;
+      }
+
+      const probeRefBtn = e.target.closest("[data-ka-probe-ref]");
+      if (probeRefBtn) {
+        e.stopPropagation();
+        void runReferralProbe(probeRefBtn.dataset.kaProbeRef);
         return;
       }
 
@@ -420,6 +477,48 @@
     if (banner) {
       banner.hidden = Boolean(ui.proxyOn);
     }
+
+    renderReferralSummaryBar(root);
+  }
+
+  function renderReferralSummaryBar(root) {
+    const bar = root?.querySelector("#kaRefSummaryBar");
+    if (!bar) return;
+    const activeAccounts = ui.accounts.filter((a) => normalizeStatus(a.status) === "ready" || ui.chromeMap.has(a.id));
+    if (!activeAccounts.length) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+    const activeWithRef = activeAccounts.filter((a) => String(a.referralCode || "").trim());
+    const totalRefs = activeAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.referralCount) || 0), 0);
+    bar.hidden = false;
+    const chips = activeWithRef
+      .slice(0, 6)
+      .map((a) => {
+        const code = String(a.referralCode || "").trim();
+        const cnt = Math.max(0, Number(a.referralCount) || 0);
+        return `
+          <button type="button" class="ka-ref-quick" data-ka-copy-ref="${esc(code)}" title="Klik untuk salin kode referral ${esc(a.label)}">
+            <span class="ka-ref-quick-acc">${esc(a.label)}</span>
+            <code>${esc(code)}</code>
+            <span class="ka-ref-quick-cnt">${cnt} ref</span>
+            <span class="ka-ref-quick-copy" data-ka-copy-lbl>Salin</span>
+          </button>`;
+      })
+      .join("");
+    bar.innerHTML = `
+      <div class="ka-ref-summary-stat">
+        <span class="ka-ref-kicker">REFERRAL AKUN AKTIF · OTOMATIS</span>
+        <strong>${totalRefs} <small>total referral</small></strong>
+      </div>
+      <div class="ka-ref-quick-list">
+        ${chips || `<span class="ka-ref-empty-hint">Belum terdeteksi — klik Deteksi otomatis saat akun aktif / terbuka di Chrome.</span>`}
+      </div>
+      <button type="button" class="ka-btn ka-ref-scan-btn" id="kaProbeAllRefBtn" ${ui.refProbingAll ? "disabled" : ""}>
+        <span>${ui.refProbingAll ? "Mendeteksi…" : "Deteksi otomatis"}</span>
+      </button>
+    `;
   }
 
   function renderBody() {
@@ -511,6 +610,28 @@
     const clusterProf = acc.vpsProfileId
       ? (ui.vpsProfiles || []).find((p) => p.id === acc.vpsProfileId)
       : null;
+    const netCount = Array.isArray(acc.museConnections) ? acc.museConnections.length : 0;
+    const refCode = String(acc.referralCode || "").trim();
+    const refCount = Math.max(0, Number(acc.referralCount) || 0);
+    const isProbingRef = ui.refProbingIds.has(acc.id);
+    const canProbeRef = stKey === "ready" || Boolean(chromeS);
+    const refRowHtml = isProbingRef
+      ? `<div class="ka-ref-inline"><span class="ka-ref-probing">Mendeteksi referral…</span></div>`
+      : refCode
+        ? `<div class="ka-ref-inline">
+             <button type="button" class="ka-ref-chip" data-ka-copy-ref="${esc(refCode)}" title="Klik untuk salin kode referral">
+               <span class="ka-ref-code">${esc(refCode)}</span>
+               <span class="ka-ref-sep">·</span>
+               <span class="ka-ref-count">${refCount} ref</span>
+               <span class="ka-ref-copy-lbl" data-ka-copy-lbl>Salin</span>
+             </button>
+             <button type="button" class="ka-ref-refresh-btn" data-ka-probe-ref="${esc(acc.id)}" title="Deteksi ulang referral otomatis" aria-label="Deteksi ulang referral">&#x21bb;</button>
+           </div>`
+        : canProbeRef
+          ? `<div class="ka-ref-inline">
+               <button type="button" class="ka-ref-add-btn" data-ka-probe-ref="${esc(acc.id)}" title="Deteksi kode & total referral secara otomatis dari sesi Muse">Deteksi referral otomatis</button>
+             </div>`
+          : "";
 
     return `
       <article class="ka-item" role="listitem" data-account-id="${esc(acc.id)}">
@@ -525,10 +646,12 @@
                 ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
                 ${acc.autoApprove ? `<span class="ka-auto-tag" title="Mode Auto-Approve aktif">Auto</span>` : ""}
                 ${clusterProf ? `<span class="ka-auto-tag" style="background:rgba(37,99,235,0.12); color:#2563eb;" title="Klaster IP tetap: ${esc(clusterProf.name)}">${esc(clusterProf.name)}</span>` : ""}
+                ${netCount > 0 ? `<span class="ka-auto-tag ka-net-tag" title="Terhubung di Jaringan Muse dengan ${netCount} akun/partner">Jaringan ${netCount}</span>` : ""}
               </button>
               ${renderUsageBadge(acc)}
             </div>
             <span class="ka-email" title="${esc(emailDisplay)}">${esc(emailDisplay)}</span>
+            ${refRowHtml}
           </div>
         </div>
 
@@ -544,7 +667,11 @@
               ? chromePill
               : isWorking
               ? `<span class="ka-working-pill" title="Akun sedang memproses tugas"><span class="ka-working-dot" aria-hidden="true"></span><span>Sedang bekerja</span></span>`
-              : `${isOpen ? ICONS.winOpen : ICONS.winClosed}<span>${isOpen ? "Terbuka" : "Tidak terbuka"}</span>`
+              : isOpen
+              ? `${ICONS.winOpen}<span>Terbuka (Electron)</span>`
+              : acc.chromeProfileSaved
+              ? `<span class="ka-chrome-saved" title="Profil Chrome khusus sudah tersimpan — sekali login, buka lagi tanpa login ulang"><span class="ka-dot-ready" aria-hidden="true"></span><span>Profil Chrome siap</span></span>`
+              : `${ICONS.winClosed}<span>Profil Chrome baru</span>`
           }
         </div>
 
@@ -552,7 +679,7 @@
           <button type="button" class="ka-btn ka-act ${primary.cls}" data-ka-primary="${esc(primary.action)}" data-ka-id="${esc(acc.id)}" ${isBusy ? "disabled" : ""}>
             <span>${isBusy ? "Membuka…" : esc(primary.label)}</span>${isBusy ? "" : primary.icon}
           </button>
-          <button type="button" class="ka-btn ka-btn-square ka-btn-chrome" data-ka-chrome-id="${esc(acc.id)}" aria-label="${chromeS ? "Panel Chrome" : "Buka di Chrome"} untuk ${esc(acc.label)}" title="${chromeS ? "Panel Chrome" : "Buka di Chrome (profil terkunci)"}" ${isBusy ? "disabled" : ""}>
+          <button type="button" class="ka-btn ka-btn-square ka-btn-chrome" data-ka-chrome-id="${esc(acc.id)}" aria-label="Panel Chrome untuk ${esc(acc.label)}" title="Panel Chrome (status, extension & reset)" ${isBusy ? "disabled" : ""}>
             ${ICONS.chrome}
           </button>
           <button type="button" class="ka-btn ka-btn-square ka-btn-more" data-ka-more-id="${esc(acc.id)}" aria-haspopup="menu" aria-expanded="${popExpanded ? "true" : "false"}" aria-label="Tindakan lainnya untuk ${esc(acc.label)}" title="Tindakan lainnya">
@@ -799,6 +926,384 @@
     });
   }
 
+  /* ==================== MUSE NETWORK DRAWER (SAFE INVITE OPENER) ==================== */
+  function getEffectiveVpsInfo(acc) {
+    if (!acc) return { key: "", label: "VPS Utama" };
+    if (acc.vpsProfileId) {
+      const p = (ui.vpsProfiles || []).find((x) => x.id === acc.vpsProfileId);
+      return {
+        key: p?.vpsIp ? `ip:${p.vpsIp}` : `prof:${acc.vpsProfileId}`,
+        label: p ? `${p.name} (${p.vpsIp || "tanpa IP"})` : "Profil VPS terikat",
+      };
+    }
+    const activeP = (ui.vpsProfiles || []).find((x) => x.id === ui.activeVpsProfileId);
+    const ip = activeP?.vpsIp || "";
+    return {
+      key: ip ? `ip:${ip}` : "global-default",
+      label: activeP ? `${activeP.name} (${ip || "default"})` : "VPS Utama",
+    };
+  }
+
+  function openMuseNetworkDrawer(defaultTargetId, triggerEl) {
+    const dlg = getDrawerEl();
+    if (!dlg) return;
+    if (!ui.accounts.length) {
+      showToast("Tambahkan minimal 1 akun Muse terlebih dahulu.");
+      return;
+    }
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    const chromeOpenAcc = ui.accounts.find((a) => ui.chromeMap.has(a.id)) || null;
+    const defaultSourceId =
+      chromeOpenAcc && chromeOpenAcc.id !== defaultTargetId
+        ? chromeOpenAcc.id
+        : ui.accounts.length >= 2 && ui.accounts[0].id !== defaultTargetId
+          ? ui.accounts[0].id
+          : "";
+    const firstTarget =
+      defaultTargetId && ui.accounts.some((a) => a.id === defaultTargetId)
+        ? defaultTargetId
+        : (ui.accounts.find((a) => a.id !== defaultSourceId) || ui.accounts[0]).id;
+    ui.drawer = { mode: "muse-network", accountId: firstTarget };
+    dlg.className = "is-drawer";
+
+    const accOptions = (selectedId) =>
+      ui.accounts
+        .map((a) => {
+          const v = getEffectiveVpsInfo(a);
+          const chTag = ui.chromeMap.has(a.id) ? " · Chrome aktif" : "";
+          return `<option value="${esc(a.id)}" ${a.id === selectedId ? "selected" : ""}>${esc(a.label)}${chTag} · ${esc(v.label)}</option>`;
+        })
+        .join("");
+
+    dlg.innerHTML = `
+      <div class="ka-dtop ka-dtop-hero">
+        <div>
+          <span class="ka-dtop-kicker">JARINGAN MUSE · AUTO CONNECT</span>
+          <h2 id="kaDrawerTitle">Hubungkan Jaringan Muse</h2>
+        </div>
+        <button type="button" class="ka-btn ka-btn-square ka-dtop-close" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <form id="kaNetForm" class="ka-dmain">
+        <p class="ka-net-lead">
+          Pilih <strong>Akun Asal</strong> (yang aktif di Chrome) dan <strong>Akun Tujuan</strong>. Nexmus akan mengambil tautan undangan Jaringan Muse secara otomatis dan membukanya aman lewat tunnel VPS.
+        </p>
+
+        <div class="ka-net-card">
+          <div class="ka-field">
+            <label for="kaNetSource">Akun asal (pengirim undangan)</label>
+            <select id="kaNetSource" class="ka-input">
+              ${accOptions(defaultSourceId)}
+              <option value="" ${!defaultSourceId ? "selected" : ""}>Partner / Perangkat Lain (Tempel manual)</option>
+            </select>
+          </div>
+
+          <div class="ka-field">
+            <label for="kaNetTarget">Akun tujuan (penerima di Chrome)</label>
+            <select id="kaNetTarget" class="ka-input" required>
+              ${accOptions(firstTarget)}
+            </select>
+          </div>
+
+          <div id="kaNetAutoBox" class="ka-net-auto-box" hidden></div>
+
+          <div id="kaNetManualWrap" hidden>
+            <div class="ka-field">
+              <label for="kaNetUrl">Tautan undangan Jaringan Muse (HTTPS)</label>
+              <div class="ka-net-url-row">
+                <input id="kaNetUrl" class="ka-input" type="url" placeholder="https://muse.ai/..." autocomplete="off" spellcheck="false" />
+                <button type="button" class="ka-btn ka-btn-border ka-net-paste" id="kaNetPasteBtn">Tempel</button>
+              </div>
+            </div>
+            <div class="ka-field" style="margin-bottom:0;">
+              <label for="kaNetExternalLabel">Nama partner / catatan (opsional)</label>
+              <input id="kaNetExternalLabel" class="ka-input" type="text" maxlength="60" placeholder="Contoh: HP Android / Akun Partner Budi" />
+            </div>
+          </div>
+        </div>
+
+        <div id="kaNetGuardBox" class="ka-net-guard is-safe" role="status"></div>
+
+        <label id="kaNetOverrideRow" class="ka-toggle-row" hidden>
+          <div>
+            <strong>Tetap lanjutkan walau server VPS sama</strong>
+            <small>Tidak disarankan untuk keamanan klaster akun. Sebaiknya ganti server VPS salah satu akun dulu.</small>
+          </div>
+          <input type="checkbox" id="kaNetOverrideChk" class="ka-switch-chk" />
+        </label>
+
+        <div class="ka-vm-box" id="kaNetConnBox">
+          <h3>Koneksi tercatat pada akun tujuan</h3>
+          <div id="kaNetConnList" class="ka-net-conn-list"></div>
+        </div>
+      </form>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaNetCancelBtn">Batal</button>
+        <button type="submit" form="kaNetForm" class="ka-btn ka-btn-primary" id="kaNetSubmitBtn">Hubungkan di Chrome &rarr;</button>
+      </div>
+    `;
+
+    const srcSel = dlg.querySelector("#kaNetSource");
+    const dstSel = dlg.querySelector("#kaNetTarget");
+    const autoBox = dlg.querySelector("#kaNetAutoBox");
+    const manualWrap = dlg.querySelector("#kaNetManualWrap");
+    const urlInput = dlg.querySelector("#kaNetUrl");
+    const guardBox = dlg.querySelector("#kaNetGuardBox");
+    const overrideRow = dlg.querySelector("#kaNetOverrideRow");
+    const overrideChk = dlg.querySelector("#kaNetOverrideChk");
+    const submitBtn = dlg.querySelector("#kaNetSubmitBtn");
+    const connList = dlg.querySelector("#kaNetConnList");
+    let fetchingInvite = false;
+
+    function updateGuardAndConns() {
+      const srcId = srcSel?.value || "";
+      const dstId = dstSel?.value || "";
+      const srcAcc = ui.accounts.find((a) => a.id === srcId) || null;
+      const dstAcc = ui.accounts.find((a) => a.id === dstId) || null;
+      const isExternal = !srcAcc;
+
+      const existingConn =
+        srcAcc && dstAcc
+          ? (Array.isArray(dstAcc.museConnections) ? dstAcc.museConnections : []).find((c) => c.peerAccountId === srcAcc.id) ||
+            (Array.isArray(srcAcc.museConnections) ? srcAcc.museConnections : []).find((c) => c.peerAccountId === dstAcc.id)
+          : null;
+      const alreadyConnected = Boolean(existingConn);
+
+      if (manualWrap) manualWrap.hidden = !isExternal;
+      if (urlInput) urlInput.required = isExternal;
+      if (autoBox) autoBox.hidden = isExternal || alreadyConnected;
+
+      if (srcAcc && !alreadyConnected && autoBox) {
+        const srcChromeOpen = ui.chromeMap.has(srcAcc.id);
+        const cachedUrl = String(srcAcc.museNetworkInviteUrl || "").trim();
+        if (fetchingInvite) {
+          autoBox.innerHTML = `<div class="ka-net-auto-row"><strong>Mengambil tautan dari Chrome "${esc(srcAcc.label)}"…</strong><span>Mohon tunggu sebentar.</span></div>`;
+        } else if (cachedUrl) {
+          autoBox.innerHTML = `
+            <div class="ka-net-auto-row">
+              <strong>Tautan otomatis siap</strong>
+              <code class="ka-net-auto-url" title="${esc(cachedUrl)}">${esc(cachedUrl)}</code>
+            </div>
+            <div class="ka-net-auto-acts">
+              <button type="button" class="ka-btn ka-btn-border" data-ka-net-copy="${esc(cachedUrl)}" style="min-height:28px; padding:0 10px; font-size:11.5px;">Salin</button>
+              ${srcChromeOpen ? `<button type="button" class="ka-btn ka-btn-border" id="kaNetFetchNowBtn" style="min-height:28px; padding:0 10px; font-size:11.5px;">Ambil ulang</button>` : ""}
+            </div>`;
+        } else if (srcChromeOpen) {
+          autoBox.innerHTML = `
+            <div class="ka-net-auto-row">
+              <strong>Ambil otomatis dari Chrome "${esc(srcAcc.label)}"</strong>
+              <span>Tautan akan diambil otomatis saat klik Hubungkan, atau ambil sekarang untuk pratinjau.</span>
+            </div>
+            <button type="button" class="ka-btn ka-btn-border" id="kaNetFetchNowBtn" style="min-height:30px; padding:0 11px; font-size:12px;">Ambil tautan sekarang</button>`;
+        } else {
+          autoBox.innerHTML = `
+            <div class="ka-net-auto-row">
+              <strong>Chrome "${esc(srcAcc.label)}" belum terbuka</strong>
+              <span>Buka Chrome akun asal terlebih dahulu agar tautan Jaringan Muse dapat diambil otomatis.</span>
+            </div>
+            <button type="button" class="ka-btn ka-btn-border" id="kaNetOpenSrcBtn" style="min-height:30px; padding:0 11px; font-size:12px;">Buka Chrome ${esc(srcAcc.label)}</button>`;
+        }
+      }
+
+      let blocked = false;
+      if (srcAcc && dstAcc && srcAcc.id === dstAcc.id) {
+        guardBox.className = "ka-net-guard is-danger";
+        guardBox.innerHTML = `<strong>Akun asal dan tujuan sama.</strong><span>Pilih akun tujuan yang berbeda untuk dihubungkan.</span>`;
+        overrideRow.hidden = true;
+        blocked = true;
+      } else if (alreadyConnected && srcAcc && dstAcc) {
+        const since = existingConn?.createdAt ? ` sejak ${esc(formatDateTime(existingConn.createdAt))}` : "";
+        const delTargetId = (Array.isArray(dstAcc.museConnections) ? dstAcc.museConnections : []).some((c) => c.id === existingConn.id)
+          ? dstAcc.id
+          : srcAcc.id;
+        guardBox.className = "ka-net-guard is-safe";
+        guardBox.innerHTML = `
+          <strong>Sudah saling terhubung ✓</strong>
+          <span>"${esc(srcAcc.label)}" &harr; "${esc(dstAcc.label)}" sudah terhubung di Jaringan Muse${since}. Tidak perlu menghubungkan ulang kecuali koneksi di Muse sudah terputus.</span>
+          <div style="margin-top:6px;">
+            <button type="button" class="ka-btn ka-btn-border ka-danger" data-ka-disconnect-pair="${esc(existingConn.id)}" data-ka-disconnect-acc="${esc(delTargetId)}" style="min-height:28px; padding:0 10px; font-size:11.5px;">Tandai terputus</button>
+          </div>`;
+        overrideRow.hidden = true;
+        overrideChk.checked = false;
+        blocked = true;
+      } else if (srcAcc && dstAcc) {
+        const srcV = getEffectiveVpsInfo(srcAcc);
+        const dstV = getEffectiveVpsInfo(dstAcc);
+        const srcSnap = ui.chromeMap.get(srcAcc.id);
+        const dstSnap = ui.chromeMap.get(dstAcc.id);
+        const sameLiveIp = Boolean(srcSnap?.egressIp && dstSnap?.egressIp && srcSnap.egressIp !== "—" && srcSnap.egressIp === dstSnap.egressIp);
+        if (sameLiveIp || srcV.key === dstV.key) {
+          guardBox.className = "ka-net-guard is-warn";
+          guardBox.innerHTML = `<strong>Peringatan: Server VPS sama (${esc(dstV.label)})</strong><span>Menghubungkan 2 akun dari IP VPS yang sama berisiko terdeteksi sebagai klaster. Disarankan ganti server VPS salah satu akun dulu.</span>`;
+          overrideRow.hidden = false;
+          blocked = !overrideChk.checked;
+        } else {
+          guardBox.className = "ka-net-guard is-safe";
+          guardBox.innerHTML = `<strong>Aman: Server VPS berbeda</strong><span>${esc(srcAcc.label)} (${esc(srcV.label)}) &harr; ${esc(dstAcc.label)} (${esc(dstV.label)}). Beri jeda alami sebelum menyetujui undangan.</span>`;
+          overrideRow.hidden = true;
+          overrideChk.checked = false;
+        }
+      } else if (dstAcc) {
+        const dstV = getEffectiveVpsInfo(dstAcc);
+        guardBox.className = "ka-net-guard is-safe";
+        guardBox.innerHTML = `<strong>Aman: Koneksi dari partner / perangkat lain</strong><span>Tautan akan dibuka di profil Chrome "${esc(dstAcc.label)}" lewat ${esc(dstV.label)} tanpa membocorkan IP PC.</span>`;
+        overrideRow.hidden = true;
+        overrideChk.checked = false;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = blocked || fetchingInvite;
+        submitBtn.textContent = alreadyConnected ? "Sudah terhubung ✓" : "Hubungkan di Chrome →";
+      }
+
+      const conns = Array.isArray(dstAcc?.museConnections) ? dstAcc.museConnections : [];
+      if (connList) {
+        connList.innerHTML = conns.length
+          ? conns
+              .map(
+                (c) => `
+              <div class="ka-net-conn-item">
+                <div>
+                  <strong>${esc(c.peerLabel || "Partner")}</strong>
+                  <small>${c.kind === "internal" ? "Akun lokal" : "Partner / perangkat lain"} · ${esc(formatDateTime(c.createdAt) || "")}</small>
+                </div>
+                <button type="button" class="ka-btn ka-btn-border ka-danger" data-ka-del-conn="${esc(c.id)}" style="min-height:26px; padding:0 8px; font-size:11px;">Hapus</button>
+              </div>`
+              )
+              .join("")
+          : `<span class="ka-email">Belum ada catatan koneksi Jaringan Muse pada akun ini.</span>`;
+      }
+    }
+
+    autoBox?.addEventListener("click", async (e) => {
+      const copyBtn = e.target.closest("[data-ka-net-copy]");
+      if (copyBtn) {
+        try {
+          await navigator.clipboard.writeText(copyBtn.dataset.kaNetCopy || "");
+          showToast("Tautan Jaringan Muse disalin.");
+        } catch {
+          showToast("Gagal menyalin tautan.");
+        }
+        return;
+      }
+      if (e.target.closest("#kaNetOpenSrcBtn")) {
+        const srcId = srcSel?.value || "";
+        if (!srcId) return;
+        await runChromeOpen(srcId);
+        updateGuardAndConns();
+        return;
+      }
+      if (e.target.closest("#kaNetFetchNowBtn")) {
+        const srcId = srcSel?.value || "";
+        const api = getApi();
+        if (!srcId || !api?.chrome?.fetchNetworkInvite || fetchingInvite) return;
+        fetchingInvite = true;
+        updateGuardAndConns();
+        try {
+          const res = await api.chrome.fetchNetworkInvite(srcId);
+          showToast(res?.message || (res?.ok ? "Tautan diambil." : "Gagal mengambil tautan."));
+          await triggerRefresh();
+        } catch (err) {
+          showToast(String(err?.message || "Gagal mengambil tautan otomatis."));
+        } finally {
+          fetchingInvite = false;
+          updateGuardAndConns();
+        }
+      }
+    });
+
+    guardBox?.addEventListener("click", async (e) => {
+      const discBtn = e.target.closest("[data-ka-disconnect-pair]");
+      if (!discBtn) return;
+      const api = getApi();
+      const accId = discBtn.dataset.kaDisconnectAcc || "";
+      const connId = discBtn.dataset.kaDisconnectPair || "";
+      if (!api?.chrome?.removeMuseConnection || !accId || !connId) return;
+      const res = await api.chrome.removeMuseConnection(accId, connId);
+      showToast(res?.message || "Koneksi ditandai terputus.");
+      await triggerRefresh();
+      updateGuardAndConns();
+    });
+
+    dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelector("#kaNetCancelBtn")?.addEventListener("click", () => forceCloseDrawer());
+    srcSel?.addEventListener("change", updateGuardAndConns);
+    dstSel?.addEventListener("change", updateGuardAndConns);
+    overrideChk?.addEventListener("change", updateGuardAndConns);
+
+    dlg.querySelector("#kaNetPasteBtn")?.addEventListener("click", async () => {
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (urlInput && txt) {
+          urlInput.value = txt.trim();
+          urlInput.focus();
+        }
+      } catch {
+        showToast("Gagal membaca clipboard. Tempel manual dengan Ctrl+V.");
+      }
+    });
+
+    connList?.addEventListener("click", async (e) => {
+      const delBtn = e.target.closest("[data-ka-del-conn]");
+      if (!delBtn) return;
+      const dstId = dstSel?.value || "";
+      const api = getApi();
+      if (!api?.chrome?.removeMuseConnection || !dstId) return;
+      const res = await api.chrome.removeMuseConnection(dstId, delBtn.dataset.kaDelConn);
+      showToast(res?.message || "Catatan koneksi dihapus.");
+      await triggerRefresh();
+      updateGuardAndConns();
+    });
+
+    dlg.querySelector("#kaNetForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const api = getApi();
+      if (!api?.chrome?.openInvite) {
+        showToast("Fitur Jaringan Muse belum tersedia.");
+        return;
+      }
+      const sourceAccountId = srcSel?.value || "";
+      const targetAccountId = dstSel?.value || "";
+      const inviteUrl = sourceAccountId ? "" : (urlInput?.value.trim() || "");
+      const externalLabel = dlg.querySelector("#kaNetExternalLabel")?.value.trim() || "";
+      const ignoreSameIpWarning = Boolean(overrideChk?.checked);
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = sourceAccountId ? "Mengambil tautan & membuka Chrome…" : "Membuka Chrome…";
+      }
+      try {
+        const res = await api.chrome.openInvite({
+          inviteUrl,
+          targetAccountId,
+          sourceAccountId,
+          externalLabel,
+          ignoreSameIpWarning,
+        });
+        if (!res?.ok) {
+          showToast(res?.message || "Gagal menghubungkan di Chrome.");
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Hubungkan di Chrome →";
+          }
+          return;
+        }
+        showToast(res.message || "Tautan dibuka di Chrome.");
+        forceCloseDrawer();
+        await triggerRefresh();
+      } catch (err) {
+        showToast(String(err?.message || "Gagal membuka tautan."));
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Hubungkan di Chrome →";
+        }
+      }
+    });
+
+    updateGuardAndConns();
+    if (!dlg.open) dlg.showModal();
+    if (!defaultSourceId) urlInput?.focus();
+  }
+
   /* ==================== POPOVER MENU (#kaPop) ==================== */
   function getPopEl() {
     return document.getElementById("kaPop");
@@ -860,12 +1365,13 @@
       <button type="button" class="ka-btn" data-pop-act="pin">${ICONS.pinOutline}<span>${acc.pinned ? "Lepas sematan" : "Sematkan di atas"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="toggle-auto">${ICONS.bolt}<span>${acc.autoApprove ? "Matikan Auto-Approve" : "Aktifkan Auto-Approve"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail, kuota &amp; VM</span></button>
+      <button type="button" class="ka-btn" data-pop-act="muse-network"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Hubungkan Jaringan Muse</span></button>
       <button type="button" class="ka-btn" data-pop-act="${ui.chromeMap.has(acc.id) ? "chrome-focus" : "chrome-open"}">${ICONS.chrome}<span>${ui.chromeMap.has(acc.id) ? "Fokuskan Chrome" : "Buka di Chrome"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="chrome-panel">${ICONS.chrome}<span>Panel Chrome</span></button>
       ${ui.chromeMap.has(acc.id) ? `<button type="button" class="ka-btn" data-pop-act="chrome-close">${ICONS.closeWin}<span>Tutup Chrome</span></button>` : ""}
       <button type="button" class="ka-btn" data-pop-act="${altSignup ? "open-signup" : "open-muse"}">
         ${altSignup ? ICONS.signup : ICONS.launch}
-        <span>${altSignup ? "Buka pendaftaran" : "Buka Muse"}</span>
+        <span>${altSignup ? "Buka pendaftaran (Electron)" : "Buka di Electron"}</span>
       </button>
       <hr />
       <button type="button" class="ka-btn ka-danger" data-pop-act="reset-session">${ICONS.reset}<span>Atur ulang sesi</span></button>
@@ -986,6 +1492,8 @@
       }
     } else if (action === "vm") {
       openVmDrawer(accountId, anchorEl);
+    } else if (action === "muse-network") {
+      openMuseNetworkDrawer(accountId, anchorEl);
     } else if (action === "chrome-open" || action === "chrome-focus") {
       void runChromeOpen(accountId, anchorEl);
     } else if (action === "chrome-panel") {
@@ -1620,6 +2128,19 @@
       </div>
     `;
 
+    guardBox?.addEventListener("click", async (e) => {
+      const discBtn = e.target.closest("[data-ka-disconnect-pair]");
+      if (!discBtn) return;
+      const api = getApi();
+      const accId = discBtn.dataset.kaDisconnectAcc || "";
+      const connId = discBtn.dataset.kaDisconnectPair || "";
+      if (!api?.chrome?.removeMuseConnection || !accId || !connId) return;
+      const res = await api.chrome.removeMuseConnection(accId, connId);
+      showToast(res?.message || "Koneksi ditandai terputus.");
+      await triggerRefresh();
+      updateGuardAndConns();
+    });
+
     dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
     dlg.querySelector("#kaVmCloseFooter")?.addEventListener("click", () => forceCloseDrawer());
     dlg.querySelector("#kaProbeVmBtn")?.addEventListener("click", () => void runVmProbe(accountId));
@@ -1681,6 +2202,49 @@
       if (ui.drawer?.mode === "vm" && ui.drawer.accountId === accountId) {
         renderVmDrawerContent();
       }
+    }
+  }
+
+  async function runReferralProbe(accountId) {
+    const api = getApi();
+    if (!api || typeof api.probeAccountReferral !== "function") return;
+    if (ui.refProbingIds.has(accountId)) return;
+
+    ui.refProbingIds.add(accountId);
+    renderBody();
+    try {
+      const res = await api.probeAccountReferral(accountId, { force: true });
+      if (Array.isArray(res?.accounts)) {
+        ui.accounts = res.accounts;
+      }
+      if (res?.message) showToast(res.message);
+      await triggerRefresh();
+    } catch (err) {
+      showToast(String(err?.message || "Gagal mendeteksi referral otomatis."));
+    } finally {
+      ui.refProbingIds.delete(accountId);
+      syncToolbarState();
+      renderBody();
+    }
+  }
+
+  async function runReferralProbeAll() {
+    if (ui.refProbingAll) return;
+    const targets = ui.accounts.filter((a) => normalizeStatus(a.status) === "ready" || ui.chromeMap.has(a.id));
+    if (!targets.length) {
+      showToast("Belum ada akun aktif untuk dideteksi.");
+      return;
+    }
+    ui.refProbingAll = true;
+    syncToolbarState();
+    try {
+      for (const acc of targets) {
+        await runReferralProbe(acc.id);
+      }
+    } finally {
+      ui.refProbingAll = false;
+      syncToolbarState();
+      renderBody();
     }
   }
 

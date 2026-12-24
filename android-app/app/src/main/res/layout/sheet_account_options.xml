@@ -102,6 +102,53 @@
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
 
+    <!-- Option 2a: Hubungkan Jaringan Muse -->
+    <LinearLayout
+        android:id="@+id/optMuseNetwork"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="54dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingVertical="10dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_external"
+            app:tint="@color/color_success_text"
+            android:contentDescription="@null" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="14dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hubungkan Jaringan Muse"
+                android:textColor="@color/color_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvOptMuseNetworkSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Buka tautan undangan aman lewat VPS akun ini"
+                android:textColor="@color/color_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/color_border" />
+
     <!-- Option 2b: Mode Auto-Approve -->
     <LinearLayout
         android:id="@+id/optAutoApprove"

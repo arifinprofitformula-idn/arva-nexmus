@@ -14,6 +14,7 @@ const { BrowserWindow, session: electronSession, net } = require("electron");
 const proxy = require("./proxy-core");
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
+const chromeLauncher = require("./chrome-launcher");
 const store = require("./musepool-store");
 
 const activeWorkers = new Map(); // accountId -> { jobId, startedAt }
@@ -2016,6 +2017,522 @@ async function probeAccountUsage(accountId, { force = false } = {}) {
   }
 }
 
+const REFERRAL_CACHE_MS = 30 * 60 * 1000;
+
+const REFERRAL_PROBE_SCRIPT = `(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isVisible = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0";
+  };
+  const clean = (s) => String(s || "").replace(/\\s+/g, " ").trim();
+  const queryAllDeep = (selector) => {
+    const out = [];
+    const walk = (root) => {
+      if (!root) return;
+      try { out.push(...root.querySelectorAll(selector)); } catch {}
+      for (const el of root.querySelectorAll ? root.querySelectorAll("*") : []) {
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    walk(document);
+    return out;
+  };
+
+  for (let i = 0; i < 12; i += 1) {
+    if (document.readyState === "complete" && clean(document.body?.innerText || "").length > 20) break;
+    await wait(250);
+  }
+
+  const detectSessionState = () => {
+    const bodyTxt = clean(document.body?.innerText || "");
+    const hasComposer = queryAllDeep('textarea, [contenteditable="true"], [role="textbox"]').some(isVisible);
+    const hasLoginForm = /\\b(sign in|log in|continue with email|enter your email|verify your email|get started with muse)\\b/i.test(bodyTxt) && !hasComposer;
+    return { loggedIn: hasComposer || (bodyTxt.length > 40 && !hasLoginForm), loginWall: hasLoginForm };
+  };
+
+  const scanReferral = () => {
+    let foundLink = "";
+    let foundCode = "";
+    let foundText = "";
+
+    // 1. Cari modal/container "Invite friends" / "Copy referral link" / "uses left" (UI resmi muse.ai)
+    const dialogs = queryAllDeep('[role="dialog"], [aria-modal="true"], [data-radix-popper-content-wrapper], div').filter(isVisible);
+    const inviteModal = dialogs.find((box) => {
+      const t = clean(box.innerText);
+      if (!t || t.length > 1600) return false;
+      return (
+        /invite\\s+friends|undang\\s+teman/i.test(t) &&
+        (/copy\\s+referral\\s+link|salin\\s+tautan|redeem\\s+your\\s+code|uses?\\s+left/i.test(t))
+      );
+    });
+
+    if (inviteModal) {
+      foundText = clean(inviteModal.innerText).slice(0, 1200);
+      // Cari elemen yang hanya berisi kode pendek seperti "BSH884" (5-12 huruf besar/angka)
+      const nodes = [...inviteModal.querySelectorAll("button, div, span, p, code, input")].filter(isVisible);
+      for (const el of nodes) {
+        if (el.children.length > 1) continue;
+        const val = clean(el.value || el.innerText || "");
+        if (/^[A-Z0-9]{5,12}$/.test(val) && /[A-Z]/.test(val) && /[0-9]/.test(val)) {
+          foundCode = val;
+          break;
+        }
+      }
+      if (!foundCode) {
+        for (const el of nodes) {
+          if (el.children.length > 1) continue;
+          const val = clean(el.value || el.innerText || "");
+          if (/^[A-Z0-9]{5,12}$/.test(val)) {
+            foundCode = val;
+            break;
+          }
+        }
+      }
+      const linkEl = nodes.find((el) => {
+        const v = clean(el.value || el.getAttribute("href") || "");
+        return /https?:\\/\\/[a-z0-9.-]*muse\\.ai\\/[^\\s"'<>]+/i.test(v);
+      });
+      if (linkEl) foundLink = clean(linkEl.value || linkEl.getAttribute("href") || "");
+    }
+
+    // 2. Fallback: cek input/link referral umum
+    if (!foundCode && !foundLink) {
+      const inputs = queryAllDeep('input, textarea, a[href], code, [data-referral], [data-invite]').filter(isVisible);
+      for (const el of inputs) {
+        const val = clean(el.value || el.getAttribute("href") || el.innerText || "");
+        if (!val) continue;
+        const urlMatch = val.match(/https?:\\/\\/[a-z0-9.-]*muse\\.ai\\/[^\\s"'<>]*(?:ref|referral|invite|r\\/|i\\/)[^\\s"'<>]*/i);
+        if (urlMatch) {
+          foundLink = urlMatch[0];
+          const nearBox = el.closest('[role="dialog"], [aria-modal="true"], section, main, aside, div');
+          foundText = clean(nearBox?.innerText || "").slice(0, 1200);
+          break;
+        }
+      }
+    }
+
+    // 3. Fallback: scan teks container yang menyebut kode referral
+    if (!foundCode && !foundLink) {
+      for (const box of dialogs) {
+        const t = clean(box.innerText);
+        if (!t || t.length > 2500) continue;
+        if (!/\\b(referral|referrals|invite\\s+friends?|undang\\s+teman|kode\\s+referral|referral\\s+code|copy\\s+referral\\s+link)\\b/i.test(t)) continue;
+        if (!foundText) foundText = t.slice(0, 1200);
+        const mCode = t.match(/(?:referral\\s*code|kode\\s*referral|invite\\s*code|kode\\s*undangan)\\s*[:#\\-]?\\s*([A-Za-z0-9_-]{4,24})/i);
+        if (mCode) { foundCode = mCode[1]; break; }
+      }
+    }
+
+    return { link: foundLink, code: foundCode, text: foundText };
+  };
+
+  let found = scanReferral();
+  let openedModal = false;
+
+  if (!found.link && !found.code) {
+    const clickables = queryAllDeep('button, [role="button"], a').filter(isVisible);
+    // Prioritas 1: tombol "Invite" / "Undang" di header kanan atas Muse
+    let trigger = clickables.find((el) => {
+      const lbl = clean(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title"));
+      return /^(invite|undang|invite\\s+friends?|undang\\s+teman|referral|refer)$/i.test(lbl);
+    });
+    if (!trigger) {
+      trigger = clickables.find((el) => {
+        const lbl = clean(el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText);
+        return /\\b(invite|referral|refer|undang\\s+teman)\\b/i.test(lbl) && lbl.length <= 28;
+      });
+    }
+    if (trigger) {
+      trigger.click();
+      openedModal = true;
+      for (let i = 0; i < 8; i += 1) {
+        await wait(250);
+        found = scanReferral();
+        if (found.code || found.link) break;
+      }
+    }
+  }
+
+  const sess = detectSessionState();
+  if (openedModal) {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await wait(120);
+    // Fallback jika modal butuh klik backdrop/close
+    const stillOpen = queryAllDeep('[role="dialog"], [aria-modal="true"]').find((d) => isVisible(d) && /invite\\s+friends|copy\\s+referral\\s+link/i.test(clean(d.innerText)));
+    if (stillOpen) {
+      document.body.click();
+    }
+  }
+
+  return {
+    link: found.link || "",
+    code: found.code || "",
+    text: found.text || "",
+    loggedIn: sess.loggedIn,
+    loginWall: sess.loginWall,
+  };
+})()`;
+
+function parseReferralSnapshot(raw) {
+  const checkedAt = new Date().toISOString();
+  if (!raw || raw.loginWall || raw.loggedIn === false) {
+    return {
+      status: "unavailable",
+      code: "",
+      link: "",
+      count: 0,
+      checkedAt,
+      reason: "Akun belum login di sesi aktif. Login dulu di Chrome/Muse lalu coba deteksi lagi.",
+    };
+  }
+  const link = String(raw.link || "").trim();
+  let code = String(raw.code || "").trim();
+  const text = String(raw.text || "").trim();
+
+  if (!code && link) {
+    try {
+      const u = new URL(link);
+      code =
+        u.searchParams.get("ref") ||
+        u.searchParams.get("referral") ||
+        u.searchParams.get("code") ||
+        u.searchParams.get("invite") ||
+        "";
+      if (!code) {
+        const seg = u.pathname.split("/").filter(Boolean).pop() || "";
+        if (seg && seg.length >= 4 && !/^(signup|register|invite|refer|referral)$/i.test(seg)) {
+          code = seg;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  let count = 0;
+  let hasCount = false;
+  const countPatterns = [
+    /(\d+)\s*(?:uses?\s*left|kali\s*tersisa|kuota\s*tersisa|tersisa)/i,
+    /(\d+)\s*(?:referrals?|friends?\s+invited|teman\s+(?:diundang|bergabung|terdaftar)|orang\s+bergabung|invited)/i,
+    /(?:total\s*referral|jumlah\s*referral|referrals?\s*count|teman\s*diundang|invited)\s*[:\-]?\s*(\d+)/i,
+    /(\d+)\s*(?:\/|of|dari)\s*\d+\s*(?:referrals?|invites?|teman|uses?)/i,
+  ];
+  for (const re of countPatterns) {
+    const m = text.match(re);
+    if (m) {
+      count = Math.max(0, Number(m[1]) || 0);
+      hasCount = true;
+      break;
+    }
+  }
+
+  const displayCode = code || link;
+  if (displayCode) {
+    return {
+      status: hasCount ? "verified" : "partial",
+      code: code || displayCode,
+      link,
+      count,
+      checkedAt,
+      reason: hasCount ? "" : "Kode referral ditemukan; sisa pemakaian belum tampil.",
+    };
+  }
+  return {
+    status: "unavailable",
+    code: "",
+    link: "",
+    count: hasCount ? count : 0,
+    checkedAt,
+    reason: "Menu referral belum ditemukan otomatis. Buka halaman Referral di Chrome akun ini lalu klik Deteksi ulang.",
+  };
+}
+
+async function probeAccountReferral(accountId, { force = false } = {}) {
+  const all = accounts.listAccounts();
+  const account = all.find((a) => a.id === accountId);
+  if (!account) return { ok: false, message: "Akun tidak ditemukan." };
+
+  if (!force && account.referralInfo?.checkedAt && account.referralInfo.status === "verified" && account.referralCode) {
+    const ageMs = Date.now() - new Date(account.referralInfo.checkedAt).getTime();
+    if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < REFERRAL_CACHE_MS) {
+      return {
+        ok: true,
+        cached: true,
+        referralInfo: account.referralInfo,
+        message: `Referral ${account.label}: ${account.referralCode} (${account.referralCount || 0} referral).`,
+      };
+    }
+  }
+
+  // 1. Jika akun sedang terbuka di Chrome, baca langsung dari tab Chrome via CDP pipe
+  if (chromeLauncher.isActive(account.id)) {
+    const cdpRes = await chromeLauncher.evalInMuseTab(account.id, REFERRAL_PROBE_SCRIPT);
+    if (!cdpRes.ok) return cdpRes;
+    const referralInfo = parseReferralSnapshot(cdpRes.value);
+    const patch = { referralInfo };
+    if (referralInfo.code || referralInfo.link) {
+      patch.referralCode = referralInfo.code || referralInfo.link;
+      patch.referralCount = referralInfo.count;
+    }
+    accounts.updateAccount(account.id, patch);
+    return {
+      ok: true,
+      source: "chrome",
+      referralInfo,
+      message:
+        referralInfo.link || referralInfo.code
+          ? `Referral ${account.label} terdeteksi: ${referralInfo.code} (${referralInfo.count} referral).`
+          : `${account.label}: ${referralInfo.reason}`,
+    };
+  }
+
+  // 2. Jika tidak sedang di Chrome, coba sesi Electron terisolasi (butuh VPS aktif)
+  if (!proxy.isAccountNetworkReady(account)) {
+    return {
+      ok: false,
+      message: "Buka akun di Chrome (atau hubungkan VPS) terlebih dahulu untuk deteksi referral otomatis.",
+    };
+  }
+  if (activeWorkers.has(account.id)) {
+    return { ok: false, message: `Akun ${account.label} sedang sibuk memproses tugas lain.` };
+  }
+
+  const wasAlreadyOpen = Boolean(museWindow.getOpenWindow(account.id));
+  cancelWorkerHibernate(account.id);
+  activeWorkers.set(account.id, {
+    jobId: "referral_probe",
+    accountLabel: account.label,
+    prompt: "Deteksi kode & total referral Muse",
+    startedAt: Date.now(),
+  });
+  emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
+
+  try {
+    const portalUrl = proxy.normalizeMuseHomeUrl(proxy.loadProfile().museHomeUrl);
+    const openRes = await museWindow.openMuseWindow({
+      account,
+      portalUrl,
+      hideWindow: true,
+      reuseWithoutReload: true,
+    });
+    if (!openRes?.ok) {
+      return { ok: false, message: openRes?.message || "Gagal membuka sesi akun Muse." };
+    }
+    if (!wasAlreadyOpen) hiddenByPool.add(account.id);
+
+    const ses = electronSession.fromPartition(museWindow.partitionForAccount(account));
+    const targetWin = BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.webContents?.session === ses
+    );
+    if (!targetWin) return { ok: false, message: "Jendela sesi Muse tidak ditemukan." };
+
+    const rawRef = await targetWin.webContents.executeJavaScript(REFERRAL_PROBE_SCRIPT, true);
+    const referralInfo = parseReferralSnapshot(rawRef);
+    const patch = { referralInfo };
+    if (referralInfo.code || referralInfo.link) {
+      patch.referralCode = referralInfo.code || referralInfo.link;
+      patch.referralCount = referralInfo.count;
+    }
+    accounts.updateAccount(account.id, patch);
+    return {
+      ok: true,
+      source: "electron",
+      referralInfo,
+      message:
+        referralInfo.link || referralInfo.code
+          ? `Referral ${account.label} terdeteksi: ${referralInfo.code} (${referralInfo.count} referral).`
+          : `${account.label}: ${referralInfo.reason}`,
+    };
+  } catch (err) {
+    return { ok: false, message: `Gagal deteksi referral ${account.label}: ${String(err?.message || err)}` };
+  } finally {
+    activeWorkers.delete(account.id);
+    emitEvent("workers_changed", { busyAccountIds: getBusyAccountIds() });
+    scheduleWorkerHibernate(account.id);
+  }
+}
+
+const NETWORK_INVITE_PROBE_SCRIPT = `(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isVisible = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0";
+  };
+  const clean = (s) => String(s || "").replace(/\\s+/g, " ").trim();
+  const queryAllDeep = (selector) => {
+    const out = [];
+    const walk = (root) => {
+      if (!root) return;
+      try { out.push(...root.querySelectorAll(selector)); } catch {}
+      for (const el of root.querySelectorAll ? root.querySelectorAll("*") : []) {
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    walk(document);
+    return out;
+  };
+  const extractMuseUrl = (text) => {
+    const m = String(text || "").match(/https?:\\/\\/[a-z0-9.-]*muse\\.ai\\/[^\\s"'<>]+/i);
+    return m ? m[0] : "";
+  };
+
+  for (let i = 0; i < 10; i += 1) {
+    if (document.readyState === "complete" && clean(document.body?.innerText || "").length > 20) break;
+    await wait(250);
+  }
+
+  let capturedUrl = "";
+  const origWriteText = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+  const origExecCommand = document.execCommand?.bind(document);
+
+  try {
+    if (navigator.clipboard && origWriteText) {
+      navigator.clipboard.writeText = async (txt) => {
+        const u = extractMuseUrl(txt);
+        if (u) capturedUrl = u;
+        try { return await origWriteText(txt); } catch { return undefined; }
+      };
+    }
+    if (origExecCommand) {
+      document.execCommand = (cmd, ...rest) => {
+        if (String(cmd).toLowerCase() === "copy") {
+          const activeVal = document.activeElement?.value || window.getSelection?.()?.toString() || "";
+          const u = extractMuseUrl(activeVal);
+          if (u) capturedUrl = u;
+        }
+        return origExecCommand(cmd, ...rest);
+      };
+    }
+
+    const scanVisibleInviteLink = () => {
+      const els = queryAllDeep('input, textarea, a[href], code').filter(isVisible);
+      for (const el of els) {
+        const u = extractMuseUrl(el.value || el.getAttribute("href") || el.innerText || "");
+        if (u && /(?:network|connect|invite|jaringan|share|join|link)/i.test(u)) return u;
+      }
+      return "";
+    };
+
+    const findShareConnectBtn = () => {
+      const btns = queryAllDeep('button, [role="button"], a').filter(isVisible);
+      return btns.find((el) => {
+        const lbl = clean(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title"));
+        return /bagikan\\s+tautan\\s+untuk\\s+terhubung|share\\s+(?:a\\s+)?link\\s+to\\s+connect|copy\\s+(?:network|connect|invite)\\s+link|salin\\s+tautan\\s+(?:undangan|jaringan)/i.test(lbl);
+      });
+    };
+
+    // 1. Jika halaman Jaringan Muse sudah terbuka, langsung klik tombol bagikan
+    let shareBtn = findShareConnectBtn();
+
+    // 2. Jika belum terbuka, cari tombol navigasi Jaringan Muse / Muse Network (atau Settings -> Network)
+    if (!shareBtn) {
+      const clickables = queryAllDeep('button, [role="button"], a, [role="tab"], [role="menuitem"]').filter(isVisible);
+      let netTrigger = clickables.find((el) => {
+        const lbl = clean(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title"));
+        return /^(jaringan\\s+muse|muse\\s+network|network|jaringan|connections|koneksi)$/i.test(lbl) || /jaringan\\s+muse|muse\\s+network/i.test(lbl);
+      });
+      if (netTrigger) {
+        netTrigger.click();
+        for (let i = 0; i < 8; i += 1) {
+          await wait(300);
+          shareBtn = findShareConnectBtn();
+          if (shareBtn) break;
+        }
+      }
+      // Fallback: buka menu Settings / Profile lalu cari Jaringan Muse / Muse Network
+      if (!shareBtn) {
+        const settingsBtn = clickables.find((el) => {
+          const lbl = clean(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title"));
+          return /^(settings|pengaturan|menu|more|account|akun|profile|profil)$/i.test(lbl) || /settings|pengaturan/i.test(lbl);
+        });
+        if (settingsBtn) {
+          settingsBtn.click();
+          await wait(700);
+          const sub = queryAllDeep('button, [role="button"], [role="tab"], [role="menuitem"], a').filter(isVisible);
+          const netItem = sub.find((el) => {
+            const lbl = clean(el.innerText || el.getAttribute("aria-label") || el.getAttribute("title"));
+            return /jaringan\\s+muse|muse\\s+network|\\bnetwork\\b|\\bjaringan\\b/i.test(lbl);
+          });
+          if (netItem) {
+            netItem.click();
+            for (let i = 0; i < 8; i += 1) {
+              await wait(300);
+              shareBtn = findShareConnectBtn();
+              if (shareBtn) break;
+            }
+          }
+        }
+      }
+    }
+
+    if (shareBtn) {
+      shareBtn.click();
+      for (let i = 0; i < 10; i += 1) {
+        await wait(250);
+        if (capturedUrl) break;
+        const vis = scanVisibleInviteLink();
+        if (vis) { capturedUrl = vis; break; }
+      }
+    }
+
+    if (!capturedUrl) {
+      capturedUrl = scanVisibleInviteLink();
+    }
+
+    return {
+      ok: Boolean(capturedUrl),
+      inviteUrl: capturedUrl,
+      foundButton: Boolean(shareBtn),
+    };
+  } finally {
+    if (navigator.clipboard && origWriteText) {
+      try { navigator.clipboard.writeText = origWriteText; } catch {}
+    }
+    if (origExecCommand) {
+      try { document.execCommand = origExecCommand; } catch {}
+    }
+  }
+})()`;
+
+async function fetchMuseNetworkInvite(accountId) {
+  const acc = accounts.listAccounts().find((a) => a.id === accountId);
+  if (!acc) return { ok: false, message: "Akun asal tidak ditemukan." };
+  if (!chromeLauncher.isActive(accountId)) {
+    return {
+      ok: false,
+      code: "CHROME_NOT_OPEN",
+      message: `Buka Chrome milik "${acc.label}" terlebih dahulu agar tautan Jaringan Muse dapat diambil otomatis.`,
+    };
+  }
+  const cdpRes = await chromeLauncher.evalInMuseTab(accountId, NETWORK_INVITE_PROBE_SCRIPT);
+  if (!cdpRes.ok) return cdpRes;
+  const val = cdpRes.value || {};
+  const inviteUrl = String(val.inviteUrl || "").trim();
+  if (!inviteUrl) {
+    return {
+      ok: false,
+      code: "INVITE_NOT_FOUND",
+      message: val.foundButton
+        ? `Tombol Bagikan tautan ditemukan di Chrome "${acc.label}", tetapi tautan belum terbaca. Coba klik Bagikan tautan sekali lalu Tempel.`
+        : `Halaman Jaringan Muse belum ditemukan otomatis di Chrome "${acc.label}". Buka menu Jaringan Muse di Chrome tersebut lalu klik Ambil otomatis lagi.`,
+    };
+  }
+  accounts.updateAccount(accountId, {
+    museNetworkInviteUrl: inviteUrl,
+    museNetworkInviteAt: new Date().toISOString(),
+  });
+  return {
+    ok: true,
+    inviteUrl,
+    message: `Tautan Jaringan Muse "${acc.label}" berhasil diambil otomatis.`,
+  };
+}
+
 const managedTaskQueue = [];
 const cancelledManagedTaskIds = new Set();
 
@@ -2283,6 +2800,8 @@ module.exports = {
   getSystemResourceStats,
   probeAccountVmCapacity,
   probeAccountUsage,
+  probeAccountReferral,
+  fetchMuseNetworkInvite,
   pickBestAccountForAuto,
   assignManagedTask,
   cancelManagedTask,
