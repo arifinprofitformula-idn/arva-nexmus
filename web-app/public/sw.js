@@ -1,11 +1,15 @@
-const CACHE_NAME = "arva-nexmus-pwa-v53";
+const CACHE_NAME = "arva-nexmus-pwa-v54";
 const APP_SHELL = [
   "/",
+  "/kontak",
+  "/kebijakan-refund",
+  "/kebijakan-privasi",
   "/login",
   "/register",
   "/forgot-password",
   "/reset-password",
   "/landing.css",
+  "/legal.css",
   "/styles.css",
   "/affiliate.css",
   "/admin-affiliate.css",

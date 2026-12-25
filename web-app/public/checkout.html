@@ -867,6 +867,37 @@
         .qty > span { width: 100%; }
         .field input, .field textarea { font-size: 16px; }
       }
+      .page-footer {
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+        padding: 18px 16px;
+        margin-top: 32px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .page-footer .pf-wrap {
+        width: min(1060px, 92%);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 20px;
+      }
+      .page-footer nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+      .page-footer a {
+        color: var(--muted);
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .page-footer a:hover {
+        color: var(--text);
+        text-decoration: underline;
+      }
     </style>
   </head>
   <body>
@@ -1126,6 +1157,18 @@
       </form>
     </main>
 
+    <footer class="page-footer">
+      <div class="pf-wrap">
+        <nav aria-label="Navigasi footer">
+          <a href="/">Beranda</a>
+          <a href="/kontak">Kontak</a>
+          <a href="/kebijakan-refund">Kebijakan Refund</a>
+          <a href="/kebijakan-privasi">Kebijakan Privasi</a>
+        </nav>
+        <div>&copy; 2026 Arva Nexmus · Bustanul Arifin (Arva Kreasi Digital)</div>
+      </div>
+    </footer>
+
     <!-- Ringkas Terms Modal -->
     <div id="termsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="termsTitle" hidden>
       <div class="modal-card">
@@ -1135,7 +1178,7 @@
         </div>
         <div class="modal-body">
           <ul>
-            <li><strong>Produk independen:</strong> Arva Nexmus (Arva Kreasi Digital) tidak terafiliasi dengan Meta/Facebook maupun Muse.ai.</li>
+            <li><strong>Produk independen:</strong> Arva Nexmus oleh Bustanul Arifin (Arva Kreasi Digital) tidak terafiliasi dengan Meta/Facebook maupun Muse.ai.</li>
             <li><strong>Lisensi Lifetime:</strong> Sekali bayar sesuai slot paket. Aktivasi dilakukan setelah pembayaran diverifikasi admin.</li>
             <li><strong>Penggunaan:</strong> Pengguna bertanggung jawab penuh atas kepatuhan hukum &amp; UU ITE. Bukti persetujuan PDF diterbitkan saat pesanan dibuat.</li>
           </ul>

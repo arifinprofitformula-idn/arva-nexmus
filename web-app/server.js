@@ -530,6 +530,18 @@ app.get("/", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "landing.html"));
 });
 
+app.get("/kontak", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "kontak.html"));
+});
+
+app.get("/kebijakan-refund", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "kebijakan-refund.html"));
+});
+
+app.get("/kebijakan-privasi", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "kebijakan-privasi.html"));
+});
+
 app.get("/login", (req, res) => {
   if (auth.getSession(req)) return res.redirect("/app");
   res.sendFile(path.join(PUBLIC_DIR, "login.html"));

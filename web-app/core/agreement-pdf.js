@@ -198,7 +198,7 @@ function generateAgreementPdf(order) {
   // Top Brand Header
   doc.rect(42, 790, 12, 12, { fill: BLUE });
   doc.text(60, 792, "ARVA NEXMUS", { size: 13, font: "F2", color: NAVY });
-  doc.text(42, 777, "Arva Kreasi Digital", { size: 9, font: "F2", color: DARK });
+  doc.text(42, 777, "Bustanul Arifin (Arva Kreasi Digital)", { size: 9, font: "F2", color: DARK });
   doc.text(42, 765, "Indonesia | https://nexmus.arvakreasidigital.tech", { size: 8, color: SLATE });
 
   // Verified Pill & Reference
@@ -211,7 +211,7 @@ function generateAgreementPdf(order) {
 
   // Document Title
   doc.text(104, 728, "SURAT BUKTI PERSETUJUAN PEMBELIAN & KETENTUAN LAYANAN", { size: 12, font: "F2", color: NAVY });
-  doc.text(132, 713, "Dokumen perjanjian elektronik antara Penyelenggara (Arva Kreasi Digital) dan Pembeli.", {
+  doc.text(132, 713, "Dokumen perjanjian elektronik antara Penyelenggara (Bustanul Arifin (Arva Kreasi Digital)) dan Pembeli.", {
     size: 8.5,
     color: SLATE,
   });
@@ -278,7 +278,7 @@ function generateAgreementPdf(order) {
   });
   py -= 16;
   const statements = [
-    `1. Saya telah membaca, memahami, dan menyetujui seluruh isi Syarat & Ketentuan, Kebijakan Privasi, dan Kebijakan Penggunaan Arva Nexmus oleh Arva Kreasi Digital (berlaku ${termsVer}).`,
+    `1. Saya telah membaca, memahami, dan menyetujui seluruh isi Syarat & Ketentuan, Kebijakan Privasi, dan Kebijakan Penggunaan Arva Nexmus oleh Bustanul Arifin (Arva Kreasi Digital) (berlaku ${termsVer}).`,
     "2. Saya memahami bahwa Arva Nexmus adalah perangkat lunak independen dan bukan aplikasi resmi/afiliasi Meta atau layanan pihak ketiga mana pun.",
     "3. Saya berkomitmen hanya mengelola akun serta server (VPS) yang saya miliki secara sah atau memiliki izin pengelolaan resmi, serta mematuhi hukum Republik Indonesia.",
     "4. Pengesahan elektronik kedua belah pihak tercantum pada bagian akhir dokumen ini dan sah sesuai UU ITE.",
@@ -291,7 +291,7 @@ function generateAgreementPdf(order) {
 
   // ==================== PAGE 2 ====================
   doc.newPage();
-  doc.text(42, 804, "Arva Nexmus (Arva Kreasi Digital) - Syarat & Ketentuan Layanan", { size: 8.5, font: "F2", color: NAVY });
+  doc.text(42, 804, "Arva Nexmus — Bustanul Arifin (Arva Kreasi Digital) - Syarat & Ketentuan Layanan", { size: 8.5, font: "F2", color: NAVY });
   doc.text(430, 804, `Kode Order: ${order.orderCode}`, { size: 8, font: "F3", color: SLATE });
   doc.line(42, 796, 553, 796, BORDER, 0.6);
 
@@ -306,11 +306,11 @@ function generateAgreementPdf(order) {
   const sectionsP2 = [
     [
       "1. Penyelenggara",
-      "Arva Nexmus (nexmus.arvakreasidigital.tech) adalah perangkat lunak manajemen workspace dan koneksi yang dikembangkan serta dikelola secara independen oleh Arva Kreasi Digital. Produk ini tidak berafiliasi, tidak disponsori, dan bukan aplikasi resmi dari Meta, Muse, atau pihak ketiga mana pun.",
+      "Arva Nexmus (nexmus.arvakreasidigital.tech) adalah perangkat lunak manajemen workspace dan koneksi yang dikembangkan serta dikelola secara independen oleh Bustanul Arifin (Arva Kreasi Digital). Produk ini tidak berafiliasi, tidak disponsori, dan bukan aplikasi resmi dari Meta, Muse, atau pihak ketiga mana pun.",
     ],
     [
       "2. Akun & Lisensi Perangkat",
-      "Setiap lisensi Lifetime terikat pada Hardware ID perangkat (PC Windows dan/atau HP Android sesuai paket yang dipilih). Satu akun member untuk satu pembeli dan dilarang diperjualbelikan kembali atau dibagikan secara tidak sah tanpa izin tertulis dari Arva Kreasi Digital.",
+      "Setiap lisensi Lifetime terikat pada Hardware ID perangkat (PC Windows dan/atau HP Android sesuai paket yang dipilih). Satu akun member untuk satu pembeli dan dilarang diperjualbelikan kembali atau dibagikan secara tidak sah tanpa izin tertulis dari Bustanul Arifin (Arva Kreasi Digital).",
     ],
     [
       "3. Pembayaran & Pengembalian Dana",
@@ -322,11 +322,11 @@ function generateAgreementPdf(order) {
     ],
     [
       "5. Hak Kekayaan Intelektual",
-      "Merek Arva Nexmus, logo, desain antarmuka, kode sumber, serta materi bonus eksklusif adalah milik Arva Kreasi Digital. Pengguna dilarang menyalin, mendistribusikan ulang, atau merekayasa balik aplikasi tanpa izin tertulis.",
+      "Merek Arva Nexmus, logo, desain antarmuka, kode sumber, serta materi bonus eksklusif adalah milik Bustanul Arifin (Arva Kreasi Digital). Pengguna dilarang menyalin, mendistribusikan ulang, atau merekayasa balik aplikasi tanpa izin tertulis.",
     ],
     [
       "6. Penangguhan & Batasan Tanggung Jawab",
-      "Arva Kreasi Digital berhak menangguhkan lisensi atau akun apabila ditemukan pelanggaran Syarat & Ketentuan, penyalahgunaan sistem, atau pelanggaran hukum yang berlaku. Layanan disediakan sebagaimana adanya dan kami tidak menjamin hasil finansial tertentu maupun perubahan kebijakan dari platform pihak ketiga.",
+      "Bustanul Arifin (Arva Kreasi Digital) berhak menangguhkan lisensi atau akun apabila ditemukan pelanggaran Syarat & Ketentuan, penyalahgunaan sistem, atau pelanggaran hukum yang berlaku. Layanan disediakan sebagaimana adanya dan kami tidak menjamin hasil finansial tertentu maupun perubahan kebijakan dari platform pihak ketiga.",
     ],
     [
       "7. Hukum yang Berlaku",
@@ -344,7 +344,7 @@ function generateAgreementPdf(order) {
 
   // ==================== PAGE 3 ====================
   doc.newPage();
-  doc.text(42, 804, "Arva Nexmus (Arva Kreasi Digital) - Kebijakan Penggunaan & Pengesahan", { size: 8.5, font: "F2", color: NAVY });
+  doc.text(42, 804, "Arva Nexmus — Bustanul Arifin (Arva Kreasi Digital) - Kebijakan Penggunaan & Pengesahan", { size: 8.5, font: "F2", color: NAVY });
   doc.text(430, 804, `Kode Order: ${order.orderCode}`, { size: 8, font: "F3", color: SLATE });
   doc.line(42, 796, 553, 796, BORDER, 0.6);
 
@@ -382,10 +382,10 @@ function generateAgreementPdf(order) {
   // Box 1: Provider
   doc.rect(42, boxY, 246, boxH, { fill: LIGHT_BG, stroke: BORDER });
   doc.text(54, boxTop - 20, "PIHAK PERTAMA (PENYELENGGARA)", { size: 8, font: "F2", color: NAVY });
-  doc.text(54, boxTop - 32, "Arva Kreasi Digital - Pengelola Arva Nexmus", { size: 7.8, color: SLATE });
+  doc.text(54, boxTop - 32, "Pengelola Arva Nexmus", { size: 7.8, color: SLATE });
   doc.rect(54, boxTop - 62, 222, 20, { fill: NAVY });
   doc.text(104, boxTop - 55, "DISAHKAN OLEH SISTEM", { size: 8, font: "F2", color: [1, 1, 1] });
-  doc.text(54, boxTop - 80, "Arva Kreasi Digital (ARVA NEXMUS)", { size: 8.5, font: "F2", color: DARK });
+  doc.text(54, boxTop - 80, "Bustanul Arifin (Arva Kreasi Digital)", { size: 8.5, font: "F2", color: DARK });
   doc.text(54, boxTop - 93, "https://nexmus.arvakreasidigital.tech", { size: 7.8, color: SLATE });
   doc.text(54, boxTop - 114, `Ref: ${agRef}`, { size: 7.5, font: "F3", color: SLATE });
 

@@ -727,7 +727,7 @@
           </span>
           <div>
             <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Aplikasi Android (.apk)</h3>
-            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""} · Resmi Arva Kreasi Digital</small>
+            <small style="color:var(--text-secondary);">Versi ${esc(meta.android.version)}${meta.android.size ? ` · ${esc(meta.android.size)}` : ""}${meta.android.updatedDate ? ` · Update terakhir ${esc(meta.android.updatedDate)}` : ""} · Resmi Bustanul Arifin (Arva Kreasi Digital)</small>
           </div>
         </div>
         <div class="install-trust-box">
@@ -746,7 +746,7 @@
             }
           </div>
           <p class="install-trust-desc">
-            Karena <strong>Arva Nexmus</strong> didistribusikan secara privat khusus member (di luar Play Store publik), Android akan otomatis menampilkan pesan standar <em>Google Play Protect</em>. Berkas ini 100% resmi dari <strong>Arva Kreasi Digital</strong> dan telah dipindai antivirus global.
+            Karena <strong>Arva Nexmus</strong> didistribusikan secara privat khusus member (di luar Play Store publik), Android akan otomatis menampilkan pesan standar <em>Google Play Protect</em>. Berkas ini 100% resmi dari <strong>Bustanul Arifin (Arva Kreasi Digital)</strong> dan telah dipindai antivirus global.
           </p>
           ${
             shaText

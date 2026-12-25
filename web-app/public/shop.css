@@ -40,6 +40,10 @@
 .shop-divider { text-align: center; font-size: 12px; color: var(--text-secondary); }
 .shop-empty { text-align: center; padding: 48px 16px; color: var(--text-secondary); }
 .shop-footer { padding: 24px 0; border-top: 1px solid var(--border); text-align: center; font-size: 13px; color: var(--text-secondary); }
+.shop-footer-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.shop-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.shop-footer-links a { color: var(--text-secondary); text-decoration: none; font-weight: 500; }
+.shop-footer-links a:hover { color: var(--text-primary); }
 @media (max-width: 800px) { .shop-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .site-header .brand-text-stack { display: none; } }
 .site-header, .site-header.is-scrolled { position: sticky; top: 0; background: var(--brand-navy); }
