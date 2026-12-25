@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_TECH_EXPANDED = "state_tech_expanded"
         private const val STATE_MANAGE_EXPANDED = "state_manage_expanded"
         private const val STATE_REVEAL_IP = "state_reveal_ip"
+        private const val ACADEMY_URL = "https://nexmus.arvakreasidigital.tech/app#bonuses"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -300,10 +301,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupHeader() {
         updateThemeToggleIcon()
+        binding.btnOpenAcademy.setOnClickListener {
+            openAcademyPortal()
+        }
         binding.btnThemeToggle.setOnClickListener {
             ThemePref.saveLastTab(this, activeTabId)
             ThemePref.toggleTheme(this)
             recreate()
+        }
+    }
+
+    private fun openAcademyPortal() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ACADEMY_URL))
+            startActivity(intent)
+        } catch (_: Exception) {
+            showToast("Tidak dapat membuka browser untuk Nexmus Academy.")
         }
     }
 
@@ -326,7 +339,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateHeaderForTab(tabId: Int, accountCount: Int) {
         updateAddAccountFab()
         // Tab Akun hanya menampilkan pil jumlah, tanpa judul.
-        binding.tvHeaderTitle.visibility = if (tabId == R.id.nav_accounts) View.GONE else View.VISIBLE
+        val isAccountsTab = tabId == R.id.nav_accounts
+        binding.tvHeaderTitle.visibility = if (isAccountsTab) View.GONE else View.VISIBLE
+        binding.headerSpacer.visibility = if (isAccountsTab) View.VISIBLE else View.GONE
         when (tabId) {
             R.id.nav_overview -> {
                 binding.ivHeaderMonogram.visibility = View.VISIBLE

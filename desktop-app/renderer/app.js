@@ -1159,6 +1159,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     const nav = e.target.closest("[data-nav]");
     if (nav) return navigate(nav.dataset.nav);
 
+    const openAc = e.target.closest("#btnOpenAcademy");
+    if (openAc) {
+      const base = String(state.license?.serverUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/+$/, "");
+      const r = await api.openExternalUrl(`${base}/app#bonuses`);
+      toast(r?.ok ? "Membuka Nexmus Academy di browser..." : (r?.message || "Gagal membuka Nexmus Academy."));
+      return;
+    }
+
     const openMuse = e.target.closest(".btn-open-muse");
     if (openMuse) {
       const acc = (state.data?.accounts || []).find((a) => a.id === openMuse.dataset.id);

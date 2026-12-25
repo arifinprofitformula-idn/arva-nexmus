@@ -5,6 +5,13 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.21] — 2026-12-25
+
+### Tombol Akses Pembelajaran (Nexmus Academy)
+- Tambah tombol Akses Pembelajaran di sidebar utama untuk membuka halaman Member Area Nexmus Academy di browser
+
+- **File:** `Arva-Nexmus-1.0.21-portable.exe`
+- **SHA-256:** `409c0291a1709d893e95d345dd5d8807cc3b48f56c3efb3a16821f97d6b3a6b2`
 ## [1.0.20] — 2026-12-25
 
 ### Fokus Chrome, Deteksi Referral Otomatis & Jaringan Muse

@@ -695,6 +695,18 @@ html, body {
 }
 .nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #FFFFFF; }
 .nav-item.active { background: rgba(0, 223, 176, 0.14); color: #FFFFFF; border-left: 3px solid var(--emerald); }
+.nav-divider { height: 1px; background: rgba(255, 255, 255, 0.08); margin: 8px 4px; }
+.nav-item-academy {
+  color: var(--emerald);
+  background: rgba(0, 223, 176, 0.08);
+  border: 1px solid rgba(0, 223, 176, 0.22);
+}
+.nav-item-academy:hover {
+  background: rgba(0, 223, 176, 0.16);
+  border-color: rgba(0, 223, 176, 0.42);
+  color: #FFFFFF;
+}
+.nav-ext-icon { flex-shrink: 0; opacity: 0.85; }
 .nav-badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; background: rgba(255, 255, 255, 0.1); }
 .nav-dot, .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748B; display: inline-block; }
 .nav-dot.on, .dot.on { background: var(--emerald); }
@@ -1505,7 +1517,8 @@ html, body {
   white-space: nowrap;
   max-width: 54px;
 }
-.sidebar.is-collapsed .nav-badge {
+.sidebar.is-collapsed .nav-badge,
+.sidebar.is-collapsed .nav-ext-icon {
   display: none;
 }
 .sidebar.is-collapsed .mini-status {

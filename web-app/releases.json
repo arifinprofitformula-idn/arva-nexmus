@@ -1,15 +1,39 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.20",
+  "latest": "1.0.21",
   "android": {
-    "version": "1.2.1",
+    "version": "1.2.2",
     "releaseDate": "2026-12-25",
-    "fileName": "Arva-Nexmus-Android-1.2.1.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.1.apk",
+    "fileName": "Arva-Nexmus-Android-1.2.2.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.2.apk",
     "sha256": "",
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.21",
+      "releaseDate": "2026-12-25",
+      "title": "Tombol Akses Pembelajaran (Nexmus Academy)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.21-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.21-portable.exe",
+      "sha256": "409c0291a1709d893e95d345dd5d8807cc3b48f56c3efb3a16821f97d6b3a6b2",
+      "changes": [
+        "Tambah tombol Akses Pembelajaran di sidebar utama untuk membuka halaman Member Area Nexmus Academy di browser"
+      ]
+    },
+    {
+      "version": "1.2.2",
+      "releaseDate": "2026-12-25",
+      "title": "Tombol Akses Pembelajaran (Nexmus Academy)",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.2.apk",
+      "fileName": "Arva-Nexmus-Android-1.2.2.apk",
+      "sha256": "",
+      "changes": [
+        "Tambah tombol Akses Pembelajaran di header utama aplikasi yang langsung membuka halaman Member Area Nexmus Academy di browser."
+      ]
+    },
     {
       "version": "1.0.20",
       "releaseDate": "2026-12-25",

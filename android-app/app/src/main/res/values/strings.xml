@@ -44,6 +44,7 @@
     <string name="action_connecting">Menghubungkan…</string>
     <string name="action_disconnect">Putuskan</string>
     <string name="action_open_muse">Buka Muse</string>
+    <string name="action_open_academy">Akses Pembelajaran</string>
     <string name="action_add_account">Tambah akun</string>
     <string name="action_add_first_account">Tambah akun pertama</string>
     <string name="action_all_accounts">Semua akun</string>
