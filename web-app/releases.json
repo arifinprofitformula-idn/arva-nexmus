@@ -1,15 +1,42 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.19",
+  "latest": "1.0.20",
   "android": {
-    "version": "1.2.0",
-    "releaseDate": "2026-12-21",
-    "fileName": "Arva-Nexmus-Android-1.2.0.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.0.apk",
-    "sha256": "64b158f19b4de7b520865922581d7b5108db00a24eeab60eec07bba6a4b55460",
+    "version": "1.2.1",
+    "releaseDate": "2026-12-25",
+    "fileName": "Arva-Nexmus-Android-1.2.1.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.1.apk",
+    "sha256": "",
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.20",
+      "releaseDate": "2026-12-25",
+      "title": "Fokus Chrome, Deteksi Referral Otomatis & Jaringan Muse",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.20-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.20-portable.exe",
+      "sha256": "efe274403f45993a7fa46614e8b6435d782875760f3b00446b9f4af360629700",
+      "changes": [
+        "Fokus mode Chrome per akun",
+        "Deteksi kode & total referral otomatis siap salin",
+        "Auto-Connect Jaringan Muse dengan cek keamanan IP VPS & proteksi koneksi ganda"
+      ]
+    },
+    {
+      "version": "1.2.1",
+      "releaseDate": "2026-12-25",
+      "title": "Jaringan Muse (Safe Invite Opener) & Perbaikan Koneksi IPv4",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.1.apk",
+      "fileName": "Arva-Nexmus-Android-1.2.1.apk",
+      "sha256": "",
+      "changes": [
+        "Fitur Hubungkan Jaringan Muse: buka tautan undangan aman lewat WebView terisolasi & VPS akun tujuan.",
+        "Perbaikan sanitasi alamat IP & resolusi IPv4 langsung untuk mencegah error UnknownHostException."
+      ]
+    },
     {
       "version": "1.0.19",
       "releaseDate": "2026-12-25",

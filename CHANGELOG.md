@@ -5,6 +5,15 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.20] — 2026-12-25
+
+### Fokus Chrome, Deteksi Referral Otomatis & Jaringan Muse
+- Fokus mode Chrome per akun
+- Deteksi kode & total referral otomatis siap salin
+- Auto-Connect Jaringan Muse dengan cek keamanan IP VPS & proteksi koneksi ganda
+
+- **File:** `Arva-Nexmus-1.0.20-portable.exe`
+- **SHA-256:** `efe274403f45993a7fa46614e8b6435d782875760f3b00446b9f4af360629700`
 ## [1.0.19] — 2026-12-21
 
 ### Buka Akun di Google Chrome
