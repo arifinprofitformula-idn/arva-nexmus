@@ -54,6 +54,7 @@ process.on("uncaughtException", (err) => {
 
 const proxy = require("./proxy-core");
 const licenseClient = require("./license-client");
+const accountAutomation = require("./account-automation");
 
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("disable-gpu");
@@ -638,10 +639,11 @@ ipcMain.handle("license:deactivate", async () => {
 
 function listAccountsWithChromeMeta() {
   return accounts.listAccounts().map((a) => {
-    const { totpSecret, ...safe } = a;
+    const { totpSecret, accountPassword, ...safe } = a;
     return {
       ...safe,
       hasTotp: Boolean(totpSecret),
+      hasPassword: Boolean(accountPassword),
       chromeProfileSaved: chromeLauncher.hasSavedProfile(a.id),
     };
   });
@@ -824,6 +826,14 @@ ipcMain.handle("accounts:update", (_e, id, patch) => {
     const norm = totpHelper.normalizeSecret(safePatch.totpSecret);
     if (norm) safePatch.totpSecret = norm;
     else delete safePatch.totpSecret;
+  }
+  if (safePatch.clearPassword) {
+    safePatch.accountPassword = "";
+    delete safePatch.clearPassword;
+  } else if (typeof safePatch.accountPassword === "string") {
+    const pw = safePatch.accountPassword.trim();
+    if (pw) safePatch.accountPassword = pw;
+    else delete safePatch.accountPassword;
   }
   const updated = accounts.updateAccount(id, safePatch);
   if (!updated) return { ok: false, message: "Akun tidak ditemukan." };
@@ -1282,6 +1292,34 @@ ipcMain.handle("chrome:pickChromePath", async () => {
 ipcMain.handle("chrome:openExtensionStore", chromeSafe((id) => chromeLauncher.newTab(id, chromeLauncher.getConfig().museExtensionUrl)));
 ipcMain.handle("chrome:openInvite", chromeSafe((payload) => openMuseInviteInChrome(payload)));
 ipcMain.handle("chrome:fetchNetworkInvite", chromeSafe((accountId) => musepoolEngine.fetchMuseNetworkInvite(accountId)));
+ipcMain.handle("chrome:restoreLogin", chromeSafe(async (accountId) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = accounts.listAccounts().find((a) => a.id === accountId);
+  if (!acc) return { ok: false, message: "Akun tidak ditemukan." };
+  const res = await accountAutomation.restoreAccountLogin(acc, {
+    openChromeForAccount,
+    chromeLauncher,
+    totpHelper,
+    imapOtp,
+    accounts,
+  });
+  return { ...res, accounts: listAccountsWithChromeMeta() };
+}));
+ipcMain.handle("chrome:redeemInviteCode", chromeSafe(async (payload = {}) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = accounts.listAccounts().find((a) => a.id === payload.accountId);
+  if (!acc) return { ok: false, message: "Akun tidak ditemukan." };
+  const res = await accountAutomation.redeemInviteCodeForAccount(acc, payload.code, {
+    openChromeForAccount,
+    chromeLauncher,
+    accounts,
+    skipIfAlready1B: payload.skipIfAlready1B !== false,
+    skipIfExpired48h: payload.skipIfExpired48h !== false,
+  });
+  return { ...res, accounts: listAccountsWithChromeMeta() };
+}));
 ipcMain.handle("chrome:removeMuseConnection", chromeSafe((accountId, connId) => {
   const all = accounts.listAccounts();
   const acc = all.find((a) => a.id === accountId);

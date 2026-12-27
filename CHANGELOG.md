@@ -5,6 +5,17 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.25] — 2026-12-27
+
+### Priority-1 Restore Login (PW+2FA) & Batch Redeem +1B Token
+- Priority-1 Restore Login: pulihkan sesi akun lewat Password tersimpan + 2FA TOTP dulu sebelum fallback ke IMAP OTP Catch-All
+- Generator Password Kuat 16 karakter langsung di form Edit/Tambah Akun (tersimpan lokal)
+- Batch Redeem +1B Token dengan Smart Guard 48 jam & guard akun 1B+, terhubung langsung dari Modal Kode Referral Aktif (Kirim ke Redeem)
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.25.exe`
+- **SHA-256 Installer:** `eba3cac06bd98c5aeb55a85fc6b225397e6a8a784ff4b244da0b1fe3d39d7ad8`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.25-portable.exe`
+- **SHA-256 Portable:** `7dc269427f6028b464460695f944c8f6f5d1b08d5c4884cdd54dbf225a59a2a1`
 ## [1.0.24] — 2026-12-27
 
 ### Perbaikan Ikon Aplikasi Arva Nexmus & Wizard Installer

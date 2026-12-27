@@ -272,6 +272,11 @@
           <span>Inbox OTP</span>
         </button>
 
+        <button type="button" class="ka-btn ka-btn-border ka-net-btn" id="kaRedeemBtn" title="Redeem kode teman (+1B token) massal dengan Smart Guard 48 jam">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          <span>Redeem +1B</span>
+        </button>
+
         <div class="ka-switch" role="group" aria-label="Mode tampilan">
           <button type="button" class="ka-btn" data-ka-view="list" aria-pressed="true" title="Tampilan Daftar">
             ${ICONS.list}<span>Daftar</span>
@@ -313,6 +318,13 @@
 
     root.querySelector("#kaOtpBtn")?.addEventListener("click", (e) => {
       void openImapOtpDrawer("", e.currentTarget);
+    });
+
+    root.querySelector("#kaRedeemBtn")?.addEventListener("click", (e) => {
+      openRedeemDrawer({
+        targetAccountIds: [...ui.selectedIds],
+        triggerEl: e.currentTarget,
+      });
     });
 
     root.querySelector("#kaRefSummaryBar")?.addEventListener("click", (e) => {
@@ -390,6 +402,14 @@
         ui.selectedIds.clear();
         syncToolbarState();
         renderBody();
+        return;
+      }
+      if (e.target.closest("#kaBatchRestore")) {
+        void runRestoreLogin(ui.accounts.filter((a) => ui.selectedIds.has(a.id)));
+        return;
+      }
+      if (e.target.closest("#kaBatchRedeem")) {
+        openRedeemDrawer({ targetAccountIds: [...ui.selectedIds], triggerEl: e.target.closest("#kaBatchRedeem") });
         return;
       }
       if (e.target.closest("#kaBatchUsage")) {
@@ -685,6 +705,8 @@
         <button type="button" class="ka-btn ka-btn-link" id="kaBatchClear" ${ui.batchBusy ? "disabled" : ""}>Batal</button>
       </div>
       <div class="ka-batch-right">
+        <button type="button" class="ka-btn ka-btn-border" id="kaBatchRestore" ${ui.batchBusy ? "disabled" : ""} title="Pulihkan login lewat Password + 2FA TOTP dulu, fallback ke IMAP OTP">Pulihkan Login</button>
+        <button type="button" class="ka-btn ka-btn-border" id="kaBatchRedeem" ${ui.batchBusy ? "disabled" : ""} title="Redeem kode teman (+1B token) dengan Smart Guard 48 jam">Redeem +1B</button>
         <button type="button" class="ka-btn ka-btn-border" id="kaBatchUsage" ${ui.batchBusy ? "disabled" : ""}>Cek Kuota Massal</button>
         <button type="button" class="ka-btn ka-btn-border" id="kaBatchRef" ${ui.batchBusy ? "disabled" : ""}>Deteksi Referral Massal</button>
         <button type="button" class="ka-btn ka-btn-border" id="kaBatchPortalStock" ${ui.batchBusy ? "disabled" : ""} title="Salin format email | password | link untuk ditempel ke Tambah Massal Admin Portal">Format Stok Portal</button>
@@ -1610,6 +1632,8 @@
       <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail, kuota &amp; VM</span></button>
       <button type="button" class="ka-btn" data-pop-act="muse-network"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Hubungkan Jaringan Muse</span></button>
       <button type="button" class="ka-btn" data-pop-act="imap-otp"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Cek OTP Email (IMAP)</span></button>
+      <button type="button" class="ka-btn" data-pop-act="restore-login"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Pulihkan Login (PW+2FA)</span></button>
+      <button type="button" class="ka-btn" data-pop-act="redeem-bonus"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg><span>Redeem +1B Token</span></button>
       <button type="button" class="ka-btn" data-pop-act="adb-emulator"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Daftar via 1 Emulator (ADB)</span></button>
       <button type="button" class="ka-btn" data-pop-act="${ui.chromeMap.has(acc.id) ? "chrome-focus" : "chrome-open"}">${ICONS.chrome}<span>${ui.chromeMap.has(acc.id) ? "Fokuskan Chrome" : "Buka di Chrome"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="chrome-panel">${ICONS.chrome}<span>Panel Chrome</span></button>
@@ -1752,6 +1776,10 @@
       openMuseNetworkDrawer(accountId, anchorEl);
     } else if (action === "imap-otp") {
       void openImapOtpDrawer(acc.email || "", anchorEl);
+    } else if (action === "restore-login") {
+      void runRestoreLogin([acc]);
+    } else if (action === "redeem-bonus") {
+      openRedeemDrawer({ targetAccountIds: [accountId], triggerEl: anchorEl });
     } else if (action === "adb-emulator") {
       void runSingleEmulatorSignup(accountId);
     } else if (action === "chrome-open" || action === "chrome-focus") {
@@ -2044,6 +2072,16 @@
           </label>
 
           <label class="ka-field">
+            Password Akun (Opsional · Lokal untuk Priority-1 Restore)
+            <div class="ka-net-url-row">
+              <input id="kaInputPassword" class="ka-input" type="password" autocomplete="new-password" placeholder="${acc.hasPassword ? "Password tersimpan — kosongkan jika tidak diubah" : "Isi atau klik Buat Kuat (16 karakter)"}" />
+              <button type="button" class="ka-btn ka-btn-border ka-net-paste" id="kaGenPasswordBtn" title="Buat password acak kuat 16 karakter & salin ke clipboard">Buat Kuat</button>
+            </div>
+            <span style="font-size:11.5px; color:var(--ka-sub); margin-top:3px;">Dipakai lebih dulu saat <strong>Pulihkan Login</strong> bersama kode 2FA TOTP agar tidak membebani OTP email.</span>
+          </label>
+          ${acc.hasPassword ? `<label class="ka-toggle-row" style="margin-top:-6px;"><div><strong>Hapus password tersimpan</strong><small>Menghapus password lokal dari akun ini.</small></div><input type="checkbox" id="kaClearPasswordChk" class="ka-switch-chk" /></label>` : ""}
+
+          <label class="ka-field">
             Secret 2FA Authenticator (Opsional · Lokal)
             <input id="kaInputTotpSecret" class="ka-input" type="password" autocomplete="off" placeholder="${acc.hasTotp ? "2FA aktif — kosongkan jika tidak ingin mengubah" : "Tempel secret Base32 atau otpauth://..."}" />
             <span style="font-size:11.5px; color:var(--ka-sub); margin-top:3px;">Disimpan lokal untuk salin kode 6-digit 2FA dalam 1 klik langsung dari daftar akun.</span>
@@ -2077,8 +2115,24 @@
     const emailInput = dlg.querySelector("#kaInputEmail");
     const vpsSelect = dlg.querySelector("#kaInputVpsProfile");
     const catInput = dlg.querySelector("#kaInputCategory");
+    const passwordInput = dlg.querySelector("#kaInputPassword");
+    const clearPasswordChk = dlg.querySelector("#kaClearPasswordChk");
     const totpInput = dlg.querySelector("#kaInputTotpSecret");
     const clearTotpChk = dlg.querySelector("#kaClearTotpChk");
+
+    dlg.querySelector("#kaGenPasswordBtn")?.addEventListener("click", async () => {
+      const pw = generateStrongPassword(16);
+      if (!passwordInput) return;
+      passwordInput.type = "text";
+      passwordInput.value = pw;
+      onFieldInput();
+      try {
+        await navigator.clipboard.writeText(pw);
+        showToast("Password kuat 16 karakter dibuat & disalin ke clipboard.");
+      } catch {
+        showToast("Password kuat 16 karakter dibuat.");
+      }
+    });
 
     dlg.querySelector("#kaGenCatchAllBtn")?.addEventListener("click", () => {
       const alias = generateCatchAllAlias(labelInput?.value || acc.label || "muse");
@@ -2115,6 +2169,8 @@
     emailInput?.addEventListener("input", onFieldInput);
     vpsSelect?.addEventListener("change", onFieldInput);
     catInput?.addEventListener("input", onFieldInput);
+    passwordInput?.addEventListener("input", onFieldInput);
+    clearPasswordChk?.addEventListener("change", onFieldInput);
     totpInput?.addEventListener("input", onFieldInput);
     clearTotpChk?.addEventListener("change", onFieldInput);
 
@@ -2154,6 +2210,8 @@
       const emailVal = (emailInput?.value || "").trim();
       const vpsProfileIdVal = String(vpsSelect?.value || "").trim();
       const categoryVal = (catInput?.value || "").trim().slice(0, 32);
+      const passwordVal = (passwordInput?.value || "").trim();
+      const clearPasswordVal = Boolean(clearPasswordChk?.checked);
       const totpSecretVal = (totpInput?.value || "").trim();
       const clearTotpVal = Boolean(clearTotpChk?.checked);
       const validationErr = validateAccountForm(ui.drawer.mode, labelVal, emailVal);
@@ -2181,11 +2239,12 @@
             throw new Error(res?.message || "Gagal membuat akun baru.");
           }
           const createdId = res.account?.id;
-          if (createdId && (emailVal || vpsProfileIdVal || categoryVal || totpSecretVal || ui.drawer.selectedAvatar !== "muse")) {
+          if (createdId && (emailVal || vpsProfileIdVal || categoryVal || passwordVal || totpSecretVal || ui.drawer.selectedAvatar !== "muse")) {
             const patch = {};
             if (emailVal) patch.email = emailVal;
             if (vpsProfileIdVal) patch.vpsProfileId = vpsProfileIdVal;
             if (categoryVal) patch.category = categoryVal;
+            if (passwordVal) patch.accountPassword = passwordVal;
             if (totpSecretVal) patch.totpSecret = totpSecretVal;
             if (ui.drawer.selectedAvatar) patch.avatar = ui.drawer.selectedAvatar;
             const upd = await api.updateAccount(createdId, patch);
@@ -2202,6 +2261,8 @@
             category: categoryVal,
             avatar: ui.drawer.selectedAvatar,
           };
+          if (clearPasswordVal) patch.clearPassword = true;
+          else if (passwordVal) patch.accountPassword = passwordVal;
           if (clearTotpVal) patch.clearTotp = true;
           else if (totpSecretVal) patch.totpSecret = totpSecretVal;
           const res = await api.updateAccount(ui.drawer.accountId, patch);
@@ -2916,12 +2977,17 @@
           <button type="button" class="ka-btn ka-btn-border" id="kaRefModalScan">Deteksi Semua</button>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="ka-btn ka-btn-border" id="kaRefCopyPair" ${!list.length ? "disabled" : ""}>Salin Email | Kode</button>
-            <button type="button" class="ka-btn ka-btn-primary" id="kaRefCopyAll" ${!list.length ? "disabled" : ""}>Salin Semua (${list.length})</button>
+            <button type="button" class="ka-btn ka-btn-border" id="kaRefCopyAll" ${!list.length ? "disabled" : ""}>Salin Semua (${list.length})</button>
+            <button type="button" class="ka-btn ka-btn-primary" id="kaRefSendRedeem" ${!list.length ? "disabled" : ""}>Kirim ke Redeem &rarr;</button>
           </div>
         </div>
       `;
 
       dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+      dlg.querySelector("#kaRefSendRedeem")?.addEventListener("click", () => {
+        const codes = list.map((a) => String(a.referralCode || "").trim()).filter(Boolean);
+        openRedeemDrawer({ prefillCodes: codes, targetAccountIds: [...ui.selectedIds] });
+      });
       dlg.querySelector("#kaRefOnlyActiveChk")?.addEventListener("change", (e) => {
         ui.drawer.onlyActive = e.target.checked;
         renderRefModal();
@@ -2961,6 +3027,335 @@
     }
 
     renderRefModal();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function generateStrongPassword(len = 16) {
+    const sets = [
+      "ABCDEFGHJKLMNPQRSTUVWXYZ",
+      "abcdefghijkmnopqrstuvwxyz",
+      "23456789",
+      "!@#$%^&*-_",
+    ];
+    const all = sets.join("");
+    const buf = new Uint32Array(Math.max(12, len));
+    crypto.getRandomValues(buf);
+    const chars = sets.map((s, idx) => s[buf[idx] % s.length]);
+    for (let i = chars.length; i < buf.length; i += 1) {
+      chars.push(all[buf[i] % all.length]);
+    }
+    for (let i = chars.length - 1; i > 0; i -= 1) {
+      const j = buf[i] % (i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join("");
+  }
+
+  async function runRestoreLogin(accountList) {
+    const api = getApi();
+    const list = Array.isArray(accountList) ? accountList.filter(Boolean) : [];
+    if (!api?.chrome?.restoreLogin || !list.length) return;
+    if (ui.batchBusy) {
+      showToast("Proses massal lain sedang berjalan. Tunggu sebentar.");
+      return;
+    }
+
+    ui.batchBusy = true;
+    let okCount = 0;
+    let captchaCount = 0;
+    let failCount = 0;
+    let lastMsg = "";
+    try {
+      for (let i = 0; i < list.length; i += 1) {
+        const acc = list[i];
+        ui.batchProgress = `Pulihkan Login ${i + 1}/${list.length}: ${acc.label} (PW+2FA → IMAP OTP)…`;
+        renderBatchBar(ui.root);
+        try {
+          const res = await api.chrome.restoreLogin(acc.id);
+          if (Array.isArray(res?.accounts)) ui.accounts = res.accounts;
+          lastMsg = res?.message || "";
+          if (res?.ok) okCount += 1;
+          else if (res?.stage === "captcha") captchaCount += 1;
+          else failCount += 1;
+        } catch (err) {
+          failCount += 1;
+          lastMsg = String(err?.message || err);
+        }
+      }
+      if (list.length === 1 && lastMsg) {
+        showToast(lastMsg);
+      } else {
+        showToast(
+          `Pulihkan Login selesai: ${okCount} aktif` +
+            (captchaCount ? `, ${captchaCount} butuh CAPTCHA di Chrome` : "") +
+            (failCount ? `, ${failCount} butuh cek manual` : "") +
+            "."
+        );
+      }
+      await triggerRefresh();
+    } finally {
+      ui.batchBusy = false;
+      ui.batchProgress = "";
+      renderBatchBar(ui.root);
+      renderBody();
+    }
+  }
+
+  function openRedeemDrawer({ prefillCodes = [], targetAccountIds = [], triggerEl = null } = {}) {
+    const dlg = getDrawerEl();
+    if (!dlg) return;
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+
+    const isEligible48h = (a) => {
+      const ms = Date.parse(a?.createdAt || "");
+      return Number.isFinite(ms) && Date.now() - ms <= 48 * 3600 * 1000 && !a.redeemBonusClaimed;
+    };
+
+    const initialTargets = new Set(
+      (targetAccountIds.length ? targetAccountIds : ui.accounts.filter(isEligible48h).map((a) => a.id)).filter((id) =>
+        ui.accounts.some((a) => a.id === id)
+      )
+    );
+
+    const activeCodesAuto = ui.accounts
+      .filter((a) => String(a.referralCode || "").trim() && (Number(a.referralCount) || 0) > 0)
+      .map((a) => String(a.referralCode || "").trim());
+    const initialCodesText = (prefillCodes.length ? prefillCodes : activeCodesAuto).join("\n");
+
+    const state = {
+      targets: initialTargets,
+      codesText: initialCodesText,
+      maxUsesPerCode: 3,
+      skipIfAlready1B: true,
+      skipIfExpired48h: true,
+      running: false,
+      logs: [],
+      codeStats: [],
+    };
+
+    ui.drawer = { mode: "redeem-bonus", state };
+    dlg.className = "is-drawer";
+
+    function parseCodes() {
+      return state.codesText
+        .split(/\r?\n|,|;/)
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => s.length >= 4)
+        .filter((v, idx, arr) => arr.indexOf(v) === idx);
+    }
+
+    function renderRedeem() {
+      const codes = parseCodes();
+      const targetList = ui.accounts.filter((a) => state.targets.has(a.id));
+      const eligibleCount = ui.accounts.filter(isEligible48h).length;
+
+      dlg.innerHTML = `
+        <div class="ka-dtop ka-dtop-hero">
+          <div>
+            <span class="ka-dtop-kicker">REDEEM +1B TOKEN · SMART GUARD 48 JAM</span>
+            <h2 id="kaDrawerTitle">Redeem Kode Teman (+1B Token)</h2>
+          </div>
+          <button type="button" class="ka-btn ka-btn-square ka-dtop-close" id="kaCloseBtn" aria-label="Tutup panel" ${state.running ? "disabled" : ""}>${ICONS.close}</button>
+        </div>
+        <div class="ka-dmain">
+          <div class="ka-field">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span>Akun target (${targetList.length} dipilih)</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="ka-btn ka-btn-border" id="kaRedeemPick48h" style="min-height:26px; padding:0 9px; font-size:11.5px;" ${state.running ? "disabled" : ""}>Pilih &lt; 48 jam (${eligibleCount})</button>
+                <button type="button" class="ka-btn ka-btn-border" id="kaRedeemPickAll" style="min-height:26px; padding:0 9px; font-size:11.5px;" ${state.running ? "disabled" : ""}>Semua</button>
+              </div>
+            </div>
+            <div style="max-height:145px; overflow:auto; border:1px solid var(--ka-border); border-radius:10px; padding:6px 8px; display:flex; flex-direction:column; gap:4px; background:var(--ka-surface-2, rgba(15,23,42,0.03));">
+              ${
+                ui.accounts.length
+                  ? ui.accounts
+                      .map((a) => {
+                        const checked = state.targets.has(a.id);
+                        const ms = Date.parse(a.createdAt || "");
+                        const hrsLeft = Number.isFinite(ms) ? Math.max(0, Math.floor((48 * 3600 * 1000 - (Date.now() - ms)) / 3600000)) : null;
+                        const tag = a.redeemBonusClaimed
+                          ? `<span style="font-size:11px; color:#10b981; font-weight:600;">Sudah +1B</span>`
+                          : hrsLeft === 0
+                            ? `<span style="font-size:11px; color:#ef4444;">&gt;48 jam</span>`
+                            : hrsLeft !== null
+                              ? `<span style="font-size:11px; color:var(--ka-sub);">Sisa ${hrsLeft}j</span>`
+                              : "";
+                        return `
+                          <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 4px; font-size:12.5px; cursor:pointer;">
+                            <span style="display:flex; align-items:center; gap:8px; min-width:0;">
+                              <input type="checkbox" data-ka-rd-acc="${esc(a.id)}" ${checked ? "checked" : ""} ${state.running ? "disabled" : ""} />
+                              <strong style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(a.label)}</strong>
+                              <small style="color:var(--ka-sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(a.email || "")}</small>
+                            </span>
+                            ${tag}
+                          </label>`;
+                      })
+                      .join("")
+                  : `<span style="font-size:12px; color:var(--ka-sub); padding:6px;">Belum ada akun terdaftar.</span>`
+              }
+            </div>
+          </div>
+
+          <label class="ka-field">
+            Daftar Kode Referral (1 kode per baris)
+            <textarea id="kaRedeemCodesInput" class="ka-input" rows="3" placeholder="Contoh:&#10;BSH884&#10;MUSE-7K4P-92QW" ${state.running ? "disabled" : ""}>${esc(state.codesText)}</textarea>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; font-size:11.5px; color:var(--ka-sub);">
+              <span>${codes.length} kode siap dipakai</span>
+              <label style="display:flex; align-items:center; gap:6px;">
+                <span>Maks. pakai per kode:</span>
+                <input id="kaRedeemMaxUses" type="number" min="1" max="10" value="${state.maxUsesPerCode}" class="ka-input" style="width:58px; min-height:26px; padding:2px 6px; text-align:center;" ${state.running ? "disabled" : ""} />
+              </label>
+            </div>
+          </label>
+
+          <label class="ka-toggle-row">
+            <div>
+              <strong>Lewati akun yang sudah punya 1B+ token</strong>
+              <small>Smart Guard agar jatah kode referral tidak terbuang sia-sia.</small>
+            </div>
+            <input type="checkbox" id="kaRedeemSkip1B" class="ka-switch-chk" ${state.skipIfAlready1B ? "checked" : ""} ${state.running ? "disabled" : ""} />
+          </label>
+
+          <label class="ka-toggle-row">
+            <div>
+              <strong>Lewati akun yang sudah lewat 48 jam</strong>
+              <small>Muse hanya mengizinkan redeem kode teman dalam 48 jam pertama.</small>
+            </div>
+            <input type="checkbox" id="kaRedeemSkip48h" class="ka-switch-chk" ${state.skipIfExpired48h ? "checked" : ""} ${state.running ? "disabled" : ""} />
+          </label>
+
+          ${
+            state.codeStats.length || state.logs.length
+              ? `<div style="margin-top:10px; border:1px solid var(--ka-border); border-radius:10px; padding:10px; background:var(--ka-surface-2, rgba(15,23,42,0.03));">
+                  <strong style="display:block; font-size:12px; margin-bottom:6px;">Status Live Redeem</strong>
+                  ${
+                    state.codeStats.length
+                      ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+                          ${state.codeStats
+                            .map(
+                              (c) =>
+                                `<span style="font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid var(--ka-border); font-family:monospace;">${esc(c.code)} · ${c.used}/${c.max}</span>`
+                            )
+                            .join("")}
+                        </div>`
+                      : ""
+                  }
+                  <div style="max-height:150px; overflow:auto; display:flex; flex-direction:column; gap:4px; font-size:12px;">
+                    ${state.logs
+                      .map((l) => {
+                        const col = l.kind === "ok" ? "#10b981" : l.kind === "skip" ? "#f59e0b" : "#ef4444";
+                        return `<div style="color:${col};">${esc(l.text)}</div>`;
+                      })
+                      .join("")}
+                  </div>
+                </div>`
+              : ""
+          }
+        </div>
+        <div class="ka-dfoot" style="justify-content:space-between;">
+          <button type="button" class="ka-btn ka-btn-border" id="kaRedeemCancel" ${state.running ? "disabled" : ""}>Tutup</button>
+          <button type="button" class="ka-btn ka-btn-primary" id="kaRedeemStartBtn" ${state.running || !targetList.length || !codes.length ? "disabled" : ""}>
+            ${state.running ? "Menjalankan Redeem…" : `Mulai Redeem (${targetList.length} akun)`}
+          </button>
+        </div>
+      `;
+
+      dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => !state.running && forceCloseDrawer());
+      dlg.querySelector("#kaRedeemCancel")?.addEventListener("click", () => !state.running && forceCloseDrawer());
+      dlg.querySelector("#kaRedeemPick48h")?.addEventListener("click", () => {
+        state.targets = new Set(ui.accounts.filter(isEligible48h).map((a) => a.id));
+        renderRedeem();
+      });
+      dlg.querySelector("#kaRedeemPickAll")?.addEventListener("click", () => {
+        state.targets = new Set(ui.accounts.map((a) => a.id));
+        renderRedeem();
+      });
+      dlg.querySelectorAll("[data-ka-rd-acc]").forEach((chk) => {
+        chk.addEventListener("change", (e) => {
+          const id = e.target.dataset.kaRdAcc;
+          if (e.target.checked) state.targets.add(id);
+          else state.targets.delete(id);
+          renderRedeem();
+        });
+      });
+      dlg.querySelector("#kaRedeemCodesInput")?.addEventListener("input", (e) => {
+        state.codesText = e.target.value;
+        const btn = dlg.querySelector("#kaRedeemStartBtn");
+        if (btn) btn.disabled = state.running || !state.targets.size || !parseCodes().length;
+      });
+      dlg.querySelector("#kaRedeemMaxUses")?.addEventListener("change", (e) => {
+        state.maxUsesPerCode = Math.max(1, Math.min(10, Number(e.target.value) || 3));
+      });
+      dlg.querySelector("#kaRedeemSkip1B")?.addEventListener("change", (e) => {
+        state.skipIfAlready1B = e.target.checked;
+      });
+      dlg.querySelector("#kaRedeemSkip48h")?.addEventListener("change", (e) => {
+        state.skipIfExpired48h = e.target.checked;
+      });
+
+      dlg.querySelector("#kaRedeemStartBtn")?.addEventListener("click", async () => {
+        const api = getApi();
+        if (!api?.chrome?.redeemInviteCode || state.running) return;
+        const activeCodes = parseCodes().map((code) => ({ code, used: 0, max: state.maxUsesPerCode }));
+        const targets = ui.accounts.filter((a) => state.targets.has(a.id));
+        if (!activeCodes.length || !targets.length) return;
+
+        state.running = true;
+        state.codeStats = activeCodes;
+        state.logs = [];
+        renderRedeem();
+
+        let okCnt = 0;
+        let skipCnt = 0;
+        let failCnt = 0;
+
+        try {
+          for (const acc of targets) {
+            const slot = activeCodes.find((c) => c.used < c.max);
+            if (!slot) {
+              state.logs.push({ kind: "skip", text: `${acc.label}: Dilewati (semua jatah kode sudah terpakai).` });
+              skipCnt += 1;
+              renderRedeem();
+              break;
+            }
+            state.logs.push({ kind: "skip", text: `${acc.label}: Memproses kode ${slot.code}…` });
+            renderRedeem();
+
+            const res = await api.chrome.redeemInviteCode({
+              accountId: acc.id,
+              code: slot.code,
+              skipIfAlready1B: state.skipIfAlready1B,
+              skipIfExpired48h: state.skipIfExpired48h,
+            });
+            if (Array.isArray(res?.accounts)) ui.accounts = res.accounts;
+
+            state.logs.pop();
+            if (res?.ok) {
+              slot.used += 1;
+              okCnt += 1;
+              state.logs.push({ kind: "ok", text: `✓ ${res.message || `${acc.label}: Berhasil (+1B)`}` });
+            } else if (res?.skipped) {
+              skipCnt += 1;
+              state.logs.push({ kind: "skip", text: `• ${res.message || `${acc.label}: Dilewati`}` });
+            } else {
+              failCnt += 1;
+              if (res?.reason === "invalid_or_exhausted") slot.used = slot.max;
+              state.logs.push({ kind: "err", text: `✕ ${res?.message || `${acc.label}: Gagal`}` });
+            }
+            renderRedeem();
+          }
+          showToast(`Batch Redeem selesai: ${okCnt} berhasil, ${skipCnt} dilewati, ${failCnt} gagal.`);
+          await triggerRefresh();
+        } finally {
+          state.running = false;
+          renderRedeem();
+        }
+      });
+    }
+
+    renderRedeem();
     if (!dlg.open) dlg.showModal();
   }
 

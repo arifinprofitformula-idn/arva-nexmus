@@ -80,6 +80,8 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     openExtensionStore: (id) => ipcRenderer.invoke("chrome:openExtensionStore", id),
     openInvite: (payload) => ipcRenderer.invoke("chrome:openInvite", payload),
     fetchNetworkInvite: (accountId) => ipcRenderer.invoke("chrome:fetchNetworkInvite", accountId),
+    restoreLogin: (accountId) => ipcRenderer.invoke("chrome:restoreLogin", accountId),
+    redeemInviteCode: (payload) => ipcRenderer.invoke("chrome:redeemInviteCode", payload),
     removeMuseConnection: (accountId, connId) => ipcRenderer.invoke("chrome:removeMuseConnection", accountId, connId),
   },
   onAccountsChanged: (cb) => {
