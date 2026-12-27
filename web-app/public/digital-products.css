@@ -240,7 +240,8 @@
 }
 
 .dp-product { padding: 0; overflow: hidden; }
-.dp-product-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; min-height: 156px; overflow: hidden; background: #0b1120; }
+.dp-product-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; min-height: 156px; overflow: hidden; background: linear-gradient(120deg, var(--surface-muted, #f1f5f9) 25%, rgba(148, 163, 184, .18) 50%, var(--surface-muted, #f1f5f9) 75%); background-size: 200% 100%; }
+[data-theme="dark"] .dp-product-cover { background: linear-gradient(120deg, #111c30 25%, #1c2c47 50%, #111c30 75%); background-size: 200% 100%; }
 .dp-product-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .dp-product-cover-empty { position: relative; background: radial-gradient(circle at 74% 20%, rgba(0, 223, 176, .28), transparent 32%), linear-gradient(135deg, #0b1120, #142740 58%, #123c43); }
 .dp-product-cover-empty::after { position: absolute; inset: 16px; border: 1px solid rgba(248, 250, 252, .16); border-radius: 14px; content: ""; pointer-events: none; }

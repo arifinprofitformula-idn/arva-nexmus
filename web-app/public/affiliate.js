@@ -976,7 +976,7 @@
         <div><strong>Masa berlaku cookie:</strong> ${cfg.cookieDays || 30} hari sejak klik referral. Klik saja belum menghasilkan komisi.</div>
         <div><strong>Minimum pencairan:</strong> ${esc(formatRp(cfg.minWithdrawAmount || 50000))} dari saldo tersedia.</div>
         <div><strong>Kepesertaan:</strong> ${cfg.requireActiveLicense ? "Membutuhkan lisensi Arva Nexmus aktif." : "Terbuka untuk seluruh akun member terdaftar."}</div>
-        <div><strong>Bonus materi promosi:</strong> Terbuka otomatis secara kumulatif seumur hidup pada 1, 3, dan 5 penjualan terverifikasi aktif (pembelian baru &amp; upgrade Android), bersifat non-tunai, terpisah dari 7 modul Nexmus Academy, dan aksesnya dikunci oleh server.</div>
+        <div><strong>Bonus materi promosi:</strong> Terbuka otomatis secara kumulatif seumur hidup pada 1, 3, dan 5 penjualan terverifikasi aktif (pembelian baru &amp; upgrade Android), bersifat non-tunai, terpisah dari modul Nexmus Academy, dan aksesnya dikunci oleh server.</div>
         <div><strong>Pengecualian:</strong> Pembelian sendiri (self-referral), kupon gratis 100%, dan transaksi yang dibatalkan/di-refund tidak menghasilkan komisi maupun progres bonus.</div>
       </div>
       <p class="aff-small aff-gap">Saldo yang sedang diajukan pencairan akan ditahan sementara sampai diproses Admin dan tidak dihitung ke total sudah cair sebelum transfer selesai.</p>
@@ -1001,7 +1001,7 @@
         <p class="aff-sub aff-gap-sm">Target <strong>${item.target} penjualan terverifikasi</strong> · Progres Anda saat ini ${salesCount} penjualan.</p>
         <div class="aff-info-strip aff-tone-purple aff-gap">Perlu ${remain} penjualan terverifikasi lagi untuk membuka materi ini.</div>
         <button type="button" class="aff-btn aff-btn-primary aff-btn-full aff-gap" id="affShareFromBonusBtn">${svgIcon("share")}<span>Bagikan link</span></button>
-        <span class="aff-small aff-gap">Materi bonus bersifat non-tunai, terpisah dari 7 modul Nexmus Academy, dan disimpan serta divalidasi di server.</span>
+        <span class="aff-small aff-gap">Materi bonus bersifat non-tunai, terpisah dari modul Nexmus Academy, dan disimpan serta divalidasi di server.</span>
       `, () => {
         $("affShareFromBonusBtn")?.addEventListener("click", () => openShareDialog());
       });

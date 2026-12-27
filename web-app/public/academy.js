@@ -457,14 +457,26 @@
       html += `</div>`;
     }
 
-    // Compact curriculum topic list for preparing modules (or all topics when live === 0)
+    // Sync sidebar Academy badge with actual ready module count
+    const acNavBadge = document.getElementById("navAcademyCount");
+    if (acNavBadge) {
+      if (live.length > 0) {
+        acNavBadge.textContent = `${live.length} siap`;
+        acNavBadge.classList.remove("hidden");
+      } else {
+        acNavBadge.classList.add("hidden");
+      }
+    }
+
+    // Compact collapsible roadmap list for preparing modules (so Academy spotlights ready modules cleanly)
     if (pending.length > 0) {
       html += `
-        <div class="ac-mtitle">
-          <h3>${live.length > 0 ? "Sedang disiapkan" : "Daftar topik"}</h3>
-          <small>${pending.length} modul</small>
-        </div>
-        <div class="ac-box ac-board">`;
+        <details class="ac-upcoming-details" ${live.length === 0 ? "open" : ""} style="margin-top:18px;">
+          <summary style="cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border:1px solid var(--ac-border, var(--border)); border-radius:12px; background:var(--ac-surface, var(--surface)); font-weight:600; font-size:13.5px;">
+            <span>${live.length > 0 ? "Roadmap Materi Berikutnya (Segera Hadir)" : "Daftar Topik Materi"} · <small style="font-weight:500; color:var(--ac-sub);">${pending.length} modul · gratis untuk member aktif saat rilis</small></span>
+            <span style="font-size:12px; color:var(--ac-sub);">Lihat daftar &darr;</span>
+          </summary>
+          <div class="ac-box ac-board" style="margin-top:10px;">`;
       for (const mod of pending) {
         const idx = modules.indexOf(mod);
         html += `
@@ -473,12 +485,12 @@
             ${topicTile(mod, idx)}
             <div class="ac-track-text">
               <strong>${esc(mod.title)}</strong>
-              <small>${esc(mod.desc || mod.category || "Materi belajar")}</small>
+              <small>${esc(mod.desc || mod.category || "Materi belajar")} · <em>Rilis bertahap</em></small>
             </div>
             <div class="ac-push">${tierTag(mod)}</div>
           </div>`;
       }
-      html += `</div>`;
+      html += `</div></details>`;
     }
 
     html += `</div>`;

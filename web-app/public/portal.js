@@ -499,7 +499,7 @@
             : `<div style="margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--surface-muted); border:1px dashed var(--border-strong); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
                  <div style="font-size:13px;">
                    <strong>Tambah akses Smartphone Android</strong><br/>
-                   <span style="color:var(--text-secondary);">Upgrade kunci ini ke Windows + Android (+1 slot perangkat · Lifetime · kunci tetap sama).</span>
+                   <span style="color:var(--text-secondary);">Upgrade kunci ini ke Windows + Android (+1 perangkat Android · Seumur hidup · kunci tetap sama).</span>
                  </div>
                  <button type="button" class="btn btn-primary btn-sm btn-upgrade-android-lic" data-lic="${esc(lic.id)}">
                    + Upgrade Android (Rp 50.000)
@@ -522,8 +522,8 @@
             </div>
 
             <div class="lk-devices">
-              <h3>Perangkat <span class="portal-num">${devices.length} / ${cap}</span></h3>
-              ${devices.length >= cap ? `<p>Kuota penuh. Lepas satu perangkat untuk pindah ke perangkat lain.</p>` : ""}
+              <h3>Perangkat terhubung <span class="portal-num">${devices.length} dari ${cap}</span></h3>
+              ${devices.length >= cap ? `<p>Kuota perangkat penuh. Klik <strong>Pindahkan</strong> pada salah satu perangkat untuk memakai lisensi di PC/HP lain.</p>` : ""}
               ${
                 devices.length
                   ? devices
@@ -534,11 +534,11 @@
                             <strong>${esc(dev.deviceName || "Perangkat")} · ${esc(dev.platform || "Windows")}</strong>
                             <small><code>${esc(dev.deviceId)}</code></small>
                           </div>
-                          <button type="button" class="btn btn-secondary btn-sm btn-unbind-my-device" data-lic="${esc(lic.id)}" data-dev="${esc(dev.deviceId)}">Lepas</button>
+                          <button type="button" class="btn btn-secondary btn-sm btn-unbind-my-device" data-lic="${esc(lic.id)}" data-dev="${esc(dev.deviceId)}" title="Lepas perangkat ini agar lisensi bisa dipindahkan ke perangkat lain">Pindahkan</button>
                         </div>`
                       )
                       .join("")
-                  : `<p>Belum ada perangkat. Tempel kunci saat membuka aplikasi Arva Nexmus.</p>`
+                  : `<p>Belum ada perangkat terhubung. Tempel kunci saat membuka aplikasi Arva Nexmus.</p>`
               }
             </div>
             ${upgradeBlock}
@@ -1091,7 +1091,7 @@
         );
       }
       return (
-        head("Pilih lisensi Arva Nexmus", "Lisensi membuka aplikasi Windows atau Android dan panduan Nexmus Academy. Pilih paket yang sesuai kebutuhan Anda.") +
+        head("Pilih lisensi Arva Nexmus", "Arva Nexmus membantu Anda mengelola banyak akun Muse dari satu aplikasi dengan sesi terisolasi dan koneksi VPS aman. Pilih paket lisensi untuk membuka aplikasi Windows/Android serta panduan Nexmus Academy.") +
         `<div class="wl-ctas"><a class="wl-mint" href="/checkout">Lihat pilihan lisensi${wlIcon("arrow")}</a></div>`
       );
     }
@@ -1155,16 +1155,24 @@
 
     // view 4 — siap mulai
     return (
-      head("Anda siap mulai", `Perangkat ${esc(device)} sudah aktif. Buka aplikasi dan pilih Kelola Akun untuk memulai.`) +
+      head("Anda siap mulai", `Arva Nexmus membantu Anda mengelola banyak akun Muse dari satu aplikasi dengan sesi terisolasi dan koneksi VPS aman. Perangkat ${esc(device)} Anda sudah aktif.`) +
       picker +
+      `<div style="margin:12px 0 14px; padding:12px 14px; border-radius:12px; background:rgba(15,23,42,.22); border:1px solid rgba(148,163,184,.22); font-size:12.5px; line-height:1.55;">
+        <strong style="display:block; margin-bottom:6px; color:#f8fafc;">Langkah pertama di aplikasi Arva Nexmus (${esc(device)}):</strong>
+        <ol style="margin:0; padding-left:18px; color:rgba(241,245,249,.88);">
+          <li>Buka ikon <strong>Arva Nexmus</strong> di Desktop atau Start Menu Anda.</li>
+          <li>Masuk ke menu <strong>Koneksi VPS</strong> di sidebar kiri lalu klik <strong>Hubungkan</strong>.</li>
+          <li>Buka menu <strong>Kelola Akun</strong> lalu klik <strong>Buka di Chrome</strong> untuk mulai mengelola akun Muse Anda.</li>
+        </ol>
+      </div>` +
       `<div class="wl-ctas">
         ${
           m.guide
             ? `<button type="button" class="wl-mint" data-wl-action="open-guide">${wlIcon("book")}Buka panduan pertama</button>`
-            : `<button type="button" class="wl-mint" data-nav="my-licenses">Lihat lisensi${wlIcon("arrow")}</button>`
+            : `<button type="button" class="wl-mint" data-nav="install">${wlIcon("download")}Pusat Instalasi</button>`
         }
-        ${m.guide ? `<button type="button" class="wl-soft" data-nav="my-licenses">Lihat lisensi</button>` : ""}
-        <button type="button" class="wl-soft" data-wl-view="2">Pasang ulang</button>
+        <button type="button" class="wl-soft" data-nav="install">Pusat Instalasi</button>
+        <button type="button" class="wl-soft" data-nav="my-licenses">Kelola lisensi</button>
       </div>`
     );
   }
@@ -1211,7 +1219,7 @@
          ${canOpenAcademy ? `<button type="button" class="wl-link" data-nav="bonuses">Buka Nexmus Academy${wlIcon("arrow")}</button>` : ""}`;
     return `
       <section class="wl-box wl-study" aria-labelledby="wlGuideTitle">
-        <div class="wl-siera"><img src="/brand/avatar-siera.webp" alt="" loading="lazy" width="180" height="180"><strong>SIERA</strong></div>
+        <div class="wl-siera"><img src="/brand/avatar-siera.webp" alt="SIERA, asisten panduan Arva Nexmus" loading="lazy" width="180" height="180"><strong>SIERA</strong><small style="display:block; font-size:11px; opacity:.78; font-weight:500;">Asisten Panduan</small></div>
         <div class="wl-study-body">
           <div class="wl-kicker wl-kicker-accent">Nexmus Academy</div>
           <h2 id="wlGuideTitle">Panduan pertama Anda</h2>
@@ -1542,8 +1550,17 @@
     }
 
     // Sidebar badges
-    if ($("navMyLicenseCount")) {
-      $("navMyLicenseCount").textContent = isAdmin && !activeLicenses.length ? "∞" : String(activeLicenses.length);
+    const licBadgeEl = $("navMyLicenseCount");
+    if (licBadgeEl) {
+      if (isAdmin && !activeLicenses.length) {
+        licBadgeEl.textContent = "Admin";
+        licBadgeEl.classList.remove("hidden");
+      } else if (activeLicenses.length > 0) {
+        licBadgeEl.textContent = `${activeLicenses.length} aktif`;
+        licBadgeEl.classList.remove("hidden");
+      } else {
+        licBadgeEl.classList.add("hidden");
+      }
     }
 
     // Buy page badges & admin notice
@@ -1565,7 +1582,20 @@
     renderBuyPaymentInfo(pay);
 
     const bonuses = d.catalog?.bonuses || [];
-    if ($("navAcademyCount")) $("navAcademyCount").textContent = String(bonuses.length || 7);
+    const readyBonusesCount = bonuses.filter((b) => {
+      if (b.status === "preparing") return false;
+      if (b.status === "ready") return true;
+      return Array.isArray(b.lessons) && b.lessons.length > 0;
+    }).length;
+    const acBadgeEl = $("navAcademyCount");
+    if (acBadgeEl) {
+      if (readyBonusesCount > 0) {
+        acBadgeEl.textContent = `${readyBonusesCount} siap`;
+        acBadgeEl.classList.remove("hidden");
+      } else {
+        acBadgeEl.classList.add("hidden");
+      }
+    }
     if ($("buyBonusPreviewList")) {
       $("buyBonusPreviewList").innerHTML = bonuses
         .map((b) => `<li><strong>${esc(b.title)}</strong></li>`)
@@ -2805,25 +2835,66 @@
         const ok =
           typeof window.openConfirmModal === "function"
             ? await window.openConfirmModal({
-                title: "Lepas Perangkat?",
-                desc: "Perangkat ini akan dilepas agar slot bisa digunakan di perangkat lain.",
-                okLabel: "Ya, Lepas",
+                title: "Pindahkan Lisensi ke Perangkat Lain?",
+                desc: "Perangkat ini akan dilepas dari kunci lisensi Anda agar bisa langsung diaktifkan di PC atau HP lain.",
+                okLabel: "Ya, Lepas Perangkat",
                 variant: "danger",
               })
-            : confirm("Lepas perangkat ini agar slot bisa dipakai di perangkat lain?");
+            : confirm("Lepas perangkat ini agar lisensi bisa dipakai di PC/HP lain?");
         if (!ok) return;
         try {
           const res = await apiJson(`/api/member/licenses/${encodeURIComponent(unbindBtn.dataset.lic)}/unbind`, {
             method: "POST",
             body: JSON.stringify({ deviceId: unbindBtn.dataset.dev }),
           });
-          notify(res.message || "Perangkat dilepas.", "success");
+          notify(res.message || "Perangkat berhasil dilepas.", "success");
           await loadMemberDashboard();
         } catch (err) {
           notify(err.message, "error");
         }
         return;
       }
+    });
+
+    $("btnExportMemberLicenseBackup")?.addEventListener("click", () => {
+      const d = memberData || {};
+      const lics = Array.isArray(d.licenses) ? d.licenses : [];
+      const user = d.user || {};
+      const lines = [
+        "=== SALINAN CADANGAN LISENSI ARVA NEXMUS ===",
+        `Tanggal Ekspor : ${new Date().toLocaleString("id-ID")}`,
+        `Akun Portal    : ${user.name || user.username || "-"} (${user.email || "-"})`,
+        `Portal Resmi   : https://nexmus.arvakreasidigital.tech`,
+        "",
+        `Total Lisensi  : ${lics.length}`,
+        "-------------------------------------------",
+      ];
+      if (!lics.length) {
+        lines.push("Belum ada lisensi aktif pada akun ini.");
+      } else {
+        lics.forEach((l, idx) => {
+          const devs = Array.isArray(l.devices) ? l.devices : [];
+          lines.push(
+            `#${idx + 1} ${l.includeAndroid ? "Windows + Android" : l.planName || "Windows"} (${l.active ? "Aktif" : "Nonaktif"})`,
+            `   Kunci Lisensi : ${l.key || "-"}`,
+            `   Perangkat     : ${devs.length} terhubung${devs.length ? ` (${devs.map((dv) => dv.deviceName || dv.platform || dv.deviceId).join(", ")})` : ""}`,
+            ""
+          );
+        });
+      }
+      lines.push(
+        "Catatan Keamanan:",
+        "- Simpan berkas ini di tempat pribadi Anda (jangan bagikan kunci lisensi ke orang lain).",
+        "- Untuk memulihkan daftar akun Muse di Desktop: Kelola Akun -> menu (...) -> Cadangan otomatis (Backup)."
+      );
+      const blob = new Blob([lines.join("\r\n")], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `arva-nexmus-lisensi-${new Date().toISOString().slice(0, 10)}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify("Salinan lisensi (.txt) berhasil diunduh.", "success");
     });
 
     wlWire();

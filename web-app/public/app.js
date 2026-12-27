@@ -13,8 +13,8 @@ const PAGE_META = {
     subtitle: "Status akses, kunci lisensi, perangkat terdaftar, dan aplikasi Anda",
   },
   "digital-products": {
-    title: "Order Produk",
-    subtitle: "Jelajahi akses akun, materi digital, dan lisensi tambahan",
+    title: "Toko & Pesanan",
+    subtitle: "Jelajahi akses akun, materi digital, riwayat pembelian, dan lisensi tambahan",
   },
   "admin-products": {
     title: "Produk & Stok",
