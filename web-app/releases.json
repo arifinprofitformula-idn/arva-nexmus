@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.23",
+  "latest": "1.0.24",
   "announcement": {
     "active": true,
     "id": "ann-2026-12-27",
@@ -17,6 +17,22 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.24",
+      "releaseDate": "2026-12-27",
+      "title": "Perbaikan Ikon Aplikasi Arva Nexmus & Wizard Installer",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.24.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.24.exe",
+      "sha256": "2ef39c873f135f12f6150672985724fdc6225b2095f15626b378d6c74174acfd",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.24-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.24-portable.exe",
+      "portableSha256": "b9e67995647f05bfe320f2d5b1f3bfe708d939eb03b82637a94754bbf4ea0629",
+      "changes": [
+        "Tanamkan ikon resmi Arva Nexmus ke executable utama (shortcut Desktop & Start Menu tidak lagi pakai ikon Electron)",
+        "Ganti installer ke mode Wizard (Next -> Install -> Finish) dengan progress bar agar lebih jelas dan anti klik ganda"
+      ]
+    },
     {
       "version": "1.0.23",
       "releaseDate": "2026-12-27",

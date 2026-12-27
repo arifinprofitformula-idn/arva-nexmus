@@ -248,6 +248,11 @@ function main() {
   copyDirRecursive(path.join(DESKTOP_DIR, "electron"), path.join(STAGE_DIR, "electron"));
   copyDirRecursive(path.join(DESKTOP_DIR, "renderer"), path.join(STAGE_DIR, "renderer"));
   copyDirRecursive(path.join(DESKTOP_DIR, "build"), path.join(STAGE_DIR, "build"));
+  const afterPackSrc = path.join(DESKTOP_DIR, "scripts", "after-pack-icon.js");
+  if (fs.existsSync(afterPackSrc)) {
+    fs.mkdirSync(path.join(STAGE_DIR, "scripts"), { recursive: true });
+    fs.copyFileSync(afterPackSrc, path.join(STAGE_DIR, "scripts", "after-pack-icon.js"));
+  }
 
   // 2. Obfuscate all main-process & renderer JS files in staging
   console.log("[1/4] Mengacak (obfuscate) source code ke folder staging...");

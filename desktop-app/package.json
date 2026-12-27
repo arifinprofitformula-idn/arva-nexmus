@@ -1,6 +1,6 @@
 {
   "name": "arva-nexmus-desktop",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "author": "Arva Kreasi Digital",
   "description": "Arva Nexmus Desktop by Arva Kreasi Digital — Multi-session Muse mobile view lewat proxy VPS dengan kunci lisensi per perangkat",
   "main": "electron/main.js",
@@ -31,6 +31,7 @@
     "copyright": "Copyright © 2026 Arva Kreasi Digital",
     "asar": false,
     "npmRebuild": false,
+    "afterPack": "scripts/after-pack-icon.js",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -60,9 +61,9 @@
       ]
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "shortcutName": "Arva Nexmus",
       "artifactName": "Arva-Nexmus-Setup-${version}.exe",

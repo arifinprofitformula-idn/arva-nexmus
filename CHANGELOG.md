@@ -5,6 +5,16 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.24] — 2026-12-27
+
+### Perbaikan Ikon Aplikasi Arva Nexmus & Wizard Installer
+- Tanamkan ikon resmi Arva Nexmus ke executable utama (shortcut Desktop & Start Menu tidak lagi pakai ikon Electron)
+- Ganti installer ke mode Wizard (Next -> Install -> Finish) dengan progress bar agar lebih jelas dan anti klik ganda
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.24.exe`
+- **SHA-256 Installer:** `2ef39c873f135f12f6150672985724fdc6225b2095f15626b378d6c74174acfd`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.24-portable.exe`
+- **SHA-256 Portable:** `b9e67995647f05bfe320f2d5b1f3bfe708d939eb03b82637a94754bbf4ea0629`
 ## [1.0.23] — 2026-12-27
 
 ### Installer Windows Resmi (NSIS) + Opsi Portable
