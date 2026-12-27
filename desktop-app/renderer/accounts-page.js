@@ -69,6 +69,13 @@
     usageErrorsById: new Map(), // accountId -> error message
     refProbingIds: new Set(),
     refProbingAll: false,
+    categoryFilter: "all",
+    selectedIds: new Set(),
+    batchBusy: false,
+    batchProgress: "",
+    announcement: null,
+    announcementLoaded: false,
+    catchAllDomain: "",
     chromeMap: new Map(), // accountId -> snapshot sesi Chrome
     chromeCfg: null,
     activePopover: null, // { type: 'account'|'global', accountId?, anchorEl }
@@ -197,8 +204,9 @@
       .filter((acc) => {
         const st = normalizeStatus(acc.status);
         if (ui.filter !== "all" && st !== ui.filter) return false;
+        if (ui.categoryFilter !== "all" && String(acc.category || "").trim() !== ui.categoryFilter) return false;
         if (q) {
-          const hay = `${acc.label || ""} ${acc.email || ""}`.toLowerCase();
+          const hay = `${acc.label || ""} ${acc.email || ""} ${acc.category || ""} ${acc.referralCode || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -218,6 +226,8 @@
     if (ui.initialized && root.querySelector("#kaListMount")) return true;
 
     root.innerHTML = `
+      <div id="kaAnnounceBanner" class="ka-announce-banner" hidden role="status"></div>
+
       <div id="kaVpsBanner" class="ka-vps-banner" hidden role="status">
         <div class="ka-vps-banner-copy">
           ${ICONS.warn}
@@ -247,11 +257,19 @@
             <option value="draft" id="kaOptDraft">Draft (0)</option>
             <option value="blocked" id="kaOptBlocked">Diblokir (0)</option>
           </select>
+          <select id="kaFilterCategory" class="ka-filter-more" aria-label="Filter kategori akun" hidden>
+            <option value="all">Semua kategori</option>
+          </select>
         </div>
 
         <button type="button" class="ka-btn ka-btn-border ka-net-btn" id="kaNetworkBtn" title="Buka tautan undangan Jaringan Muse secara aman di Chrome akun tujuan">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           <span>Jaringan Muse</span>
+        </button>
+
+        <button type="button" class="ka-btn ka-btn-border ka-net-btn" id="kaOtpBtn" title="Baca kode OTP terbaru dari email domain sendiri via IMAP (read-only)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+          <span>Inbox OTP</span>
         </button>
 
         <div class="ka-switch" role="group" aria-label="Mode tampilan">
@@ -265,6 +283,8 @@
       </div>
 
       <div id="kaRefSummaryBar" class="ka-ref-summary-bar" hidden></div>
+
+      <div id="kaBatchBar" class="ka-batch-bar" hidden></div>
 
       <div id="kaListMount"></div>
     `;
@@ -291,7 +311,15 @@
       openMuseNetworkDrawer("", e.currentTarget);
     });
 
+    root.querySelector("#kaOtpBtn")?.addEventListener("click", (e) => {
+      void openImapOtpDrawer("", e.currentTarget);
+    });
+
     root.querySelector("#kaRefSummaryBar")?.addEventListener("click", (e) => {
+      if (e.target.closest("#kaRefModalBtn")) {
+        openReferralCodesDrawer(e.target.closest("#kaRefModalBtn"));
+        return;
+      }
       if (e.target.closest("#kaProbeAllRefBtn")) {
         void runReferralProbeAll();
         return;
@@ -332,6 +360,53 @@
       ui.filter = val || "all";
       syncToolbarState();
       renderBody();
+    });
+
+    const catSel = root.querySelector("#kaFilterCategory");
+    catSel?.addEventListener("change", (e) => {
+      ui.categoryFilter = e.target.value || "all";
+      syncToolbarState();
+      renderBody();
+    });
+
+    root.querySelector("#kaAnnounceBanner")?.addEventListener("click", (e) => {
+      if (!e.target.closest("#kaAnnounceDismiss")) return;
+      if (ui.announcement?.id) {
+        try { localStorage.setItem("arva_dismissed_ann_id", String(ui.announcement.id)); } catch {}
+      }
+      ui.announcement = null;
+      renderAnnouncementBanner(root);
+    });
+
+    root.querySelector("#kaBatchBar")?.addEventListener("click", (e) => {
+      if (e.target.closest("#kaBatchSelectAll")) {
+        const visible = getSortedFilteredAccounts();
+        visible.forEach((a) => ui.selectedIds.add(a.id));
+        syncToolbarState();
+        renderBody();
+        return;
+      }
+      if (e.target.closest("#kaBatchClear")) {
+        ui.selectedIds.clear();
+        syncToolbarState();
+        renderBody();
+        return;
+      }
+      if (e.target.closest("#kaBatchUsage")) {
+        void runBatchProbe("usage");
+        return;
+      }
+      if (e.target.closest("#kaBatchRef")) {
+        void runBatchProbe("referral");
+        return;
+      }
+      if (e.target.closest("#kaBatchPortalStock")) {
+        void copyPortalBulkStock(ui.accounts.filter((a) => ui.selectedIds.has(a.id)));
+        return;
+      }
+      if (e.target.closest("#kaBatchCsv")) {
+        exportAccountsCsv(ui.accounts.filter((a) => ui.selectedIds.has(a.id)));
+      }
     });
 
     root.querySelector(".ka-switch")?.addEventListener("click", (e) => {
@@ -382,6 +457,30 @@
             }
           })
           .catch(() => showToast("Gagal menyalin kode referral."));
+        return;
+      }
+
+      const selectChk = e.target.closest("[data-ka-select-id]");
+      if (selectChk) {
+        e.stopPropagation();
+        const id = selectChk.dataset.kaSelectId;
+        if (selectChk.checked) ui.selectedIds.add(id);
+        else ui.selectedIds.delete(id);
+        renderBatchBar(root);
+        return;
+      }
+
+      const totpBtn = e.target.closest("[data-ka-totp-id]");
+      if (totpBtn) {
+        e.stopPropagation();
+        void copyAccountTotp(totpBtn.dataset.kaTotpId, totpBtn);
+        return;
+      }
+
+      const redeemBtn = e.target.closest("[data-ka-toggle-redeem]");
+      if (redeemBtn) {
+        e.stopPropagation();
+        void toggleAccountRedeemed(redeemBtn.dataset.kaToggleRedeem);
         return;
       }
 
@@ -478,7 +577,120 @@
       banner.hidden = Boolean(ui.proxyOn);
     }
 
+    // Category filter dropdown
+    const catSel = root.querySelector("#kaFilterCategory");
+    if (catSel) {
+      const cats = [...new Set(ui.accounts.map((a) => String(a.category || "").trim()).filter(Boolean))].sort();
+      catSel.hidden = cats.length === 0;
+      if (cats.length === 0) ui.categoryFilter = "all";
+      if (ui.categoryFilter !== "all" && !cats.includes(ui.categoryFilter)) ui.categoryFilter = "all";
+      catSel.innerHTML = `<option value="all">Semua kategori</option>${cats.map((c) => `<option value="${esc(c)}" ${c === ui.categoryFilter ? "selected" : ""}>${esc(c)}</option>`).join("")}`;
+      catSel.classList.toggle("is-active", ui.categoryFilter !== "all");
+    }
+
+    // Prune deleted accounts from selection
+    const validIds = new Set(ui.accounts.map((a) => a.id));
+    for (const id of [...ui.selectedIds]) {
+      if (!validIds.has(id)) ui.selectedIds.delete(id);
+    }
+
+    renderAnnouncementBanner(root);
     renderReferralSummaryBar(root);
+    renderBatchBar(root);
+    if (!ui.announcementLoaded) {
+      ui.announcementLoaded = true;
+      void loadAnnouncement();
+      void loadCatchAllDomain();
+    }
+  }
+
+  async function loadCatchAllDomain() {
+    const api = getApi();
+    if (!api?.imapOtp?.getConfig) return;
+    try {
+      const res = await api.imapOtp.getConfig();
+      ui.catchAllDomain = String(res?.config?.catchAllDomain || "").trim();
+    } catch {
+      /* ignore */
+    }
+  }
+  window.__arvaRefreshCatchAll = (dom) => {
+    ui.catchAllDomain = String(dom || "").trim();
+  };
+
+  function generateCatchAllAlias(label = "") {
+    const dom = String(ui.catchAllDomain || "").trim().replace(/^@+/, "");
+    if (!dom) return "";
+    const slug = String(label || "muse")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ".")
+      .replace(/^\.+|\.+$/g, "")
+      .slice(0, 14) || "muse";
+    const rand = Math.random().toString(36).slice(2, 6);
+    return `${slug}.${rand}@${dom}`;
+  }
+
+  async function loadAnnouncement() {
+    const api = getApi();
+    if (!api || typeof api.getAnnouncement !== "function") return;
+    try {
+      const res = await api.getAnnouncement();
+      const ann = res?.announcement || null;
+      if (!ann || !ann.message) return;
+      let dismissed = "";
+      try { dismissed = localStorage.getItem("arva_dismissed_ann_id") || ""; } catch {}
+      if (ann.id && dismissed === String(ann.id)) return;
+      ui.announcement = ann;
+      const root = document.getElementById("accountsPageRoot");
+      if (root) renderAnnouncementBanner(root);
+    } catch {
+      /* ignore offline */
+    }
+  }
+
+  function renderAnnouncementBanner(root) {
+    const el = root?.querySelector("#kaAnnounceBanner");
+    if (!el) return;
+    const ann = ui.announcement;
+    if (!ann || !ann.message) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = `
+      <div class="ka-announce-copy">
+        <span class="ka-announce-badge">${esc(ann.title || "INFO")}</span>
+        <span>${esc(ann.message)}</span>
+      </div>
+      <button type="button" class="ka-announce-close" id="kaAnnounceDismiss" aria-label="Tutup pengumuman">&times;</button>
+    `;
+  }
+
+  function renderBatchBar(root) {
+    const bar = root?.querySelector("#kaBatchBar");
+    if (!bar) return;
+    const count = ui.selectedIds.size;
+    if (count === 0 && !ui.batchBusy) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+    bar.hidden = false;
+    bar.innerHTML = `
+      <div class="ka-batch-left">
+        <strong>${count} akun dipilih</strong>
+        ${ui.batchProgress ? `<span class="ka-batch-prog">${esc(ui.batchProgress)}</span>` : ""}
+        <button type="button" class="ka-btn ka-btn-link" id="kaBatchSelectAll" ${ui.batchBusy ? "disabled" : ""}>Pilih semua</button>
+        <button type="button" class="ka-btn ka-btn-link" id="kaBatchClear" ${ui.batchBusy ? "disabled" : ""}>Batal</button>
+      </div>
+      <div class="ka-batch-right">
+        <button type="button" class="ka-btn ka-btn-border" id="kaBatchUsage" ${ui.batchBusy ? "disabled" : ""}>Cek Kuota Massal</button>
+        <button type="button" class="ka-btn ka-btn-border" id="kaBatchRef" ${ui.batchBusy ? "disabled" : ""}>Deteksi Referral Massal</button>
+        <button type="button" class="ka-btn ka-btn-border" id="kaBatchPortalStock" ${ui.batchBusy ? "disabled" : ""} title="Salin format email | password | link untuk ditempel ke Tambah Massal Admin Portal">Format Stok Portal</button>
+        <button type="button" class="ka-btn ka-btn-primary" id="kaBatchCsv" ${ui.batchBusy ? "disabled" : ""}>Export CSV</button>
+      </div>
+    `;
   }
 
   function renderReferralSummaryBar(root) {
@@ -515,9 +727,14 @@
       <div class="ka-ref-quick-list">
         ${chips || `<span class="ka-ref-empty-hint">Belum terdeteksi — klik Deteksi otomatis saat akun aktif / terbuka di Chrome.</span>`}
       </div>
-      <button type="button" class="ka-btn ka-ref-scan-btn" id="kaProbeAllRefBtn" ${ui.refProbingAll ? "disabled" : ""}>
-        <span>${ui.refProbingAll ? "Mendeteksi…" : "Deteksi otomatis"}</span>
-      </button>
+      <div class="ka-ref-bar-actions">
+        <button type="button" class="ka-btn ka-ref-scan-btn" id="kaRefModalBtn">
+          <span>Semua Kode (${activeWithRef.length})</span>
+        </button>
+        <button type="button" class="ka-btn ka-ref-scan-btn" id="kaProbeAllRefBtn" ${ui.refProbingAll ? "disabled" : ""}>
+          <span>${ui.refProbingAll ? "Mendeteksi…" : "Deteksi otomatis"}</span>
+        </button>
+      </div>
     `;
   }
 
@@ -590,6 +807,22 @@
     return `<button type="button" class="ka-usage-mini ${toneCls}" data-ka-usage-id="${esc(acc.id)}" title="Sisa kuota Muse: ${esc(u.remainingText || label)} (klik untuk segarkan)">${esc(label)}</button>`;
   }
 
+  function renderRedeem48hBadge(acc) {
+    if (acc.redeemedAt) {
+      return `<button type="button" class="ka-redeem-pill is-done" data-ka-toggle-redeem="${esc(acc.id)}" title="Bonus +1B token sudah ditandai diklaim (klik untuk ubah)">+1B Diklaim ✓</button>`;
+    }
+    const createdMs = Date.parse(acc.createdAt || "");
+    if (!Number.isFinite(createdMs)) return "";
+    const remMs = createdMs + 48 * 3600 * 1000 - Date.now();
+    if (remMs <= 0) {
+      return `<button type="button" class="ka-redeem-pill is-expired" data-ka-toggle-redeem="${esc(acc.id)}" title="Jendela 48 jam redeem sudah lewat (klik jika sebenarnya sudah diklaim)">48H lewat</button>`;
+    }
+    const hrs = Math.floor(remMs / 3600000);
+    const mins = Math.floor((remMs % 3600000) / 60000);
+    const warnCls = hrs < 12 ? "is-urgent" : "is-open";
+    return `<button type="button" class="ka-redeem-pill ${warnCls}" data-ka-toggle-redeem="${esc(acc.id)}" title="Sisa waktu klaim kode referral +1B token di Settings Muse. Klik untuk tandai sudah diklaim.">48H: ${hrs}j ${mins}m</button>`;
+  }
+
   function renderAccountItem(acc) {
     const isOpen = ui.openSet.has(acc.id);
     const isWorking = ui.workingSet.has(acc.id) || ui.vmProbingIds.has(acc.id) || ui.usageProbingIds.has(acc.id);
@@ -611,6 +844,12 @@
       ? (ui.vpsProfiles || []).find((p) => p.id === acc.vpsProfileId)
       : null;
     const netCount = Array.isArray(acc.museConnections) ? acc.museConnections.length : 0;
+    const catLabel = String(acc.category || "").trim();
+    const isSelected = ui.selectedIds.has(acc.id);
+    const totpBadge = acc.hasTotp
+      ? `<button type="button" class="ka-totp-pill" data-ka-totp-id="${esc(acc.id)}" title="Klik untuk salin kode 2FA 6-digit aktif">2FA</button>`
+      : "";
+    const redeemBadge = renderRedeem48hBadge(acc);
     const refCode = String(acc.referralCode || "").trim();
     const refCount = Math.max(0, Number(acc.referralCount) || 0);
     const isProbingRef = ui.refProbingIds.has(acc.id);
@@ -634,20 +873,24 @@
           : "";
 
     return `
-      <article class="ka-item" role="listitem" data-account-id="${esc(acc.id)}">
+      <article class="ka-item ${isSelected ? "is-selected" : ""}" role="listitem" data-account-id="${esc(acc.id)}">
         <div class="ka-identity">
+          <input type="checkbox" class="ka-select-chk" data-ka-select-id="${esc(acc.id)}" ${isSelected ? "checked" : ""} aria-label="Pilih akun ${esc(acc.label)}" />
           <button type="button" class="ka-av-btn" data-ka-edit-id="${esc(acc.id)}" aria-label="Edit akun ${esc(acc.label)}" title="Edit akun & avatar">
             ${renderAvatarHtml(acc)}
           </button>
           <div class="ka-name-wrap">
-            <div style="display:flex; align-items:center; gap:2px; min-width:0;">
+            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; min-width:0;">
               <button type="button" class="ka-name-btn" data-ka-edit-id="${esc(acc.id)}" title="${esc(acc.label)}">
                 <span class="ka-name-text">${esc(acc.label)}</span>
                 ${acc.pinned ? `<span title="Disematkan di atas">${ICONS.pin}</span>` : ""}
                 ${acc.autoApprove ? `<span class="ka-auto-tag" title="Mode Auto-Approve aktif">Auto</span>` : ""}
+                ${catLabel ? `<span class="ka-auto-tag ka-cat-tag" title="Kategori / Batch">${esc(catLabel)}</span>` : ""}
                 ${clusterProf ? `<span class="ka-auto-tag" style="background:rgba(37,99,235,0.12); color:#2563eb;" title="Klaster IP tetap: ${esc(clusterProf.name)}">${esc(clusterProf.name)}</span>` : ""}
                 ${netCount > 0 ? `<span class="ka-auto-tag ka-net-tag" title="Terhubung di Jaringan Muse dengan ${netCount} akun/partner">Jaringan ${netCount}</span>` : ""}
               </button>
+              ${totpBadge}
+              ${redeemBadge}
               ${renderUsageBadge(acc)}
             </div>
             <span class="ka-email" title="${esc(emailDisplay)}">${esc(emailDisplay)}</span>
@@ -1366,6 +1609,8 @@
       <button type="button" class="ka-btn" data-pop-act="toggle-auto">${ICONS.bolt}<span>${acc.autoApprove ? "Matikan Auto-Approve" : "Aktifkan Auto-Approve"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail, kuota &amp; VM</span></button>
       <button type="button" class="ka-btn" data-pop-act="muse-network"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Hubungkan Jaringan Muse</span></button>
+      <button type="button" class="ka-btn" data-pop-act="imap-otp"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Cek OTP Email (IMAP)</span></button>
+      <button type="button" class="ka-btn" data-pop-act="adb-emulator"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Daftar via 1 Emulator (ADB)</span></button>
       <button type="button" class="ka-btn" data-pop-act="${ui.chromeMap.has(acc.id) ? "chrome-focus" : "chrome-open"}">${ICONS.chrome}<span>${ui.chromeMap.has(acc.id) ? "Fokuskan Chrome" : "Buka di Chrome"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="chrome-panel">${ICONS.chrome}<span>Panel Chrome</span></button>
       ${ui.chromeMap.has(acc.id) ? `<button type="button" class="ka-btn" data-pop-act="chrome-close">${ICONS.closeWin}<span>Tutup Chrome</span></button>` : ""}
@@ -1395,7 +1640,11 @@
       <button type="button" class="ka-btn" data-pop-act="global-close-all">
         ${ICONS.closeWin}<span>Tutup semua Muse${openCount > 0 ? ` (${openCount})` : ""}</span>
       </button>
+      ${ui.chromeMap.size > 0 ? `<button type="button" class="ka-btn" data-pop-act="global-arrange-chrome">${ICONS.grid}<span>Rapikan jendela Chrome (${ui.chromeMap.size})</span></button>` : ""}
       ${ui.chromeMap.size > 0 ? `<button type="button" class="ka-btn" data-pop-act="global-close-chrome">${ICONS.chrome}<span>Tutup semua Chrome (${ui.chromeMap.size})</span></button>` : ""}
+      <button type="button" class="ka-btn" data-pop-act="global-backups">
+        ${ICONS.reset}<span>Cadangan otomatis (Backup)</span>
+      </button>
       <button type="button" class="ka-btn" data-pop-act="global-prune">
         ${ICONS.sweep}<span>Bersihkan cache</span>
       </button>
@@ -1437,6 +1686,13 @@
             await triggerRefresh();
           },
         });
+      } else if (action === "global-arrange-chrome") {
+        if (api.chrome?.arrangeAll) {
+          const res = await api.chrome.arrangeAll();
+          showToast(res?.message || "Jendela Chrome dirapikan.");
+        }
+      } else if (action === "global-backups") {
+        void openBackupsDrawer(anchorEl);
       } else if (action === "global-close-chrome") {
         if (api.chrome) {
           const res = await api.chrome.closeAll();
@@ -1494,6 +1750,10 @@
       openVmDrawer(accountId, anchorEl);
     } else if (action === "muse-network") {
       openMuseNetworkDrawer(accountId, anchorEl);
+    } else if (action === "imap-otp") {
+      void openImapOtpDrawer(acc.email || "", anchorEl);
+    } else if (action === "adb-emulator") {
+      void runSingleEmulatorSignup(accountId);
     } else if (action === "chrome-open" || action === "chrome-focus") {
       void runChromeOpen(accountId, anchorEl);
     } else if (action === "chrome-panel") {
@@ -1634,12 +1894,18 @@
     const nameInp = dlg.querySelector("#kaInputLabel");
     const emailInp = dlg.querySelector("#kaInputEmail");
     const vpsSel = dlg.querySelector("#kaInputVpsProfile");
+    const catInp = dlg.querySelector("#kaInputCategory");
+    const totpInp = dlg.querySelector("#kaInputTotpSecret");
+    const clearTotpChk = dlg.querySelector("#kaClearTotpChk");
     const errEl = dlg.querySelector("#kaFormErr");
     const saveBtn = dlg.querySelector("#kaSaveBtn");
 
     const label = nameInp ? nameInp.value : "";
     const email = emailInp ? emailInp.value : "";
     const vpsId = vpsSel ? String(vpsSel.value || "") : "";
+    const catVal = catInp ? catInp.value.trim() : "";
+    const totpVal = totpInp ? totpInp.value.trim() : "";
+    const clearTotp = Boolean(clearTotpChk?.checked);
     const av = ui.drawer.selectedAvatar;
 
     const orig = ui.drawer.original;
@@ -1647,6 +1913,9 @@
       label.trim() !== orig.label ||
       email.trim() !== orig.email ||
       vpsId !== orig.vpsProfileId ||
+      catVal !== orig.category ||
+      Boolean(totpVal) ||
+      clearTotp ||
       av !== orig.avatar;
     ui.drawer.dirty = dirty;
 
@@ -1696,6 +1965,7 @@
         label: String(acc.label || "").trim(),
         email: String(acc.email || "").trim(),
         vpsProfileId: String(acc.vpsProfileId || "").trim(),
+        category: String(acc.category || "").trim(),
         avatar: initialAvatar,
       },
       selectedAvatar: initialAvatar,
@@ -1740,7 +2010,10 @@
 
           <label class="ka-field">
             Email Muse
-            <input id="kaInputEmail" class="ka-input" type="email" value="${esc(acc.email || "")}" placeholder="nama@gmail.com (disarankan Gmail)" />
+            <div class="ka-net-url-row">
+              <input id="kaInputEmail" class="ka-input" type="email" value="${esc(acc.email || "")}" placeholder="${ui.catchAllDomain ? `nama@${esc(ui.catchAllDomain)} atau Gmail` : "nama@gmail.com (disarankan Gmail)"}" />
+              ${ui.catchAllDomain ? `<button type="button" class="ka-btn ka-btn-border ka-net-paste" id="kaGenCatchAllBtn" title="Buat email alias otomatis pada domain catch-all @${esc(ui.catchAllDomain)}">Buat @${esc(ui.catchAllDomain.split(".")[0])}</button>` : ""}
+            </div>
           </label>
 
           <label class="ka-field">
@@ -1756,6 +2029,26 @@
             </select>
             <span style="font-size:11.5px; color:var(--ka-sub); margin-top:3px;">Biarkan Default jika memakai 1 VPS utama. Pilih profil khusus agar akun ini selalu memakai IP tetap sendiri.</span>
           </label>
+
+          <label class="ka-field">
+            Kategori / Batch (Opsional)
+            <input id="kaInputCategory" class="ka-input" type="text" maxlength="32" list="kaCatPresets" value="${esc(acc.category || "")}" placeholder="Contoh: Utama, Batch A, Stok Siap Jual, VIP" />
+            <datalist id="kaCatPresets">
+              <option value="Utama"></option>
+              <option value="Batch A"></option>
+              <option value="Batch B"></option>
+              <option value="Stok Siap Jual"></option>
+              <option value="Order Member"></option>
+              <option value="VIP"></option>
+            </datalist>
+          </label>
+
+          <label class="ka-field">
+            Secret 2FA Authenticator (Opsional · Lokal)
+            <input id="kaInputTotpSecret" class="ka-input" type="password" autocomplete="off" placeholder="${acc.hasTotp ? "2FA aktif — kosongkan jika tidak ingin mengubah" : "Tempel secret Base32 atau otpauth://..."}" />
+            <span style="font-size:11.5px; color:var(--ka-sub); margin-top:3px;">Disimpan lokal untuk salin kode 6-digit 2FA dalam 1 klik langsung dari daftar akun.</span>
+          </label>
+          ${acc.hasTotp ? `<label class="ka-toggle-row" style="margin-top:-6px;"><div><strong>Hapus secret 2FA tersimpan</strong><small>Menghapus badge 2FA dari akun ini.</small></div><input type="checkbox" id="kaClearTotpChk" class="ka-switch-chk" /></label>` : ""}
 
           <div class="ka-field" style="margin-bottom:8px;">
             <span>Avatar akun</span>
@@ -1783,6 +2076,17 @@
     const labelInput = dlg.querySelector("#kaInputLabel");
     const emailInput = dlg.querySelector("#kaInputEmail");
     const vpsSelect = dlg.querySelector("#kaInputVpsProfile");
+    const catInput = dlg.querySelector("#kaInputCategory");
+    const totpInput = dlg.querySelector("#kaInputTotpSecret");
+    const clearTotpChk = dlg.querySelector("#kaClearTotpChk");
+
+    dlg.querySelector("#kaGenCatchAllBtn")?.addEventListener("click", () => {
+      const alias = generateCatchAllAlias(labelInput?.value || acc.label || "muse");
+      if (!alias || !emailInput) return;
+      emailInput.value = alias;
+      onFieldInput();
+      showToast(`Email alias catch-all dibuat: ${alias}`);
+    });
 
     const updatePreview = () => {
       const curLabel = labelInput?.value.trim() || (isCreate ? "Akun baru" : acc.label);
@@ -1810,6 +2114,9 @@
     labelInput?.addEventListener("input", onFieldInput);
     emailInput?.addEventListener("input", onFieldInput);
     vpsSelect?.addEventListener("change", onFieldInput);
+    catInput?.addEventListener("input", onFieldInput);
+    totpInput?.addEventListener("input", onFieldInput);
+    clearTotpChk?.addEventListener("change", onFieldInput);
 
     dlg.querySelector("#kaAvatarPicks")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-ka-pick]");
@@ -1846,6 +2153,9 @@
       const labelVal = (labelInput?.value || "").trim();
       const emailVal = (emailInput?.value || "").trim();
       const vpsProfileIdVal = String(vpsSelect?.value || "").trim();
+      const categoryVal = (catInput?.value || "").trim().slice(0, 32);
+      const totpSecretVal = (totpInput?.value || "").trim();
+      const clearTotpVal = Boolean(clearTotpChk?.checked);
       const validationErr = validateAccountForm(ui.drawer.mode, labelVal, emailVal);
       if (validationErr) {
         const errEl = dlg.querySelector("#kaFormErr");
@@ -1871,10 +2181,12 @@
             throw new Error(res?.message || "Gagal membuat akun baru.");
           }
           const createdId = res.account?.id;
-          if (createdId && (emailVal || vpsProfileIdVal || ui.drawer.selectedAvatar !== "muse")) {
+          if (createdId && (emailVal || vpsProfileIdVal || categoryVal || totpSecretVal || ui.drawer.selectedAvatar !== "muse")) {
             const patch = {};
             if (emailVal) patch.email = emailVal;
             if (vpsProfileIdVal) patch.vpsProfileId = vpsProfileIdVal;
+            if (categoryVal) patch.category = categoryVal;
+            if (totpSecretVal) patch.totpSecret = totpSecretVal;
             if (ui.drawer.selectedAvatar) patch.avatar = ui.drawer.selectedAvatar;
             const upd = await api.updateAccount(createdId, patch);
             if (upd?.ok === false) {
@@ -1887,8 +2199,11 @@
             label: labelVal,
             email: emailVal,
             vpsProfileId: vpsProfileIdVal,
+            category: categoryVal,
             avatar: ui.drawer.selectedAvatar,
           };
+          if (clearTotpVal) patch.clearTotp = true;
+          else if (totpSecretVal) patch.totpSecret = totpSecretVal;
           const res = await api.updateAccount(ui.drawer.accountId, patch);
           if (res?.ok === false) {
             throw new Error(res.message || "Gagal menyimpan perubahan akun.");
@@ -2203,6 +2518,450 @@
         renderVmDrawerContent();
       }
     }
+  }
+
+  /* ==================== REFERRAL CODES MODAL, TOTP, 48H, BATCH & 1-EMULATOR ADB ==================== */
+  async function copyAccountTotp(accountId, btnEl) {
+    const api = getApi();
+    if (!api || typeof api.getAccountTotpCode !== "function") return;
+    try {
+      const res = await api.getAccountTotpCode(accountId);
+      if (!res?.ok || !res.code) {
+        showToast(res?.message || "Gagal membuat kode 2FA.");
+        return;
+      }
+      await navigator.clipboard.writeText(res.code);
+      showToast(`Kode 2FA ${res.code} disalin (berlaku ${res.remainingSec}d).`);
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = `${res.code} ✓`;
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      }
+    } catch {
+      showToast("Gagal menyalin kode 2FA.");
+    }
+  }
+
+  async function toggleAccountRedeemed(accountId) {
+    const api = getApi();
+    const acc = ui.accounts.find((a) => a.id === accountId);
+    if (!api || !acc) return;
+    const nextVal = acc.redeemedAt ? "" : new Date().toISOString();
+    try {
+      const res = await api.updateAccount(accountId, { redeemedAt: nextVal });
+      if (res?.ok === false) {
+        showToast(res.message || "Gagal memperbarui status redeem.");
+        return;
+      }
+      showToast(nextVal ? `Bonus +1B "${acc.label}" ditandai sudah diklaim.` : `Status klaim +1B "${acc.label}" dibatalkan.`);
+      await triggerRefresh();
+    } catch (err) {
+      showToast(String(err?.message || "Gagal memperbarui status redeem."));
+    }
+  }
+
+  async function runSingleEmulatorSignup(accountId) {
+    const api = getApi();
+    if (!api?.emulator?.openSignup) {
+      showToast("Fitur 1 Emulator (ADB) belum tersedia.");
+      return;
+    }
+    showToast("Memeriksa 1 emulator Android (ADB)…");
+    try {
+      const res = await api.emulator.openSignup(accountId || "");
+      showToast(res?.message || (res?.ok ? "Pendaftaran dibuka di emulator." : "Emulator tidak ditemukan."));
+      if (res?.ok) await triggerRefresh();
+    } catch (err) {
+      showToast(String(err?.message || "Gagal membuka emulator ADB."));
+    }
+  }
+
+  async function openImapOtpDrawer(initialEmailFilter = "", triggerEl = null) {
+    const dlg = getDrawerEl();
+    const api = getApi();
+    if (!dlg || !api?.imapOtp) {
+      showToast("Fitur Inbox OTP (IMAP) belum tersedia.");
+      return;
+    }
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "imap-otp" };
+    dlg.className = "is-drawer";
+
+    const cfgRes = await api.imapOtp.getConfig().catch(() => ({ config: {} }));
+    const cfg = cfgRes?.config || {};
+    const isConfigured = Boolean(cfg.host && cfg.user && cfg.hasPassword);
+
+    dlg.innerHTML = `
+      <div class="ka-dtop ka-dtop-hero">
+        <div>
+          <span class="ka-dtop-kicker">INBOX OTP GLOBAL · READ-ONLY IMAP</span>
+          <h2 id="kaDrawerTitle">Inbox OTP Email</h2>
+        </div>
+        <button type="button" class="ka-btn ka-btn-square ka-dtop-close" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain">
+        <div class="ka-net-guard ${isConfigured ? "is-safe" : "is-warn"}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div>
+            <strong>${isConfigured ? `IMAP Global Aktif (${esc(cfg.user)})` : "Email & OTP Global belum diatur"}</strong>
+            <span style="display:block;">${
+              isConfigured
+                ? `${esc(cfg.host)}:${cfg.port || 993}${cfg.catchAllDomain ? ` · Catch-All *@${esc(cfg.catchAllDomain)}` : ""}`
+                : "Atur 1× di menu Lisensi & Pengaturan agar bisa baca OTP semua akun."
+            }</span>
+          </div>
+          <button type="button" class="ka-btn ka-btn-border" id="kaImapGoSettings" style="min-height:30px; padding:0 10px; font-size:11.5px;">${isConfigured ? "Ubah di Pengaturan" : "Atur di Pengaturan →"}</button>
+        </div>
+
+        <div class="ka-net-card" style="margin-bottom:14px;">
+          <div class="ka-field" style="margin-bottom:0;">
+            <label for="kaImapFilter">Filter alamat penerima / kata kunci (opsional)</label>
+            <div class="ka-net-url-row">
+              <input id="kaImapFilter" class="ka-input" type="text" value="${esc(initialEmailFilter || "")}" placeholder="Contoh: nama@domainanda.com atau muse" />
+              <button type="button" class="ka-btn ka-btn-primary ka-net-paste" id="kaImapFetchBtn" ${!isConfigured ? "disabled" : ""}>Ambil OTP</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="kaImapStatus" class="ka-email" style="margin-bottom:10px;"></div>
+        <div id="kaImapResults" class="ka-ref-modal-list"></div>
+      </div>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaImapDone">Tutup</button>
+      </div>
+    `;
+
+    const filterInp = dlg.querySelector("#kaImapFilter");
+    const fetchBtn = dlg.querySelector("#kaImapFetchBtn");
+    const statusEl = dlg.querySelector("#kaImapStatus");
+    const resultsEl = dlg.querySelector("#kaImapResults");
+
+    dlg.querySelector("#kaImapGoSettings")?.addEventListener("click", () => {
+      forceCloseDrawer();
+      if (typeof window.__arvaOpenImapSettings === "function") {
+        window.__arvaOpenImapSettings();
+      } else if (typeof window.__arvaNavigate === "function") {
+        window.__arvaNavigate("license");
+      }
+    });
+
+    async function doFetchOtps() {
+      if (!fetchBtn || !isConfigured) return;
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = "Membaca…";
+      if (statusEl) statusEl.textContent = "Menghubungkan ke server IMAP global (read-only)…";
+      try {
+        const res = await api.imapOtp.fetchOtps({ emailFilter: filterInp?.value.trim() || "", limit: 12 });
+        if (statusEl) statusEl.textContent = res?.message || "";
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (resultsEl) {
+          resultsEl.innerHTML = items.length
+            ? items
+                .map(
+                  (it) => `
+                <div class="ka-otp-item">
+                  <div class="ka-otp-item-head">
+                    <strong title="${esc(it.subject)}">${esc(it.subject)}</strong>
+                    ${
+                      it.otpCode
+                        ? `<button type="button" class="ka-otp-code-btn" data-ka-copy-otp="${esc(it.otpCode)}" title="Klik untuk salin OTP">${esc(it.otpCode)} · Salin</button>`
+                        : `<span class="ka-email">Tanpa OTP</span>`
+                    }
+                  </div>
+                  <small class="ka-otp-meta">Dari: ${esc(it.from || "—")}${it.to ? ` · Ke: ${esc(it.to)}` : ""}</small>
+                  ${it.snippet ? `<p class="ka-otp-snip">${esc(it.snippet)}</p>` : ""}
+                </div>`
+                )
+                .join("")
+            : `<div class="ka-empty" style="padding:22px 14px;"><h3>Belum ada pesan cocok</h3><p>Kosongkan filter untuk melihat 12 email terbaru dari inbox global.</p></div>`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = String(err?.message || "Gagal membaca IMAP.");
+      } finally {
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = "Ambil OTP";
+      }
+    }
+
+    resultsEl?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-ka-copy-otp]");
+      if (!btn) return;
+      const code = btn.dataset.kaCopyOtp || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast(`Kode OTP ${code} disalin.`);
+        btn.textContent = `${code} ✓`;
+      } catch {
+        showToast("Gagal menyalin OTP.");
+      }
+    });
+
+    fetchBtn?.addEventListener("click", () => void doFetchOtps());
+    dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelector("#kaImapDone")?.addEventListener("click", () => forceCloseDrawer());
+
+    if (!dlg.open) dlg.showModal();
+    if (isConfigured) {
+      void doFetchOtps();
+    }
+  }
+
+  async function copyPortalBulkStock(list) {
+    const rows = Array.isArray(list) && list.length ? list : ui.accounts;
+    const withEmail = rows.filter((a) => String(a.email || "").trim());
+    if (!withEmail.length) {
+      showToast("Akun terpilih belum memiliki alamat email. Isi email dulu untuk format stok Portal.");
+      return;
+    }
+    const lines = withEmail.map((a) => `${String(a.email).trim()} | GANTI_PASSWORD | https://muse.ai/`);
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      showToast(`${lines.length} baris format Stok Bulk Portal disalin. Tempel di Admin Produk & Stok → Tambah Massal.`);
+    } catch {
+      showToast("Gagal menyalin format stok Portal.");
+    }
+  }
+
+  async function openBackupsDrawer(triggerEl) {
+    const dlg = getDrawerEl();
+    const api = getApi();
+    if (!dlg || !api?.listAccountBackups) return;
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "backups" };
+    dlg.className = "is-drawer";
+
+    const res = await api.listAccountBackups().catch(() => ({ ok: false, backups: [] }));
+    const backups = Array.isArray(res?.backups) ? res.backups : [];
+
+    dlg.innerHTML = `
+      <div class="ka-dtop ka-dtop-hero">
+        <div>
+          <span class="ka-dtop-kicker">CRASH-SAFE AUTO BACKUP · 5 VERSI</span>
+          <h2 id="kaDrawerTitle">Cadangan Otomatis Akun</h2>
+        </div>
+        <button type="button" class="ka-btn ka-btn-square ka-dtop-close" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain">
+        <p class="ka-net-lead">
+          Setiap perubahan data akun otomatis dicadangkan secara lokal (maksimal 5 versi terbaru) agar daftar akun aman saat listrik/laptop mati mendadak.
+        </p>
+        <div class="ka-ref-modal-list">
+          ${
+            backups.length
+              ? backups
+                  .map(
+                    (b) => `
+                  <div class="ka-ref-modal-row">
+                    <div style="min-width:0;">
+                      <strong>${esc(b.fileName)}</strong>
+                      <small>${b.count} akun · ${esc(formatDateTime(b.mtime) || "")}</small>
+                    </div>
+                    <button type="button" class="ka-btn ka-btn-border" data-ka-restore-bkp="${esc(b.fileName)}" style="min-height:30px; padding:0 11px; font-size:12px;">Pulihkan</button>
+                  </div>`
+                  )
+                  .join("")
+              : `<div class="ka-empty" style="padding:26px 14px;"><h3>Belum ada cadangan otomatis</h3><p>Cadangan pertama akan dibuat otomatis saat Anda menambah atau memperbarui akun.</p></div>`
+          }
+        </div>
+      </div>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaBkpDone">Tutup</button>
+      </div>
+    `;
+
+    dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelector("#kaBkpDone")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelectorAll("[data-ka-restore-bkp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fileName = btn.dataset.kaRestoreBkp;
+        openConfirmModal({
+          title: "Pulihkan cadangan akun ini?",
+          desc: `Berkas: ${fileName}`,
+          impact: "Daftar akun saat ini akan dicadangkan dulu sebelum diganti dengan isi backup ini.",
+          confirmLabel: "Pulihkan sekarang",
+          danger: false,
+          triggerEl: btn,
+          onConfirm: async () => {
+            const r = await api.restoreAccountBackup(fileName);
+            showToast(r?.message || "Backup dipulihkan.");
+            await triggerRefresh();
+          },
+        });
+      });
+    });
+
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function exportAccountsCsv(list) {
+    const rows = Array.isArray(list) && list.length ? list : ui.accounts;
+    if (!rows.length) {
+      showToast("Tidak ada akun untuk diekspor.");
+      return;
+    }
+    const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = ["Nama", "Email", "Status", "Kategori", "Kode Referral", "Sisa Referral", "Status 48H +1B", "Dibuat"];
+    const lines = [header.map(csvEsc).join(",")];
+    for (const a of rows) {
+      const redeemTxt = a.redeemedAt ? "Diklaim" : "Belum";
+      lines.push(
+        [
+          a.label || "",
+          a.email || "",
+          normalizeStatus(a.status),
+          a.category || "",
+          a.referralCode || "",
+          Math.max(0, Number(a.referralCount) || 0),
+          redeemTxt,
+          a.createdAt || "",
+        ].map(csvEsc).join(",")
+      );
+    }
+    const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const aEl = document.createElement("a");
+    aEl.href = url;
+    aEl.download = `arva-nexmus-accounts-${new Date().toISOString().slice(0, 10)}.csv`;
+    aEl.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`${rows.length} akun diekspor ke CSV.`);
+  }
+
+  async function runBatchProbe(kind) {
+    if (ui.batchBusy) return;
+    const ids = [...ui.selectedIds];
+    if (!ids.length) return;
+    ui.batchBusy = true;
+    const root = document.getElementById("accountsPageRoot");
+    try {
+      for (let i = 0; i < ids.length; i += 1) {
+        ui.batchProgress = `${kind === "usage" ? "Cek kuota" : "Deteksi referral"} ${i + 1}/${ids.length}…`;
+        if (root) renderBatchBar(root);
+        if (kind === "usage") await runUsageProbe(ids[i]);
+        else await runReferralProbe(ids[i]);
+      }
+      showToast(`Selesai memproses ${ids.length} akun terpilih.`);
+    } finally {
+      ui.batchBusy = false;
+      ui.batchProgress = "";
+      if (root) {
+        syncToolbarState();
+        renderBody();
+      }
+    }
+  }
+
+  function openReferralCodesDrawer(triggerEl) {
+    const dlg = getDrawerEl();
+    if (!dlg) return;
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "referral-codes", onlyActive: true };
+    dlg.className = "is-drawer";
+
+    function renderRefModal() {
+      const onlyActive = Boolean(ui.drawer?.onlyActive);
+      const withCode = ui.accounts.filter((a) => String(a.referralCode || "").trim());
+      const list = onlyActive
+        ? withCode.filter((a) => (Number(a.referralCount) || 0) > 0)
+        : withCode;
+      const totalSlots = list.reduce((s, a) => s + Math.max(0, Number(a.referralCount) || 0), 0);
+
+      dlg.innerHTML = `
+        <div class="ka-dtop ka-dtop-hero">
+          <div>
+            <span class="ka-dtop-kicker">REFERRAL MANAGER · OTOMATIS</span>
+            <h2 id="kaDrawerTitle">Kode Referral Aktif</h2>
+          </div>
+          <button type="button" class="ka-btn ka-btn-square ka-dtop-close" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+        </div>
+        <div class="ka-dmain">
+          <div class="ka-ref-modal-top">
+            <div>
+              <strong>${list.length} kode</strong> · <span>${totalSlots} total sisa slot</span>
+            </div>
+            <label class="ka-ref-only-lbl">
+              <input type="checkbox" id="kaRefOnlyActiveChk" class="ka-switch-chk" ${onlyActive ? "checked" : ""} />
+              <span>Hanya sisa &gt; 0</span>
+            </label>
+          </div>
+
+          <div class="ka-ref-modal-list">
+            ${
+              list.length
+                ? list
+                    .map((a) => {
+                      const code = String(a.referralCode || "").trim();
+                      const cnt = Math.max(0, Number(a.referralCount) || 0);
+                      return `
+                        <div class="ka-ref-modal-row">
+                          <div style="min-width:0;">
+                            <strong>${esc(a.label)}</strong>
+                            <small>${esc(a.email || "Email belum diisi")}</small>
+                          </div>
+                          <div class="ka-ref-modal-right">
+                            <code>${esc(code)}</code>
+                            <span class="ka-ref-modal-cnt">${cnt} sisa</span>
+                            <button type="button" class="ka-btn ka-btn-border" data-ka-modal-copy="${esc(code)}" style="min-height:28px; padding:0 9px; font-size:11.5px;">Salin</button>
+                          </div>
+                        </div>`;
+                    })
+                    .join("")
+                : `<div class="ka-empty" style="padding:26px 14px;"><h3>Belum ada kode referral aktif</h3><p>Buka akun di Chrome atau klik Deteksi Semua untuk mengambil kode referral otomatis.</p></div>`
+            }
+          </div>
+        </div>
+        <div class="ka-dfoot" style="justify-content:space-between;">
+          <button type="button" class="ka-btn ka-btn-border" id="kaRefModalScan">Deteksi Semua</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="ka-btn ka-btn-border" id="kaRefCopyPair" ${!list.length ? "disabled" : ""}>Salin Email | Kode</button>
+            <button type="button" class="ka-btn ka-btn-primary" id="kaRefCopyAll" ${!list.length ? "disabled" : ""}>Salin Semua (${list.length})</button>
+          </div>
+        </div>
+      `;
+
+      dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+      dlg.querySelector("#kaRefOnlyActiveChk")?.addEventListener("change", (e) => {
+        ui.drawer.onlyActive = e.target.checked;
+        renderRefModal();
+      });
+      dlg.querySelectorAll("[data-ka-modal-copy]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.kaModalCopy || "");
+            showToast(`Kode "${btn.dataset.kaModalCopy}" disalin.`);
+          } catch {
+            showToast("Gagal menyalin kode.");
+          }
+        });
+      });
+      dlg.querySelector("#kaRefCopyAll")?.addEventListener("click", async () => {
+        const text = list.map((a) => String(a.referralCode || "").trim()).join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`${list.length} kode referral disalin.`);
+        } catch {
+          showToast("Gagal menyalin kode.");
+        }
+      });
+      dlg.querySelector("#kaRefCopyPair")?.addEventListener("click", async () => {
+        const text = list.map((a) => `${a.email || a.label} | ${String(a.referralCode || "").trim()}`).join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`${list.length} baris Email | Kode disalin.`);
+        } catch {
+          showToast("Gagal menyalin.");
+        }
+      });
+      dlg.querySelector("#kaRefModalScan")?.addEventListener("click", async () => {
+        await runReferralProbeAll();
+        renderRefModal();
+      });
+    }
+
+    renderRefModal();
+    if (!dlg.open) dlg.showModal();
   }
 
   async function runReferralProbe(accountId) {

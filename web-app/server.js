@@ -542,6 +542,10 @@ app.get("/kebijakan-privasi", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "kebijakan-privasi.html"));
 });
 
+app.get("/panduan-email-otp", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "panduan-email-otp.html"));
+});
+
 app.get("/login", (req, res) => {
   if (auth.getSession(req)) return res.redirect("/app");
   res.sendFile(path.join(PUBLIC_DIR, "login.html"));

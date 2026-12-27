@@ -1359,6 +1359,308 @@ body.is-accounts-page .ka-top-tools {
 .ka-ref-scan-btn:hover:not(:disabled) {
   background: rgba(0, 223, 176, 0.24);
 }
+.ka-ref-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Live Announcement Banner */
+.ka-announce-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(37, 99, 235, 0.24);
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.08), rgba(0, 223, 176, 0.08));
+  color: var(--ka-fg);
+  font-size: 12.5px;
+}
+.ka-announce-banner[hidden] {
+  display: none !important;
+}
+.ka-announce-copy {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  line-height: 1.45;
+}
+.ka-announce-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #0b1120;
+  color: #00dfb0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ka-announce-close {
+  border: 0;
+  background: transparent;
+  color: var(--ka-sub);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.ka-announce-close:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--ka-fg);
+}
+
+/* Multi-select & Batch Action Bar */
+.ka-select-chk {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+  cursor: pointer;
+  flex: none;
+}
+.ka-item.is-selected {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.25);
+}
+.ka-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  background: var(--ka-light, #eff6ff);
+}
+.ka-batch-bar[hidden] {
+  display: none !important;
+}
+.ka-batch-left,
+.ka-batch-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ka-batch-left strong {
+  font-size: 13px;
+  color: var(--ka-fg);
+}
+.ka-batch-prog {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+}
+
+/* Category Tag, 2FA Badge & 48H Redeem Countdown */
+.ka-cat-tag {
+  background: rgba(99, 102, 241, 0.13);
+  color: #4f46e5;
+}
+[data-theme="dark"] .ka-cat-tag {
+  color: #a5b4fc;
+}
+.ka-totp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+[data-theme="dark"] .ka-totp-pill {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.22);
+}
+.ka-totp-pill:hover {
+  background: rgba(37, 99, 235, 0.22);
+}
+.ka-redeem-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ka-redeem-pill.is-done {
+  background: var(--ka-mint);
+  color: var(--ka-green);
+}
+.ka-redeem-pill.is-open {
+  background: rgba(0, 223, 176, 0.12);
+  color: #087e6c;
+  border-color: rgba(0, 184, 145, 0.25);
+}
+[data-theme="dark"] .ka-redeem-pill.is-open {
+  color: #00dfb0;
+}
+.ka-redeem-pill.is-urgent {
+  background: var(--ka-sand);
+  color: var(--ka-gold);
+  border-color: rgba(180, 83, 9, 0.3);
+}
+.ka-redeem-pill.is-expired {
+  background: color-mix(in srgb, var(--ka-line) 55%, transparent);
+  color: var(--ka-sub);
+}
+
+/* Referral Codes Modal List */
+.ka-ref-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.ka-ref-only-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ka-ref-modal-list {
+  display: grid;
+  gap: 8px;
+}
+.ka-ref-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--ka-line);
+  background: var(--ka-bg);
+}
+.ka-ref-modal-row strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ka-fg);
+}
+.ka-ref-modal-row small {
+  display: block;
+  font-size: 11px;
+  color: var(--ka-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+.ka-ref-modal-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.ka-ref-modal-right code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  color: #087e6c;
+}
+[data-theme="dark"] .ka-ref-modal-right code {
+  color: #00dfb0;
+}
+.ka-ref-modal-cnt {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 223, 176, 0.14);
+  color: #087e6c;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+[data-theme="dark"] .ka-ref-modal-cnt {
+  color: #00dfb0;
+}
+
+/* Inbox OTP (IMAP) Drawer */
+.ka-otp-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ka-otp-preset-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ka-otp-item {
+  display: grid;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--ka-line);
+  background: var(--ka-bg);
+}
+.ka-otp-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ka-otp-item-head strong {
+  font-size: 12.5px;
+  color: var(--ka-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ka-otp-code-btn {
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 184, 145, 0.35);
+  background: rgba(0, 223, 176, 0.14);
+  color: #087e6c;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+[data-theme="dark"] .ka-otp-code-btn {
+  color: #00dfb0;
+}
+.ka-otp-meta {
+  font-size: 11px;
+  color: var(--ka-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ka-otp-snip {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ka-sub);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .ka-ref-edit-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(95px, 0.65fr);

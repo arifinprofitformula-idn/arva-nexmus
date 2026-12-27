@@ -4383,6 +4383,64 @@ body.no-scroll {
   color: var(--text-secondary);
 }
 
+/* First-Launch Windows SmartScreen Visual Guide */
+.smartscreen-guide {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+.smartscreen-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.smartscreen-num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #0b1120;
+  color: #00dfb0;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.smartscreen-step strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.smartscreen-step small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.ss-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 11px;
+}
+.ss-chip.is-primary {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 @media (max-width: 960px) {
   .buy-license-split {
     grid-template-columns: 1fr;

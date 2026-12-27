@@ -267,6 +267,34 @@
         </div>
       </section>
 
+      <!-- PENGATURAN EMAIL & OTP GLOBAL (IMAP CATCH-ALL) -->
+      <section class="lic-box" style="margin-top:16px;" aria-labelledby="lpCardImapTitle">
+        <div class="lic-pair">
+          <div class="lic-row">
+            <span class="lic-tile is-green">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+              </svg>
+            </span>
+            <div>
+              <h2 id="lpCardImapTitle" style="margin:0;">Email &amp; OTP Global (IMAP Catch-All)</h2>
+              <div class="lic-sub" style="margin-top:2px;">
+                ${
+                  st.imapCfg?.host && st.imapCfg?.user && st.imapCfg?.hasPassword
+                    ? `${esc(st.imapCfg.user)} (${esc(st.imapCfg.host)}:${st.imapCfg.port || 993})${st.imapCfg.catchAllDomain ? ` · Catch-All *@${esc(st.imapCfg.catchAllDomain)}` : ""}`
+                    : "Atur 1 inbox IMAP global (Zoho/Gmail/Outlook/Catch-All) sekali di sini untuk membaca OTP semua akun di Kelola Akun."
+                }
+              </div>
+            </div>
+          </div>
+          <div class="lic-btn-group">
+            <span class="lic-stat ${st.imapCfg?.host && st.imapCfg?.user && st.imapCfg?.hasPassword ? "is-ok" : "is-warn"}">${st.imapCfg?.host && st.imapCfg?.user && st.imapCfg?.hasPassword ? "Aktif" : "Belum diatur"}</span>
+            <button type="button" class="lic-btn" id="lpImapGuideBtn">Panduan Setup &#x2197;</button>
+            <button type="button" class="lic-btn" id="lpImapConfigBtn">Atur Email &amp; Catch-All</button>
+          </div>
+        </div>
+      </section>
+
       <!-- API LOKAL & MCP BRIDGE (AGENT / AUTOMASI EKSTERNAL) -->
       <section class="lic-box" style="margin-top:16px;" aria-labelledby="lpCardLocalApiTitle">
         <div class="lic-pair">
@@ -817,6 +845,141 @@
     });
   }
 
+  async function refreshImapState() {
+    try {
+      const r = await api?.imapOtp?.getConfig?.();
+      if (r?.config) {
+        st.imapCfg = r.config;
+        renderLicensePage();
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function openImapConfigDrawer(triggerEl) {
+    const cfg = st.imapCfg || {};
+    const html = `
+      <p style="font-size:13px; color:var(--lp-sub); margin:0 0 14px; line-height:1.5;">
+        Setup 1× secara global untuk membaca kode OTP email semua akun Muse (mode <strong>read-only IMAP</strong>). Mendukung domain <strong>Catch-All</strong> agar alias <code>*@domainanda.com</code> bisa dibuat 1 klik di Kelola Akun.
+        <button type="button" class="lic-link" id="btnLpImapOpenGuide" style="margin-left:4px;">Lihat panduan lengkap &#x2197;</button>
+      </p>
+
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">
+        <button type="button" class="lic-btn" data-lp-imap-preset="zoho" style="min-height:30px; font-size:12px;">Zoho</button>
+        <button type="button" class="lic-btn" data-lp-imap-preset="gmail" style="min-height:30px; font-size:12px;">Gmail</button>
+        <button type="button" class="lic-btn" data-lp-imap-preset="outlook" style="min-height:30px; font-size:12px;">Outlook</button>
+        <button type="button" class="lic-btn" data-lp-imap-preset="yandex" style="min-height:30px; font-size:12px;">Yandex</button>
+      </div>
+
+      <div style="display:grid; grid-template-columns:minmax(0,1.6fr) 90px; gap:10px; margin-bottom:12px;">
+        <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600;">
+          Host IMAP (TLS)
+          <input id="lpImapHost" class="input" type="text" value="${esc(cfg.host || "")}" placeholder="imap.zoho.com" />
+        </label>
+        <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600;">
+          Port
+          <input id="lpImapPort" class="input" type="number" value="${esc(String(cfg.port || 993))}" />
+        </label>
+      </div>
+
+      <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600; margin-bottom:12px;">
+        Email / Username IMAP
+        <input id="lpImapUser" class="input" type="email" value="${esc(cfg.user || "")}" placeholder="admin@domainanda.com" />
+      </label>
+
+      <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600; margin-bottom:12px;">
+        App Password IMAP
+        <input id="lpImapPass" class="input" type="password" autocomplete="off" placeholder="${cfg.hasPassword ? "Tersimpan — kosongkan jika tidak diubah" : "Masukkan App Password"}" />
+      </label>
+
+      <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600; margin-bottom:14px;">
+        Domain Catch-All (Opsional)
+        <input id="lpImapDomain" class="input" type="text" value="${esc(cfg.catchAllDomain || "")}" placeholder="Contoh: domainanda.com (tanpa @)" />
+        <small style="font-weight:400; color:var(--lp-sub);">Aktifkan Catch-All di Zoho/Cloudflare menuju inbox ini agar tombol buat alias otomatis muncul saat Tambah Akun.</small>
+      </label>
+
+      <div id="lpImapResult"></div>
+
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:16px;">
+        ${cfg.hasPassword ? `<button type="button" class="lic-btn" id="btnLpImapClear" style="color:var(--lp-err-text);">Hapus Password</button>` : ""}
+        <button type="button" class="lic-btn lic-btn-primary" id="btnLpImapSaveTest">Simpan &amp; Uji Koneksi</button>
+      </div>
+    `;
+
+    openDrawer({ title: "Pengaturan Email & OTP Global", bodyHtml: html, triggerEl });
+    const dlg = $("licDrawer");
+    const hostInp = dlg?.querySelector("#lpImapHost");
+    const portInp = dlg?.querySelector("#lpImapPort");
+    const userInp = dlg?.querySelector("#lpImapUser");
+    const passInp = dlg?.querySelector("#lpImapPass");
+    const domInp = dlg?.querySelector("#lpImapDomain");
+    const resBox = dlg?.querySelector("#lpImapResult");
+
+    const PRESETS = {
+      zoho: { host: "imap.zoho.com", port: 993 },
+      gmail: { host: "imap.gmail.com", port: 993 },
+      outlook: { host: "outlook.office365.com", port: 993 },
+      yandex: { host: "imap.yandex.com", port: 993 },
+    };
+
+    const openImapGuideUrl = () => {
+      const base = String(st.appState?.license?.serverUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/+$/, "");
+      const url = `${base}/panduan-email-otp`;
+      if (api?.openExternal) void api.openExternal(url);
+      else window.open(url, "_blank", "noopener,noreferrer");
+    };
+    dlg?.querySelector("#btnLpImapOpenGuide")?.addEventListener("click", openImapGuideUrl);
+
+    dlg?.querySelectorAll("[data-lp-imap-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = PRESETS[btn.dataset.lpImapPreset];
+        if (!p) return;
+        if (hostInp) hostInp.value = p.host;
+        if (portInp) portInp.value = String(p.port);
+      });
+    });
+
+    dlg?.querySelector("#btnLpImapSaveTest")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Menyimpan…";
+      try {
+        const saved = await api.imapOtp.saveConfig({
+          host: hostInp?.value.trim() || "",
+          port: Number(portInp?.value || 993),
+          user: userInp?.value.trim() || "",
+          password: passInp?.value || "",
+          catchAllDomain: domInp?.value.trim() || "",
+        });
+        st.imapCfg = saved?.config || st.imapCfg;
+        if (typeof window.__arvaRefreshCatchAll === "function") {
+          window.__arvaRefreshCatchAll(st.imapCfg?.catchAllDomain || "");
+        }
+        renderLicensePage();
+        btn.textContent = "Menguji IMAP…";
+        const testRes = await api.imapOtp.fetchOtps({ limit: 3 });
+        if (resBox) {
+          resBox.innerHTML = `<div class="lic-alert ${testRes?.ok ? "" : "is-err"}" style="margin-top:8px;">${esc(testRes?.message || (testRes?.ok ? "Koneksi IMAP berhasil!" : "Gagal terhubung ke IMAP."))}</div>`;
+        }
+        if (testRes?.ok) showToast("Email & OTP Global (IMAP) berhasil terhubung!");
+      } catch (err) {
+        if (resBox) resBox.innerHTML = `<div class="lic-alert is-err" style="margin-top:8px;">${esc(err?.message || "Gagal menyimpan.")}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan & Uji Koneksi";
+      }
+    });
+
+    dlg?.querySelector("#btnLpImapClear")?.addEventListener("click", async () => {
+      const saved = await api.imapOtp.saveConfig({ clearPassword: true });
+      st.imapCfg = saved?.config || {};
+      showToast("Password IMAP dihapus dari perangkat.");
+      dlg.close();
+      renderLicensePage();
+    });
+  }
+
   // ==================== HOOKS FROM APP.JS ====================
   function onAppState(d) {
     st.appState = d;
@@ -863,6 +1026,13 @@
           openLicenseDetailDrawer(btn);
         } else if (btn.id === "lpCardlyConfigBtn") {
           void openCardlyDrawer(btn);
+        } else if (btn.id === "lpImapConfigBtn") {
+          openImapConfigDrawer(btn);
+        } else if (btn.id === "lpImapGuideBtn") {
+          const base = String(st.appState?.license?.serverUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/+$/, "");
+          const url = `${base}/panduan-email-otp`;
+          if (api?.openExternal) void api.openExternal(url);
+          else window.open(url, "_blank", "noopener,noreferrer");
         } else if (btn.id === "lpLocalApiConfigBtn") {
           void openLocalApiDrawer(btn);
         } else if (btn.id === "lpHistoryBtn") {
@@ -913,9 +1083,14 @@
   window.__arvaLicenseOnState = onAppState;
   window.__arvaLicenseOnUpdate = onUpdateState;
   window.__arvaLicenseOnProgress = onUpdateProgress;
+  window.__arvaOpenImapSettings = () => {
+    if (typeof window.__arvaNavigate === "function") window.__arvaNavigate("license");
+    void refreshImapState().then(() => openImapConfigDrawer(null));
+  };
   window.__arvaOnShowLicense = () => {
     void refreshCardlyState();
     void refreshLocalApiState();
+    void refreshImapState();
     renderLicensePage();
   };
 
@@ -924,10 +1099,12 @@
       bindEvents();
       void refreshCardlyState();
       void refreshLocalApiState();
+      void refreshImapState();
     });
   } else {
     bindEvents();
     void refreshCardlyState();
     void refreshLocalApiState();
+    void refreshImapState();
   }
 })();

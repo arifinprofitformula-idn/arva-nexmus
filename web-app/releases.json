@@ -1,6 +1,13 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.21",
+  "latest": "1.0.22",
+  "announcement": {
+    "active": true,
+    "id": "ann-2026-12-27",
+    "level": "info",
+    "title": "Tips ARVA NEXMUS",
+    "message": "Gunakan profil Chrome terisolasi + 1 server VPS per akun. Klaim bonus +1B token dalam 48 jam pertama agar tidak hangus!"
+  },
   "android": {
     "version": "1.2.2",
     "releaseDate": "2026-12-25",
@@ -10,6 +17,21 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.22",
+      "releaseDate": "2026-12-27",
+      "title": "Paket Manajemen Akun Pro, 2FA TOTP, IMAP OTP Catch-All & Auto-Arrange Chrome",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.22-portable.exe",
+      "fileName": "Arva-Nexmus-1.0.22-portable.exe",
+      "sha256": "3eec3a70411f81b5a75c0b3ef4498d0ac217bee95936e03387acedab8994e041",
+      "changes": [
+        "Countdown 48 jam redeem +1B token & Modal Kode Referral Aktif",
+        "Kategori/Batch, multi-select, cek kuota/referral massal & format Stok Portal",
+        "Badge 2FA TOTP 1-klik salin, Auto-Arrange grid Chrome & Auto-Backup 5 versi",
+        "Inbox OTP Global (IMAP Catch-All) di Lisensi & Pengaturan + tombol opsional 1 Emulator ADB"
+      ]
+    },
     {
       "version": "1.0.21",
       "releaseDate": "2026-12-25",

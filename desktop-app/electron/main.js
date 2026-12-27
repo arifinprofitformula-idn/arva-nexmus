@@ -3,7 +3,7 @@ const fs = require("fs");
 const dns = require("dns");
 dns.setDefaultResultOrder("ipv4first");
 
-const { app, BrowserWindow, ipcMain, dialog, session, clipboard, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, session, clipboard, shell, screen } = require("electron");
 const https = require("https");
 const http = require("http");
 const os = require("os");
@@ -71,6 +71,9 @@ app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384");
 const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
 const chromeLauncher = require("./chrome-launcher");
+const totpHelper = require("./totp-helper");
+const adbEmulator = require("./adb-emulator");
+const imapOtp = require("./imap-otp");
 const signupWizard = require("./muse-signup-wizard");
 const cardly = require("./cardly-client");
 const localApiServer = require("./local-api-server");
@@ -575,10 +578,14 @@ ipcMain.handle("license:deactivate", async () => {
 // ==================== APP & PROXY IPC ====================
 
 function listAccountsWithChromeMeta() {
-  return accounts.listAccounts().map((a) => ({
-    ...a,
-    chromeProfileSaved: chromeLauncher.hasSavedProfile(a.id),
-  }));
+  return accounts.listAccounts().map((a) => {
+    const { totpSecret, ...safe } = a;
+    return {
+      ...safe,
+      hasTotp: Boolean(totpSecret),
+      chromeProfileSaved: chromeLauncher.hasSavedProfile(a.id),
+    };
+  });
 }
 
 ipcMain.handle("app:getState", async () => {
@@ -750,11 +757,79 @@ ipcMain.handle("accounts:create", (_e, label) => {
 });
 
 ipcMain.handle("accounts:update", (_e, id, patch) => {
-  const updated = accounts.updateAccount(id, patch);
+  const safePatch = { ...(patch || {}) };
+  if (safePatch.clearTotp) {
+    safePatch.totpSecret = "";
+    delete safePatch.clearTotp;
+  } else if (typeof safePatch.totpSecret === "string") {
+    const norm = totpHelper.normalizeSecret(safePatch.totpSecret);
+    if (norm) safePatch.totpSecret = norm;
+    else delete safePatch.totpSecret;
+  }
+  const updated = accounts.updateAccount(id, safePatch);
   if (!updated) return { ok: false, message: "Akun tidak ditemukan." };
   broadcastAccountsChanged({ accountId: id, updated: true });
-  return { ok: true, account: updated, accounts: listAccountsWithChromeMeta() };
+  return { ok: true, account: listAccountsWithChromeMeta().find((x) => x.id === id) || updated, accounts: listAccountsWithChromeMeta() };
 });
+
+ipcMain.handle("accounts:getTotpCode", (_e, accountId) => {
+  const acc = accounts.listAccounts().find((a) => a.id === accountId);
+  if (!acc) return { ok: false, message: "Akun tidak ditemukan." };
+  if (!acc.totpSecret) return { ok: false, message: "Secret 2FA belum diatur untuk akun ini." };
+  return totpHelper.generateTotp(acc.totpSecret);
+});
+
+ipcMain.handle("accounts:listBackups", () => {
+  return { ok: true, backups: accounts.listBackups() };
+});
+
+ipcMain.handle("accounts:restoreBackup", (_e, fileName) => {
+  const res = accounts.restoreBackup(fileName);
+  if (res.ok) {
+    broadcastAccountsChanged({ restored: true });
+  }
+  return { ...res, accounts: listAccountsWithChromeMeta() };
+});
+
+ipcMain.handle("app:getAnnouncement", async () => {
+  const baseUrl = String(licenseClient.getStatus()?.serverUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/+$/, "");
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(`${baseUrl}/api/releases`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return { ok: false, announcement: null };
+    const data = await res.json();
+    const ann = data?.announcement || null;
+    if (ann && ann.active && ann.message) {
+      return { ok: true, announcement: ann };
+    }
+    return { ok: true, announcement: null };
+  } catch {
+    return { ok: false, announcement: null };
+  }
+});
+
+ipcMain.handle("emulator:status", async () => {
+  return adbEmulator.listOnlineEmulators();
+});
+
+ipcMain.handle("emulator:openSignup", async (_e, accountId, serial) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = accountId ? accounts.listAccounts().find((a) => a.id === accountId) : null;
+  const signupUrl = proxy.loadProfile()?.museSignupUrl || "https://muse.ai/join";
+  const res = await adbEmulator.openSignupOnSingleEmulator(signupUrl, serial || "");
+  if (res.ok && acc && acc.status === "draft") {
+    accounts.updateAccount(acc.id, { status: "registering" });
+    broadcastAccountsChanged({ accountId: acc.id, updated: true });
+  }
+  return res;
+});
+
+ipcMain.handle("imap:getConfig", () => ({ ok: true, config: imapOtp.getSafeConfig() }));
+ipcMain.handle("imap:saveConfig", (_e, patch) => imapOtp.saveConfig(patch || {}));
+ipcMain.handle("imap:fetchOtps", async (_e, opts) => imapOtp.fetchRecentOtps(opts || {}));
 
 ipcMain.handle("accounts:delete", async (_e, id) => {
   const removed = accounts.deleteAccount(id);
@@ -1122,6 +1197,10 @@ ipcMain.handle("chrome:open", chromeSafe((id) => openChromeForAccount(id)));
 ipcMain.handle("chrome:focus", chromeSafe((id) => chromeLauncher.focus(id)));
 ipcMain.handle("chrome:close", chromeSafe((id) => chromeLauncher.close(id, { reason: "user" })));
 ipcMain.handle("chrome:closeAll", chromeSafe(() => chromeLauncher.closeAll({ reason: "user" })));
+ipcMain.handle("chrome:arrangeAll", chromeSafe(() => {
+  const workArea = screen.getPrimaryDisplay()?.workArea || { x: 0, y: 0, width: 1280, height: 800 };
+  return chromeLauncher.arrangeWindows(workArea);
+}));
 ipcMain.handle("chrome:newTab", chromeSafe((id, url) => chromeLauncher.newTab(id, url)));
 ipcMain.handle("chrome:resetProfile", chromeSafe(async (id) => {
   if (chromeLauncher.isActive(id)) return { ok: false, message: "Tutup Chrome akun ini dulu." };

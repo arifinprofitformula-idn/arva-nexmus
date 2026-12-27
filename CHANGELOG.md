@@ -5,6 +5,16 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.22] — 2026-12-27
+
+### Paket Manajemen Akun Pro, 2FA TOTP, IMAP OTP Catch-All & Auto-Arrange Chrome
+- Countdown 48 jam redeem +1B token & Modal Kode Referral Aktif
+- Kategori/Batch, multi-select, cek kuota/referral massal & format Stok Portal
+- Badge 2FA TOTP 1-klik salin, Auto-Arrange grid Chrome & Auto-Backup 5 versi
+- Inbox OTP Global (IMAP Catch-All) di Lisensi & Pengaturan + tombol opsional 1 Emulator ADB
+
+- **File:** `Arva-Nexmus-1.0.22-portable.exe`
+- **SHA-256:** `3eec3a70411f81b5a75c0b3ef4498d0ac217bee95936e03387acedab8994e041`
 ## [1.0.21] — 2026-12-25
 
 ### Tombol Akses Pembelajaran (Nexmus Academy)

@@ -516,11 +516,61 @@ async function evalInMuseTab(accountId, expression) {
   }
 }
 
+/** Susun semua jendela Chrome aktif menjadi grid rapi di layar kerja tanpa tumpang tindih. */
+async function arrangeWindows(workArea = { x: 0, y: 0, width: 1280, height: 800 }) {
+  const entries = [...sessions.entries()].filter(([, s]) => s && !s.closing);
+  if (!entries.length) {
+    return { ok: false, message: "Tidak ada jendela Chrome aktif yang bisa dirapikan." };
+  }
+  const n = entries.length;
+  const cols = n === 1 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  const baseX = Math.round(Number(workArea.x) || 0);
+  const baseY = Math.round(Number(workArea.y) || 0);
+  const totalW = Math.max(640, Math.round(Number(workArea.width) || 1280));
+  const totalH = Math.max(480, Math.round(Number(workArea.height) || 800));
+  const cellW = Math.floor(totalW / cols);
+  const cellH = Math.floor(totalH / rows);
+
+  let arranged = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const [, s] = entries[i];
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const left = baseX + col * cellW;
+    const top = baseY + row * cellH;
+    const width = col === cols - 1 ? totalW - col * cellW : cellW;
+    const height = row === rows - 1 ? totalH - row * cellH : cellH;
+    try {
+      const targetId = [...s.tabs.keys()].pop();
+      if (!targetId) continue;
+      const { windowId, bounds } = await s.cdp.send("Browser.getWindowForTarget", { targetId });
+      if (bounds?.windowState && bounds.windowState !== "normal") {
+        await s.cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+      }
+      await s.cdp.send("Browser.setWindowBounds", {
+        windowId,
+        bounds: { left, top, width, height, windowState: "normal" },
+      });
+      await s.cdp.send("Target.activateTarget", { targetId });
+      arranged += 1;
+    } catch {
+      /* abaikan satu jendela yang gagal */
+    }
+  }
+  return {
+    ok: arranged > 0,
+    arranged,
+    message: arranged > 0 ? `${arranged} jendela Chrome dirapikan dalam grid ${cols}×${rows}.` : "Gagal mengatur posisi jendela Chrome.",
+  };
+}
+
 module.exports = {
   open,
   focus,
   close,
   closeAll,
+  arrangeWindows,
   newTab,
   evalInMuseTab,
   deleteProfile,

@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panduan Pengaturan Email &amp; OTP Global — ARVA NEXMUS</title>
+    <meta name="description" content="Panduan resmi setup Email & OTP Global (IMAP Catch-All) untuk Arva Nexmus Desktop: Cloudflare + Gmail, Zoho Mail, Outlook, dan Yandex." />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root, [data-theme="light"] {
+        --navy: #0b1120;
+        --navy-2: #13233b;
+        --emerald: #00dfb0;
+        --emerald-ink: #087e6c;
+        --blue: #2563eb;
+        --blue-hover: #1d4ed8;
+        --blue-soft: #eff6ff;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-muted: #f1f5f9;
+        --text: #0f172a;
+        --text-sub: #475569;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --shadow: 0 10px 30px rgba(11, 17, 32, 0.06);
+        --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+        --font-ui: "Inter", system-ui, sans-serif;
+      }
+      [data-theme="dark"] {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-muted: #1e293b;
+        --text: #f8fafc;
+        --text-sub: #cbd5e1;
+        --border: #1e293b;
+        --border-strong: #334155;
+        --blue-soft: rgba(59, 130, 246, 0.18);
+        --emerald-ink: #00dfb0;
+        --shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-ui);
+        font-size: 14.5px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--surface) 88%, transparent);
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-inner {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text);
+      }
+      .brand img { width: 32px; height: 32px; border-radius: 8px; }
+      .brand-name { font: 700 15px/1.1 var(--font-display); letter-spacing: 0.04em; }
+      .brand-name span { color: var(--emerald-ink); }
+      .brand-sub { display: block; font-size: 11px; color: var(--text-sub); }
+      .topbar-actions { display: flex; align-items: center; gap: 8px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 38px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font: 600 13px/1 var(--font-ui);
+        text-decoration: none;
+        cursor: pointer;
+        transition: all 140ms ease;
+      }
+      .btn:hover { border-color: var(--border-strong); background: var(--surface-muted); }
+      .btn-primary { background: var(--blue); border-color: var(--blue); color: #ffffff; }
+      .btn-primary:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
+
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 26px 20px 64px;
+        display: grid;
+        gap: 24px;
+      }
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 34px 32px;
+        border-radius: 22px;
+        background:
+          radial-gradient(circle at 92% 16%, rgba(0, 223, 176, 0.28), transparent 44%),
+          radial-gradient(circle at 12% 90%, rgba(59, 130, 246, 0.22), transparent 45%),
+          linear-gradient(135deg, #0b1120 0%, #12233d 65%, #0e353f 100%);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 20px 44px rgba(11, 17, 32, 0.18);
+      }
+      .hero-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: rgba(0, 223, 176, 0.14);
+        border: 1px solid rgba(0, 223, 176, 0.3);
+        color: #00dfb0;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        margin-bottom: 14px;
+      }
+      .hero h1 {
+        margin: 0 0 10px;
+        font: 700 clamp(24px, 3.6vw, 34px)/1.18 var(--font-display);
+        letter-spacing: -0.02em;
+        color: #ffffff;
+      }
+      .hero p {
+        margin: 0;
+        max-width: 680px;
+        color: #cbd5e1;
+        font-size: 15px;
+      }
+      .hero-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .hero-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #e2e8f0;
+      }
+      .hero-pill span { color: #00dfb0; }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: var(--shadow);
+      }
+      .section-kicker {
+        display: block;
+        color: var(--emerald-ink);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin-bottom: 5px;
+      }
+      .card h2 {
+        margin: 0 0 6px;
+        font: 700 20px/1.25 var(--font-display);
+      }
+      .card > .sub {
+        margin: 0 0 18px;
+        color: var(--text-sub);
+        font-size: 13.5px;
+      }
+
+      .provider-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+      .ptab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 15px;
+        border-radius: 12px;
+        border: 1.5px solid var(--border);
+        background: var(--surface-muted);
+        color: var(--text-sub);
+        font: 600 13px/1.2 var(--font-ui);
+        cursor: pointer;
+        transition: all 140ms ease;
+      }
+      .ptab.active {
+        border-color: var(--blue);
+        background: var(--blue-soft);
+        color: var(--blue);
+      }
+      .ptab-badge {
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(0, 223, 176, 0.18);
+        color: var(--emerald-ink);
+        font-size: 10px;
+        font-weight: 800;
+      }
+      .provider-panel { display: none; }
+      .provider-panel.active { display: grid; gap: 14px; }
+
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .step-box {
+        padding: 16px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+      .step-num {
+        display: inline-grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        background: var(--navy);
+        color: var(--emerald);
+        font: 700 13px/1 var(--font-display);
+      }
+      .step-box h3 { margin: 0; font: 700 14.5px/1.3 var(--font-display); }
+      .step-box p { margin: 0; font-size: 13px; color: var(--text-sub); line-height: 1.55; }
+
+      .imap-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 13px;
+        border: 1px solid rgba(0, 184, 145, 0.3);
+        background: rgba(0, 223, 176, 0.08);
+      }
+      .imap-kv {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        font-size: 13px;
+      }
+      .imap-kv code {
+        padding: 3px 8px;
+        border-radius: 7px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        color: var(--emerald-ink);
+      }
+      .copy-chip {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        padding: 6px 11px;
+        border-radius: 8px;
+        font: 600 12px/1 var(--font-ui);
+        cursor: pointer;
+      }
+      .copy-chip:hover { border-color: var(--blue); color: var(--blue); }
+
+      .nexmus-flow {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .flow-step {
+        padding: 16px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        display: grid;
+        gap: 6px;
+        align-content: start;
+      }
+      .flow-step span {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--blue);
+        letter-spacing: 0.08em;
+      }
+      .flow-step strong { font: 700 14px/1.3 var(--font-display); }
+      .flow-step small { font-size: 12.5px; color: var(--text-sub); line-height: 1.5; }
+
+      .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .check-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+      .check-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        font-size: 13.5px;
+        color: var(--text-sub);
+      }
+      .check-dot {
+        display: inline-grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: rgba(0, 223, 176, 0.16);
+        color: var(--emerald-ink);
+        font-size: 11px;
+        font-weight: 800;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+
+      details.faq {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 13px 16px;
+        background: var(--surface-muted);
+      }
+      details.faq + details.faq { margin-top: 10px; }
+      details.faq summary {
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--text);
+      }
+      details.faq p {
+        margin: 8px 0 0;
+        font-size: 13px;
+        color: var(--text-sub);
+      }
+
+      @media (max-width: 860px) {
+        .steps-grid, .nexmus-flow, .duo { grid-template-columns: 1fr; }
+        .hero { padding: 24px 20px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/app" class="brand">
+          <img src="/brand/arva-nexmus-logo-square.png" alt="Arva Nexmus" />
+          <div>
+            <span class="brand-name">ARVA <span>NEXMUS</span></span>
+            <span class="brand-sub">by Arva Kreasi Digital</span>
+          </div>
+        </a>
+        <div class="topbar-actions">
+          <button type="button" class="btn" id="btnToggleTheme">Mode Gelap</button>
+          <a href="/app#install" class="btn btn-primary">Kembali ke Portal &rarr;</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="hero-kicker">PANDUAN RESMI · ARVA NEXMUS DESKTOP</span>
+        <h1>Pengaturan Email &amp; OTP Global (IMAP Catch-All)</h1>
+        <p>
+          Cukup atur <strong>1 inbox IMAP secara global</strong> di menu <em>Lisensi &amp; Pengaturan</em>. Semua kode OTP untuk seluruh akun Muse—termasuk alias domain <strong>Catch-All</strong>—bisa langsung dibaca dan disalin 1 klik dari <em>Kelola Akun</em>.
+        </p>
+        <div class="hero-pills">
+          <div class="hero-pill"><span>✓</span> Setup 1× untuk semua akun</div>
+          <div class="hero-pill"><span>✓</span> Read-Only IMAP TLS (Port 993)</div>
+          <div class="hero-pill"><span>✓</span> Auto-Alias <code>*@domainanda.com</code></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <span class="section-kicker">LANGKAH 1 · PILIH PENYEDIA EMAIL</span>
+        <h2>Siapkan Inbox &amp; App Password IMAP</h2>
+        <p class="sub">Pilih jalur email yang kamu gunakan di bawah ini (paling mudah dan gratis adalah Cloudflare Email Routing + Gmail).</p>
+
+        <div class="provider-tabs" role="tablist">
+          <button type="button" class="ptab active" data-provider="cloudflare-gmail">
+            <span>Cloudflare + Gmail</span>
+            <span class="ptab-badge">Gratis · Populer</span>
+          </button>
+          <button type="button" class="ptab" data-provider="zoho">Zoho Mail (Custom Domain)</button>
+          <button type="button" class="ptab" data-provider="other">Outlook / Yandex / Custom</button>
+        </div>
+
+        <!-- Panel 1: Cloudflare + Gmail -->
+        <div class="provider-panel active" id="panel-cloudflare-gmail">
+          <div class="steps-grid">
+            <article class="step-box">
+              <span class="step-num">1</span>
+              <h3>Aktifkan Catch-All di Cloudflare</h3>
+              <p>Buka dashboard <strong>Cloudflare</strong> &rarr; pilih domain Anda &rarr; <strong>Email &rarr; Email Routing &rarr; Routing rules</strong>. Aktifkan <strong>Catch-all address</strong> &rarr; <em>Send to an email</em> &rarr; arahkan ke 1 inbox Gmail Anda.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">2</span>
+              <h3>Aktifkan IMAP di Gmail</h3>
+              <p>Buka Gmail di browser &rarr; <strong>Settings (ikon gerigi) &rarr; See all settings &rarr; Forwarding and POP/IMAP</strong> &rarr; pilih <strong>Enable IMAP</strong> &rarr; klik <strong>Save Changes</strong>.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">3</span>
+              <h3>Buat App Password (16 huruf)</h3>
+              <p>Buka <strong>myaccount.google.com/security</strong> &rarr; aktifkan <strong>2-Step Verification</strong> &rarr; cari <strong>App passwords</strong> &rarr; beri nama <em>Arva Nexmus</em> &rarr; salin 16 huruf sandi aplikasi.</p>
+            </article>
+          </div>
+          <div class="imap-strip">
+            <div class="imap-kv">
+              <span>Host IMAP: <code>imap.gmail.com</code></span>
+              <span>Port: <code>993</code></span>
+              <span>Username: <code>emailanda@gmail.com</code></span>
+            </div>
+            <button type="button" class="copy-chip" data-copy="imap.gmail.com">Salin Host</button>
+          </div>
+        </div>
+
+        <!-- Panel 2: Zoho -->
+        <div class="provider-panel" id="panel-zoho">
+          <div class="steps-grid">
+            <article class="step-box">
+              <span class="step-num">1</span>
+              <h3>Aktifkan Catch-All di Zoho Admin</h3>
+              <p>Masuk ke <strong>Zoho Mail Admin Console</strong> &rarr; <strong>Domains</strong> &rarr; pilih domain Anda &rarr; aktifkan <strong>Catch-All</strong> menuju 1 mailbox utama (mis. <code>admin@domainanda.com</code>).</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">2</span>
+              <h3>Aktifkan IMAP Access</h3>
+              <p>Buka webmail Zoho &rarr; <strong>Settings &rarr; Mail Accounts &rarr; IMAP</strong> &rarr; centang <strong>IMAP Access</strong> agar Arva Nexmus bisa membaca inbox secara read-only.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">3</span>
+              <h3>Buat Zoho App Password</h3>
+              <p>Buka <strong>accounts.zoho.com &rarr; Security &rarr; App Passwords</strong> &rarr; klik <strong>Generate New Password</strong> untuk <em>Arva Nexmus</em> &rarr; salin password tersebut.</p>
+            </article>
+          </div>
+          <div class="imap-strip">
+            <div class="imap-kv">
+              <span>Host IMAP: <code>imap.zoho.com</code></span>
+              <span>Port: <code>993</code></span>
+              <span>Username: <code>admin@domainanda.com</code></span>
+            </div>
+            <button type="button" class="copy-chip" data-copy="imap.zoho.com">Salin Host</button>
+          </div>
+        </div>
+
+        <!-- Panel 3: Outlook / Yandex / Custom -->
+        <div class="provider-panel" id="panel-other">
+          <div class="steps-grid">
+            <article class="step-box">
+              <span class="step-num">1</span>
+              <h3>Outlook / Microsoft 365</h3>
+              <p>Gunakan Host <code>outlook.office365.com</code> Port <code>993</code>. Aktifkan 2FA di akun Microsoft lalu buat <strong>App Password</strong> khusus untuk IMAP.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">2</span>
+              <h3>Yandex Mail</h3>
+              <p>Gunakan Host <code>imap.yandex.com</code> Port <code>993</code>. Aktifkan <em>Allow access to mailbox using email clients (IMAP)</em> di pengaturan Yandex dan buat App Password.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">3</span>
+              <h3>cPanel / Mail Server Sendiri</h3>
+              <p>Gunakan host mail TLS domain Anda (mis. <code>mail.domainanda.com</code>) dengan Port <code>993</code> (SSL/TLS) dan akun mailbox penerima catch-all.</p>
+            </article>
+          </div>
+          <div class="imap-strip">
+            <div class="imap-kv">
+              <span>Outlook: <code>outlook.office365.com</code></span>
+              <span>Yandex: <code>imap.yandex.com</code></span>
+              <span>Port TLS: <code>993</code></span>
+            </div>
+            <button type="button" class="copy-chip" data-copy="outlook.office365.com">Salin Host Outlook</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <span class="section-kicker">LANGKAH 2 · HUBUNGKAN KE ARVA NEXMUS DESKTOP</span>
+        <h2>4 Langkah Setup di Menu Utama</h2>
+        <p class="sub">Pengaturan disimpan global di menu <strong>Lisensi &amp; Pengaturan</strong> sehingga tidak perlu diisi berulang di setiap akun Muse.</p>
+
+        <div class="nexmus-flow">
+          <div class="flow-step">
+            <span>STEP 01</span>
+            <strong>Buka Lisensi &amp; Pengaturan</strong>
+            <small>Di sidebar kiri Arva Nexmus Desktop, pilih menu paling bawah <strong>Lisensi &amp; Pengaturan</strong>.</small>
+          </div>
+          <div class="flow-step">
+            <span>STEP 02</span>
+            <strong>Atur Email &amp; Catch-All</strong>
+            <small>Cari kartu <strong>Email &amp; OTP Global (IMAP Catch-All)</strong> lalu klik tombol <strong>Atur Email &amp; Catch-All</strong>.</small>
+          </div>
+          <div class="flow-step">
+            <span>STEP 03</span>
+            <strong>Isi Preset, App Password &amp; Domain</strong>
+            <small>Klik preset <em>Gmail / Zoho</em>, masukkan email penerima, App Password, dan <strong>Domain Catch-All</strong> (tanpa <code>@</code>).</small>
+          </div>
+          <div class="flow-step">
+            <span>STEP 04</span>
+            <strong>Simpan &amp; Uji Koneksi</strong>
+            <small>Klik <strong>Simpan &amp; Uji Koneksi</strong>. Jika status berubah menjadi <strong>Aktif</strong>, sistem OTP global siap digunakan!</small>
+          </div>
+        </div>
+      </section>
+
+      <div class="duo">
+        <section class="card">
+          <span class="section-kicker">PEMAKAIAN HARIAN</span>
+          <h2>Cara Pakai di Kelola Akun</h2>
+          <ul class="check-list">
+            <li><span class="check-dot">1</span><span><strong>Buat Alias 1 Klik:</strong> Saat klik <em>Tambah Akun</em>, tombol <code>Buat @domain</code> otomatis muncul di sebelah kolom Email untuk membuat alamat alias unik secara instan.</span></li>
+            <li><span class="check-dot">2</span><span><strong>Cek OTP per Akun:</strong> Klik menu <code>⋯</code> pada kartu akun &rarr; <strong>Cek OTP Email (IMAP)</strong>. Filter alamat email akun tersebut otomatis terisi.</span></li>
+            <li><span class="check-dot">3</span><span><strong>Inbox OTP Global:</strong> Klik tombol <strong>Inbox OTP</strong> di toolbar atas <em>Kelola Akun</em> untuk melihat 12 email terbaru dari seluruh akun sekaligus.</span></li>
+          </ul>
+        </section>
+
+        <section class="card">
+          <span class="section-kicker">KEAMANAN &amp; PRIVASI</span>
+          <h2>Standar Proteksi Data Anda</h2>
+          <ul class="check-list">
+            <li><span class="check-dot">✓</span><span><strong>100% Tersimpan Lokal:</strong> Host, email, dan App Password disimpan di folder lokal <code>Arva-Nexmus-data</code> pada PC Anda—tidak pernah dikirim ke server Arva Nexmus.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Mode Read-Only (EXAMINE):</strong> Nexmus hanya membaca <em>preview</em> header &amp; kode OTP tanpa menandai email sebagai terbaca dan tanpa menghapus email.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Koneksi Terenkripsi TLS:</strong> Seluruh komunikasi ke server email berjalan melalui port TLS <code>993</code> terenkripsi.</span></li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="card">
+        <span class="section-kicker">BANTUAN CEPAT</span>
+        <h2>Troubleshooting Umum</h2>
+        <details class="faq" open>
+          <summary>Muncul error "IMAP NO: Invalid credentials / Application-specific password required"</summary>
+          <p>Pastikan Anda menggunakan <strong>App Password (16 huruf)</strong>, bukan password login email biasa. Untuk Gmail dan Zoho, aktifkan dulu Verifikasi 2 Langkah (2FA) sebelum membuat App Password.</p>
+        </details>
+        <details class="faq">
+          <summary>Email masuk ke inbox, tapi saat difilter di akun tertentu tidak muncul?</summary>
+          <p>Kosongkan kolom filter di drawer <strong>Inbox OTP</strong> lalu klik <strong>Ambil OTP</strong> untuk melihat 12 email terbaru secara utuh. Pastikan alamat email yang tersimpan di kartu akun sama persis dengan alamat alias tujuan.</p>
+        </details>
+        <details class="faq">
+          <summary>Email ke alias *@domainanda.com tidak masuk sama sekali ke Gmail?</summary>
+          <p>Periksa kembali dashboard <strong>Cloudflare &rarr; Email Routing</strong>: pastikan status MX record sudah <em>Active</em>, alamat Gmail tujuan sudah terverifikasi, dan sakelar <em>Catch-all address</em> dalam posisi <strong>Enabled</strong>.</p>
+        </details>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const html = document.documentElement;
+        const themeBtn = document.getElementById("btnToggleTheme");
+        const applyTheme = (t) => {
+          html.setAttribute("data-theme", t);
+          if (themeBtn) themeBtn.textContent = t === "dark" ? "Mode Terang" : "Mode Gelap";
+          try { localStorage.setItem("arva_guide_theme", t); } catch {}
+        };
+        try {
+          const saved = localStorage.getItem("arva_guide_theme");
+          if (saved === "dark" || saved === "light") applyTheme(saved);
+        } catch {}
+        themeBtn?.addEventListener("click", () => {
+          applyTheme(html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+        });
+
+        document.querySelectorAll(".ptab").forEach((tab) => {
+          tab.addEventListener("click", () => {
+            const key = tab.dataset.provider;
+            document.querySelectorAll(".ptab").forEach((b) => b.classList.toggle("active", b === tab));
+            document.querySelectorAll(".provider-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${key}`));
+          });
+        });
+
+        document.querySelectorAll("[data-copy]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const val = btn.dataset.copy || "";
+            try {
+              await navigator.clipboard.writeText(val);
+              const prev = btn.textContent;
+              btn.textContent = "Tersalin ✓";
+              setTimeout(() => { btn.textContent = prev; }, 1500);
+            } catch {}
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
