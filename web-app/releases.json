@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.22",
+  "latest": "1.0.23",
   "announcement": {
     "active": true,
     "id": "ann-2026-12-27",
@@ -17,6 +17,24 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.23",
+      "releaseDate": "2026-12-27",
+      "title": "Installer Windows Resmi (NSIS) + Opsi Portable",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.23.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.23.exe",
+      "sha256": "bd32bfc1e03b177318ea4cb1aa231dd37aa1442d38975f68e64876eed75ab091",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.23-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.23-portable.exe",
+      "portableSha256": "8ecaa804b7c9ace1037663d2c1388ff5700758b449f3a331a318c83daf5c0824",
+      "changes": [
+        "Installer Windows 1-klik (Arva-Nexmus-Setup-1.0.23.exe) sebagai distribusi utama dengan shortcut Desktop & Start Menu",
+        "Data akun, profil Chrome & IMAP tersimpan permanen di %APPDATA%\\Arva-Nexmus-data agar aman saat update",
+        "Versi Portable (.exe) tetap tersedia sebagai pilihan opsional di Portal Instalasi",
+        "Auto-update 1-klik kini mendukung Installer maupun Portable secara terpisah"
+      ]
+    },
     {
       "version": "1.0.22",
       "releaseDate": "2026-12-27",

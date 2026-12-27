@@ -257,12 +257,13 @@ let activeTunnelOwnerId = null;
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DOWNLOADS_DIR = path.join(PUBLIC_DIR, "downloads");
 
-function findLatestBinaryInDownloads(ext) {
+function findLatestBinaryInDownloads(ext, filterFn = null) {
   try {
     if (!fs.existsSync(DOWNLOADS_DIR)) return null;
     const files = fs
       .readdirSync(DOWNLOADS_DIR)
       .filter((f) => f.toLowerCase().endsWith(ext) && /^[a-zA-Z0-9._-]+$/.test(f))
+      .filter((f) => (typeof filterFn === "function" ? filterFn(f) : true))
       .map((f) => {
         const full = path.join(DOWNLOADS_DIR, f);
         const stat = fs.statSync(full);
@@ -276,7 +277,7 @@ function findLatestBinaryInDownloads(ext) {
   }
 }
 
-function resolveDownloadAsset(preferredFileName, ext) {
+function resolveDownloadAsset(preferredFileName, ext, opts = {}) {
   const safePreferred = preferredFileName ? path.basename(String(preferredFileName).trim()) : "";
   if (safePreferred && /^[a-zA-Z0-9._-]+$/.test(safePreferred)) {
     const exactPath = path.join(DOWNLOADS_DIR, safePreferred);
@@ -293,7 +294,7 @@ function resolveDownloadAsset(preferredFileName, ext) {
       }
     }
   }
-  const fallback = findLatestBinaryInDownloads(ext);
+  const fallback = opts.allowFallback === false ? null : findLatestBinaryInDownloads(ext, opts.filterFn);
   if (fallback) {
     return {
       available: true,
@@ -637,7 +638,13 @@ function loadDesktopReleases() {
       releases.find((r) => r.version === parsed.latest) ||
       { version: parsed.latest || "1.0.0", fileName: "Arva-Nexmus-1.0.0-portable.exe" };
 
-    const deskAsset = resolveDownloadAsset(latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe", ".exe");
+    const deskAsset = resolveDownloadAsset(latestDeskMeta.fileName || "Arva-Nexmus-Setup-1.0.0.exe", ".exe");
+    const portablePreferred =
+      latestDeskMeta.portableFileName ||
+      (/portable/i.test(latestDeskMeta.fileName || "") ? latestDeskMeta.fileName : "");
+    const portableAsset = resolveDownloadAsset(portablePreferred, ".exe", {
+      filterFn: (f) => /portable/i.test(f),
+    });
     const androidMeta = parsed.android || { version: "1.1.0", fileName: "Arva-Nexmus-Android-1.1.0.apk" };
     const androidAsset = resolveDownloadAsset(androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk", ".apk");
 
@@ -645,8 +652,10 @@ function loadDesktopReleases() {
       const m = /(\d+\.\d+\.\d+)/.exec(String(fn || ""));
       return m ? m[1] : "";
     };
-    const deskFile = deskAsset.fileName || latestDeskMeta.fileName || "Arva-Nexmus-1.0.0-portable.exe";
+    const deskFile = deskAsset.fileName || latestDeskMeta.fileName || "Arva-Nexmus-Setup-1.0.0.exe";
     const deskVer = (deskAsset.available && extractVer(deskFile)) || latestDeskMeta.version || parsed.latest || "1.0.0";
+    const portableFile = portableAsset.fileName || portablePreferred || "";
+    const portableVer = (portableAsset.available && extractVer(portableFile)) || deskVer;
     const apkFile = androidAsset.fileName || androidMeta.fileName || "Arva-Nexmus-Android-1.1.0.apk";
     const apkVer = (androidAsset.available && extractVer(apkFile)) || androidMeta.version || "1.1.0";
 
@@ -661,6 +670,16 @@ function loadDesktopReleases() {
         available: deskAsset.available,
         sizeBytes: deskAsset.sizeBytes,
         updatedAt: deskAsset.updatedAt || latestDeskMeta.releaseDate || "",
+        isInstaller: /setup/i.test(deskFile) && !/portable/i.test(deskFile),
+      },
+      desktopPortable: {
+        version: portableVer,
+        fileName: portableFile,
+        downloadUrl: portableAsset.url || (portableFile ? `/downloads/${encodeURIComponent(portableFile)}` : ""),
+        available: Boolean(portableAsset.available && portableFile && portableFile !== deskFile),
+        sizeBytes: portableAsset.sizeBytes,
+        updatedAt: portableAsset.updatedAt || latestDeskMeta.releaseDate || "",
+        sha256: latestDeskMeta.portableSha256 || "",
       },
       android: {
         ...androidMeta,

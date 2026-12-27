@@ -578,7 +578,12 @@
       {};
     const android = rel.android || {};
 
-    const deskFile = latestDesk.fileName || "Arva-Nexmus-1.0.0-portable.exe";
+    const deskFile = latestDesk.fileName || "Arva-Nexmus-Setup-1.0.0.exe";
+    const deskIsInstaller = latestDesk.isInstaller !== undefined
+      ? Boolean(latestDesk.isInstaller)
+      : (/setup/i.test(deskFile) && !/portable/i.test(deskFile));
+    const portableMeta = rel.desktopPortable || {};
+    const portableFile = portableMeta.fileName || latestDesk.portableFileName || "";
     const apkFile = android.fileName || "Arva-Nexmus-Android-1.1.0.apk";
 
     return {
@@ -589,6 +594,15 @@
         fileName: deskFile,
         href: `/downloads/${encodeURIComponent(deskFile)}`,
         available: latestDesk.available !== false,
+        isInstaller: deskIsInstaller,
+      },
+      desktopPortable: {
+        version: portableMeta.version || latestDesk.version || rel.latest || "1.0.0",
+        size: formatSize(portableMeta.sizeBytes),
+        updatedDate: formatReleaseDate(portableMeta.updatedAt || latestDesk.releaseDate),
+        fileName: portableFile,
+        href: portableFile ? `/downloads/${encodeURIComponent(portableFile)}` : "",
+        available: Boolean(portableMeta.available && portableFile && portableFile !== deskFile),
       },
       android: {
         version: android.version || "1.1.0",
@@ -638,7 +652,12 @@
           <div class="lk-actions">
             ${
               hasAccess && meta.desktop.available
-                ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary btn-sm" download="${esc(meta.desktop.fileName)}">Unduh EXE</a>`
+                ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary btn-sm" download="${esc(meta.desktop.fileName)}">${meta.desktop.isInstaller ? "Unduh Installer" : "Unduh EXE"}</a>`
+                : ""
+            }
+            ${
+              hasAccess && meta.desktopPortable.available
+                ? `<a href="${esc(meta.desktopPortable.href)}" class="btn btn-secondary btn-sm" download="${esc(meta.desktopPortable.fileName)}">Portable</a>`
                 : ""
             }
             <button type="button" class="btn btn-secondary btn-sm" data-goto-install="windows">Panduan</button>
@@ -686,6 +705,9 @@
     // 2. Pusat Instalasi -> Windows EXE panel
     const winPanel = $("installWindowsMain");
     if (winPanel) {
+      const winTitle = meta.desktop.isInstaller
+        ? "Windows Desktop (Installer · Rekomendasi)"
+        : "Windows Portabel (.exe)";
       winPanel.innerHTML = `
         <div style="display:flex; align-items:center; gap:12px;">
           <span class="portal-tile blue">
@@ -694,24 +716,40 @@
             </svg>
           </span>
           <div>
-            <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">Windows Portabel (.exe)</h3>
+            <h3 style="margin:0; font-family:var(--font-display); font-size:16px;">${winTitle}</h3>
             <small style="color:var(--text-secondary);">Versi ${esc(meta.desktop.version)}${meta.desktop.size ? ` · ${esc(meta.desktop.size)}` : ""}${meta.desktop.updatedDate ? ` · Update terakhir ${esc(meta.desktop.updatedDate)}` : ""} · Sumber resmi Arva Nexmus</small>
           </div>
         </div>
         <ol class="step-list">
-          <li>Unduh berkas EXE portabel dari tombol resmi di bawah.</li>
+          ${
+            meta.desktop.isInstaller
+              ? `<li>Unduh berkas <strong>Installer Windows</strong> di bawah lalu klik ganda (otomatis terpasang &amp; membuat shortcut Desktop / Start Menu).</li>
+          <li>Buka <strong>Arva Nexmus</strong> dari Desktop atau Start Menu — jauh lebih cepat dibuka &amp; tidak perlu ekstrak ulang setiap kali dijalankan.</li>
+          <li>Masukkan kunci lisensi aktif Anda pada layar aktivasi (data akun &amp; profil Chrome tersimpan aman di <code>%APPDATA%\\Arva-Nexmus-data</code>).</li>`
+              : `<li>Unduh berkas EXE portabel dari tombol resmi di bawah.</li>
           <li>Buka berkas di PC Windows Anda (tidak perlu proses instalasi rumit).</li>
-          <li>Masukkan kunci lisensi aktif Anda pada layar aktivasi.</li>
+          <li>Masukkan kunci lisensi aktif Anda pada layar aktivasi.</li>`
+          }
         </ol>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
           ${
             !hasAccess
               ? `<a href="/checkout" class="btn btn-primary">Lihat paket lisensi &rarr;</a>`
               : meta.desktop.available
-                ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary" download="${esc(meta.desktop.fileName)}">Unduh EXE Windows</a>`
+                ? `<a href="${esc(meta.desktop.href)}" class="btn btn-primary" download="${esc(meta.desktop.fileName)}">${meta.desktop.isInstaller ? "Unduh Installer Windows (.exe)" : "Unduh EXE Windows"}</a>`
                 : `<span class="badge badge-warning">Berkas Windows (.exe) sedang disiapkan di server</span>`
           }
-        </div>`;
+          ${
+            hasAccess && meta.desktopPortable.available
+              ? `<a href="${esc(meta.desktopPortable.href)}" class="btn btn-secondary" download="${esc(meta.desktopPortable.fileName)}">Unduh Versi Portable (.exe)${meta.desktopPortable.size ? ` · ${esc(meta.desktopPortable.size)}` : ""}</a>`
+              : ""
+          }
+        </div>
+        ${
+          meta.desktop.isInstaller && meta.desktopPortable.available
+            ? `<p style="margin:0; font-size:12px; color:var(--text-secondary); line-height:1.5;"><strong>Installer</strong> direkomendasikan untuk penggunaan rutin (buka instan, update 1-klik, &amp; shortcut Desktop). <strong>Versi Portable</strong> tetap tersedia bila Anda ingin menjalankan aplikasi langsung tanpa instalasi (misal dari flashdisk atau folder khusus).</p>`
+            : ""
+        }`;
     }
 
     // 3. Pusat Instalasi -> Android APK panel

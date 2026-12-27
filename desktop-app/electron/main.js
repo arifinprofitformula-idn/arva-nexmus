@@ -10,14 +10,20 @@ const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 
-/** Build portable / win-unpacked: data disimpan di `Arva-Nexmus-data` sebelah file .exe */
+/**
+ * Direktori data permanen Arva Nexmus (`Arva-Nexmus-data`):
+ * - Versi Portable (.exe): di sebelah file portable .exe
+ * - Versi Installer (NSIS): di `%APPDATA%\Arva-Nexmus-data` agar akun, profil Chrome,
+ *   pengaturan IMAP OTP, dan lisensi tetap aman saat update atau reinstall
+ * - Mode development: di folder repo `desktop-app/Arva-Nexmus-data`
+ */
 function resolveWritableAppDir() {
   let targetDir = process.env.ARVA_NEXMUS_APP_DIR;
   if (!targetDir) {
     if (process.env.PORTABLE_EXECUTABLE_DIR) {
       targetDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, "Arva-Nexmus-data");
     } else if (app.isPackaged) {
-      targetDir = path.join(path.dirname(process.execPath), "Arva-Nexmus-data");
+      targetDir = path.join(app.getPath("appData"), "Arva-Nexmus-data");
     } else {
       targetDir = path.join(__dirname, "..", "Arva-Nexmus-data");
     }
@@ -425,7 +431,7 @@ ipcMain.handle("app:checkUpdate", async () => {
       updateAvailable,
       latestRelease,
       releases: desktopReleases.length ? desktopReleases : releases,
-      canSelfReplace: Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
+      canSelfReplace: Boolean(process.env.PORTABLE_EXECUTABLE_FILE || app.isPackaged),
     };
   } catch {
     return { ok: false, currentVersion, message: "Server pembaruan tidak dapat dijangkau." };
@@ -436,12 +442,27 @@ ipcMain.handle("app:installUpdate", async (_e, payload = {}) => {
   if (updateInstallRunning) {
     return { ok: false, message: "Proses pembaruan sedang berjalan…" };
   }
-  const downloadUrl = String(payload.downloadUrl || "").trim();
-  const expectedSha256 = String(payload.sha256 || "").trim().toLowerCase();
-  const version = String(payload.version || "latest").replace(/[^a-zA-Z0-9._-]/g, "");
-  const fileName = String(payload.fileName || `Arva-Nexmus-${version}-portable.exe`).replace(/[^a-zA-Z0-9._-]/g, "");
+  const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
+  const isPortableRuntime = Boolean(portableExe && fs.existsSync(portableExe));
 
+  const version = String(payload.version || "latest").replace(/[^a-zA-Z0-9._-]/g, "");
   const allowedPrefix = (process.env.ARVA_LICENSE_SERVER || "https://nexmus.arvakreasidigital.tech").replace(/\/$/, "") + "/downloads/";
+
+  const usePortableArtifact =
+    isPortableRuntime &&
+    String(payload.portableDownloadUrl || "").trim().startsWith(allowedPrefix);
+
+  const downloadUrl = usePortableArtifact
+    ? String(payload.portableDownloadUrl || "").trim()
+    : String(payload.downloadUrl || "").trim();
+  const expectedSha256 = (usePortableArtifact ? String(payload.portableSha256 || "") : String(payload.sha256 || ""))
+    .trim()
+    .toLowerCase();
+  const fileName = String(
+    (usePortableArtifact ? payload.portableFileName : payload.fileName) ||
+      (isPortableRuntime ? `Arva-Nexmus-${version}-portable.exe` : `Arva-Nexmus-Setup-${version}.exe`)
+  ).replace(/[^a-zA-Z0-9._-]/g, "");
+
   if (!downloadUrl.startsWith(allowedPrefix)) {
     return { ok: false, message: "Sumber unduhan pembaruan tidak valid." };
   }
@@ -469,8 +490,9 @@ ipcMain.handle("app:installUpdate", async (_e, payload = {}) => {
 
     sendUpdateProgress({ stage: "installing", percent: 100, message: "Memasang pembaruan & memulai ulang aplikasi…" });
 
-    const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
-    if (portableExe && fs.existsSync(portableExe)) {
+    const isInstallerExe = /setup/i.test(fileName) && !/portable/i.test(fileName);
+
+    if (isPortableRuntime && !isInstallerExe) {
       const targetDir = path.dirname(portableExe);
       const targetExe = path.join(targetDir, fileName);
       const vbsPath = path.join(os.tmpdir(), `arva-nexmus-swap-${Date.now()}.vbs`);
@@ -529,6 +551,43 @@ ipcMain.handle("app:installUpdate", async (_e, payload = {}) => {
       }, 450);
 
       return { ok: true, restarting: true, message: `Pembaruan v${version} siap. Aplikasi akan dimulai ulang otomatis…` };
+    }
+
+    if (app.isPackaged && isInstallerExe) {
+      const vbsPath = path.join(os.tmpdir(), `arva-nexmus-setup-${Date.now()}.vbs`);
+      const escVbs = (s) => String(s).replace(/"/g, '""');
+      const vbsLines = [
+        'Option Explicit',
+        'Dim fso, sh, setupExe',
+        'Set fso = CreateObject("Scripting.FileSystemObject")',
+        'Set sh = CreateObject("WScript.Shell")',
+        `setupExe = "${escVbs(tmpExe)}"`,
+        'WScript.Sleep 1200',
+        'On Error Resume Next',
+        'sh.Run Chr(34) & setupExe & Chr(34), 1, False',
+        'If fso.FileExists(WScript.ScriptFullName) Then fso.DeleteFile WScript.ScriptFullName, True',
+      ];
+      fs.writeFileSync(vbsPath, vbsLines.join("\r\n"), "utf8");
+
+      const child = spawn("wscript.exe", ["//B", "//Nologo", vbsPath], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.unref();
+
+      setTimeout(async () => {
+        try {
+          museWindow.closeAllMuseWindows();
+          void chromeLauncher.closeAll({ reason: "vps-change" });
+          await Promise.race([proxy.disconnect({ waitMs: 1000 }), sleep(1200)]);
+        } catch {}
+        shutdownFinished = true;
+        quitConfirmed = true;
+        app.quit();
+      }, 450);
+
+      return { ok: true, restarting: true, message: `Installer v${version} siap. Aplikasi akan tertutup dan memasang pembaruan otomatis…` };
     }
 
     // Fallback (mode development / win-unpacked): simpan ke folder Downloads dan tampilkan

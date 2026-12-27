@@ -5,6 +5,18 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.23] — 2026-12-27
+
+### Installer Windows Resmi (NSIS) + Opsi Portable
+- Installer Windows 1-klik (Arva-Nexmus-Setup-1.0.23.exe) sebagai distribusi utama dengan shortcut Desktop & Start Menu
+- Data akun, profil Chrome & IMAP tersimpan permanen di %APPDATA%\Arva-Nexmus-data agar aman saat update
+- Versi Portable (.exe) tetap tersedia sebagai pilihan opsional di Portal Instalasi
+- Auto-update 1-klik kini mendukung Installer maupun Portable secara terpisah
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.23.exe`
+- **SHA-256 Installer:** `bd32bfc1e03b177318ea4cb1aa231dd37aa1442d38975f68e64876eed75ab091`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.23-portable.exe`
+- **SHA-256 Portable:** `8ecaa804b7c9ace1037663d2c1388ff5700758b449f3a331a318c83daf5c0824`
 ## [1.0.22] — 2026-12-27
 
 ### Paket Manajemen Akun Pro, 2FA TOTP, IMAP OTP Catch-All & Auto-Arrange Chrome

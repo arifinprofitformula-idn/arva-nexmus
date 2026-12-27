@@ -111,9 +111,20 @@ function collectAutoNotes(manualNote) {
   return ["Peningkatan stabilitas, keamanan lisensi, dan perbaikan performa."];
 }
 
-function updateReleasesAndChangelog({ version, title, changes, fileName, sha256 }) {
+function updateReleasesAndChangelog({
+  version,
+  title,
+  changes,
+  fileName,
+  sha256,
+  portableFileName,
+  portableSha256,
+}) {
   const today = new Date().toISOString().slice(0, 10);
   const downloadUrl = `https://nexmus.arvakreasidigital.tech/downloads/${fileName}`;
+  const portableDownloadUrl = portableFileName
+    ? `https://nexmus.arvakreasidigital.tech/downloads/${portableFileName}`
+    : "";
 
   const entry = {
     version,
@@ -123,10 +134,17 @@ function updateReleasesAndChangelog({ version, title, changes, fileName, sha256 
     downloadUrl,
     fileName,
     sha256,
+    ...(portableFileName
+      ? {
+          portableDownloadUrl,
+          portableFileName,
+          portableSha256,
+        }
+      : {}),
     changes,
   };
 
-  // 1. Update web-app/data/releases.json
+  // 1. Update web-app/releases.json
   let store = { product: "Arva Nexmus Desktop", latest: version, releases: [] };
   if (fs.existsSync(RELEASES_JSON)) {
     try {
@@ -147,8 +165,14 @@ function updateReleasesAndChangelog({ version, title, changes, fileName, sha256 
     `### ${title}`,
     ...changes.map((c) => `- ${c}`),
     "",
-    `- **File:** \`${fileName}\``,
-    `- **SHA-256:** \`${sha256 || "—"}\``,
+    `- **Installer (Utama):** \`${fileName}\``,
+    `- **SHA-256 Installer:** \`${sha256 || "—"}\``,
+    ...(portableFileName
+      ? [
+          `- **Portable (Opsional):** \`${portableFileName}\``,
+          `- **SHA-256 Portable:** \`${portableSha256 || "—"}\``,
+        ]
+      : []),
     "",
   ].join("\n");
 
@@ -182,11 +206,15 @@ function updateReleasesAndChangelog({ version, title, changes, fileName, sha256 
     "",
     "## Cara Pembaruan untuk Pelanggan",
     `1. Tutup aplikasi **Arva Nexmus** yang sedang berjalan.`,
-    `2. Unduh file terbaru: \`${fileName}\``,
-    `3. Letakkan di folder yang sama dengan aplikasi lama (folder \`Arva-Nexmus-data\` Anda tetap aman — akun, profil VPS, dan lisensi tidak hilang).`,
-    `4. Jalankan \`${fileName}\`.`,
+    `2. Unduh **Installer Windows (Rekomendasi)**: \`${fileName}\` lalu klik ganda — aplikasi otomatis terpasang/terbarui lengkap dengan shortcut Desktop & Start Menu.`,
+    ...(portableFileName
+      ? [
+          `3. Atau jika menggunakan **Versi Portable**: unduh \`${portableFileName}\` dan letakkan di folder yang sama dengan \`Arva-Nexmus-data\` Anda.`,
+        ]
+      : []),
     "",
-    `> SHA-256: \`${sha256 || "—"}\``,
+    `> SHA-256 Installer: \`${sha256 || "—"}\``,
+    ...(portableFileName ? [`> SHA-256 Portable: \`${portableSha256 || "—"}\``] : []),
     "",
   ].join("\n");
   fs.mkdirSync(RELEASE_DIR, { recursive: true });
@@ -265,10 +293,10 @@ function main() {
     fs.symlinkSync(srcNodeModules, dstNodeModules, "junction");
   }
 
-  // 4. Run electron-builder portable from staging (invoke via Node directly to handle spaces in path)
-  console.log("[2/4] Membungkus ASAR + Portable .exe...");
+  // 4. Run electron-builder NSIS (installer) + portable from staging
+  console.log("[2/4] Membungkus ASAR + Installer Windows (NSIS) & Portable .exe...");
   const ebCliJs = path.join(DESKTOP_DIR, "node_modules", "electron-builder", "cli.js");
-  const buildRes = spawnSync(process.execPath, [ebCliJs, "--win", "portable"], {
+  const buildRes = spawnSync(process.execPath, [ebCliJs, "--win", "nsis", "portable"], {
     cwd: STAGE_DIR,
     stdio: "inherit",
     shell: false,
@@ -283,24 +311,41 @@ function main() {
   fs.rmSync(STAGE_DIR, { recursive: true, force: true });
 
   if (buildRes.status !== 0) {
-    console.error("\n[ERROR] Build portable gagal. Periksa log electron-builder di atas.");
+    console.error("\n[ERROR] Build Installer/Portable gagal. Periksa log electron-builder di atas.");
     process.exit(buildRes.status || 1);
   }
 
-  // 5. Compute SHA-256 & update automated release logs
-  const fileName = `Arva-Nexmus-${version}-portable.exe`;
-  const exePath = path.join(RELEASE_DIR, fileName);
-  const sha256 = fs.existsSync(exePath) ? sha256File(exePath) : "";
+  // 5. Compute SHA-256 for both Installer (primary) & Portable (secondary)
+  const installerFileName = `Arva-Nexmus-Setup-${version}.exe`;
+  const installerExePath = path.join(RELEASE_DIR, installerFileName);
+  const portableFileName = `Arva-Nexmus-${version}-portable.exe`;
+  const portableExePath = path.join(RELEASE_DIR, portableFileName);
+
+  const installerSha256 = fs.existsSync(installerExePath) ? sha256File(installerExePath) : "";
+  const portableSha256 = fs.existsSync(portableExePath) ? sha256File(portableExePath) : "";
+
+  const primaryFileName = fs.existsSync(installerExePath) ? installerFileName : portableFileName;
+  const primarySha256 = fs.existsSync(installerExePath) ? installerSha256 : portableSha256;
 
   console.log("[3/4] Menghitung SHA-256 & menulis log pembaruan otomatis...");
-  const { notePath } = updateReleasesAndChangelog({ version, title, changes, fileName, sha256 });
+  const { notePath } = updateReleasesAndChangelog({
+    version,
+    title,
+    changes,
+    fileName: primaryFileName,
+    sha256: primarySha256,
+    portableFileName: fs.existsSync(portableExePath) ? portableFileName : "",
+    portableSha256,
+  });
 
   console.log("[4/4] Selesai!\n");
-  console.log(`  Deliverable .exe : ${exePath}`);
-  console.log(`  SHA-256          : ${sha256 || "—"}`);
-  console.log(`  Release Notes    : ${notePath}`);
-  console.log(`  Master Changelog : ${CHANGELOG_MD}`);
-  console.log(`  Update Feed JSON : ${RELEASES_JSON}\n`);
+  console.log(`  Installer (Utama) : ${installerExePath}`);
+  console.log(`  SHA-256 Installer : ${installerSha256 || "—"}`);
+  console.log(`  Portable (Ops.)   : ${portableExePath}`);
+  console.log(`  SHA-256 Portable  : ${portableSha256 || "—"}`);
+  console.log(`  Release Notes     : ${notePath}`);
+  console.log(`  Master Changelog  : ${CHANGELOG_MD}`);
+  console.log(`  Update Feed JSON  : ${RELEASES_JSON}\n`);
 }
 
 main();

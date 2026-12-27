@@ -639,6 +639,9 @@ async function triggerOneClickUpdate() {
       sha256: latestReleaseInfo.sha256 || "",
       version: latestReleaseInfo.version || "",
       fileName: latestReleaseInfo.fileName || "",
+      portableDownloadUrl: latestReleaseInfo.portableDownloadUrl || "",
+      portableFileName: latestReleaseInfo.portableFileName || "",
+      portableSha256: latestReleaseInfo.portableSha256 || "",
     });
     if (!res?.ok) {
       toast(res?.message || "Gagal memperbarui aplikasi.");
