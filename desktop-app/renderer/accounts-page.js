@@ -1662,7 +1662,7 @@
       <button type="button" class="ka-btn" data-pop-act="restore-login"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Pulihkan Login Otomatis</span></button>
       <button type="button" class="ka-btn" data-pop-act="redeem-bonus" ${acc.redeemBonusClaimed || redeemExpired ? 'style="opacity:.65;"' : ""}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg><span>Redeem +1B Token${redeemNote}</span></button>
       <button type="button" class="ka-btn" data-pop-act="imap-otp"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Inbox OTP Email</span></button>
-      <button type="button" class="ka-btn" data-pop-act="change-email">${ICONS.edit}<span>${acc.pendingEmail ? "Lanjutkan ganti email" : "Ganti Email"}</span></button>
+      <button type="button" class="ka-btn" data-pop-act="change-email">${ICONS.edit}<span>${acc.pendingEmail && acc.pendingEmail !== String(acc.email || "").toLowerCase() ? "Lanjutkan ganti email" : "Ganti Email"}</span></button>
       <hr />
       <div ${secStyle}>Lanjutan</div>
       <button type="button" class="ka-btn" data-pop-act="chrome-panel">${ICONS.chrome}<span>Panel Chrome</span></button>
@@ -3004,28 +3004,34 @@
     ui.drawer = { mode: "email", accountId };
     dlg.className = "is-drawer";
 
-    const next = acc.pendingEmail || "";
+    const pending = String(acc.pendingEmail || "").toLowerCase();
+    const next = pending && pending !== String(acc.email || "").toLowerCase() ? pending : "";
+    const autoDelete = ui.emailAutoDelete?.[accountId] === true;
+    const consent = `<label style="display:flex; gap:8px; font-size:13px;"><input type="checkbox" id="kaEmailAutoDelete" ${autoDelete ? "checked" : ""} /> Hapus email lama otomatis setelah email baru terpasang. Tidak bisa dibatalkan; pastikan inbox email baru bisa Anda buka.</label>`;
     const body = next
       ? `
         <p class="ka-net-lead">${esc(acc.email)} → <strong>${esc(next)}</strong></p>
-        <strong>2. Tambahkan email baru di Chrome akun ini</strong>
-        <p style="font-size:13px; margin:6px 0 10px;">Muse → Settings → General → Meta Account → Login and security → Add new contact info. Ketik email baru, lalu masukkan kode verifikasinya di halaman itu.</p>
-        <button type="button" class="ka-btn ka-btn-border" id="kaEmailCode">Ambil Kode dari Inbox</button>
-        <hr style="margin:18px 0; border:0; border-top:1px solid rgba(127,127,127,.25);" />
-        <strong>3. Hapus email lama</strong>
-        <p style="font-size:13px; margin:6px 0 10px;">Hapus otomatis masih <strong>uji coba</strong>. Biarkan halaman Contact info terbuka (memuat kedua email). Penghapusan tidak bisa dibatalkan.</p>
-        <label style="display:flex; gap:8px; font-size:13px; margin-bottom:10px;"><input type="checkbox" id="kaEmailVerified" /> Email baru sudah terverifikasi dan inbox-nya bisa saya buka.</label>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="ka-btn ka-btn-primary" id="kaEmailRemove" disabled>Hapus Email Lama Otomatis</button>
-          <button type="button" class="ka-btn ka-btn-border" id="kaEmailManual" disabled>Lanjut tanpa hapus otomatis</button>
-        </div>`
+        <p style="font-size:13px; margin:6px 0 10px;">Sistem mengamati Chrome akun ini: membuka menu, mengisi email baru dan kode dari inbox, lalu memperbarui profil. CAPTCHA dan password Anda isi sendiri.</p>
+        ${consent}
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button type="button" class="ka-btn ka-btn-primary" id="kaEmailRun">Jalankan Otomatis</button>
+          <button type="button" class="ka-btn ka-btn-border" id="kaEmailStop" hidden>Hentikan</button>
+        </div>
+        <details style="margin-top:18px;">
+          <summary style="cursor:pointer; font-size:13px; font-weight:600;">Selesaikan manual</summary>
+          <p style="font-size:13px; margin:10px 0;">Muse → Settings → General → Meta Account → Login and security → Add new contact info.</p>
+          <button type="button" class="ka-btn ka-btn-border" id="kaEmailCode">Ambil Kode dari Inbox</button>
+          <label style="display:flex; gap:8px; font-size:13px; margin:12px 0;"><input type="checkbox" id="kaEmailVerified" /> Email baru sudah terpasang di Akun Meta.</label>
+          <button type="button" class="ka-btn ka-btn-border" id="kaEmailManual" disabled>Perbarui profil &amp; masuk ulang</button>
+        </details>`
       : `
         <form id="kaEmailForm" style="display:grid; gap:10px;">
           <p class="ka-net-lead">Email saat ini: <strong>${esc(acc.email || "belum diisi")}</strong></p>
-          <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600;">1. Email baru
+          <label style="display:grid; gap:5px; font-size:12.5px; font-weight:600;">Email baru
             <input id="kaEmailNew" class="ka-input" type="email" required autocomplete="off" />
           </label>
-          <button type="submit" class="ka-btn ka-btn-primary">Mulai (buka Chrome akun)</button>
+          ${consent}
+          <button type="submit" class="ka-btn ka-btn-primary">Ganti Email Otomatis</button>
         </form>`;
 
     dlg.innerHTML = `
@@ -3045,6 +3051,53 @@
     $d("kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
     $d("kaEmailClose")?.addEventListener("click", () => forceCloseDrawer());
 
+    const finished = async (message) => {
+      forceCloseDrawer();
+      showToast(message);
+      await triggerRefresh();
+      await runPrimaryAction(accountId, "open-signup", null);
+    };
+
+    // Pantau proses selama panel ini masih tampil; prosesnya sendiri berjalan di latar.
+    const token = Symbol("email-watch");
+    ui.emailWatch = token;
+    const alive = () => ui.emailWatch === token && dlg.open && dlg.contains(msg);
+    const setRunning = (on) => {
+      const run = $d("kaEmailRun");
+      const stop = $d("kaEmailStop");
+      if (run) run.disabled = on;
+      if (stop) stop.hidden = !on;
+    };
+    const watch = async () => {
+      let wasRunning = false;
+      while (alive()) {
+        const st = await api.emailChange.status(accountId).catch(() => null);
+        if (!alive()) return;
+        if (st?.message) say(st.message);
+        setRunning(Boolean(st?.running));
+        if (wasRunning && st?.done) return finished(st.message);
+        if (!st?.running) return;
+        wasRunning = true;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    };
+    const runAuto = async () => {
+      setRunning(true);
+      say("Membuka Chrome…");
+      const res = await api.emailChange
+        .auto(accountId, { autoDelete: ui.emailAutoDelete?.[accountId] === true })
+        .catch(() => null);
+      if (!res?.ok) {
+        setRunning(false);
+        return say(res?.message || "Gagal memulai proses otomatis.");
+      }
+      void watch();
+    };
+
+    $d("kaEmailAutoDelete")?.addEventListener("change", (e) => {
+      (ui.emailAutoDelete ||= {})[accountId] = e.target.checked;
+    });
+
     $d("kaEmailForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = e.currentTarget.querySelector('button[type="submit"]');
@@ -3055,49 +3108,47 @@
         btn.disabled = false;
         return say(res?.message || "Gagal memulai.");
       }
+      await api.emailChange.auto(accountId, { autoDelete: ui.emailAutoDelete?.[accountId] === true }).catch(() => null);
       await triggerRefresh();
       openEmailDrawer(accountId, triggerEl);
     });
 
-    $d("kaEmailCode")?.addEventListener("click", async () => {
-      say("Membaca inbox…");
-      const res = await api.imapOtp?.fetchOtps({ emailFilter: next, limit: 6 }).catch(() => null);
-      const hit = (res?.items || []).find((m) => m?.otpCode);
-      if (!hit) return say(res?.ok ? "Belum ada kode untuk email baru." : res?.message || "Gagal membaca inbox.");
-      await navigator.clipboard.writeText(hit.otpCode).catch(() => {});
-      say(`Kode ${hit.otpCode} (${hit.date || "waktu tidak diketahui"}) disalin.`);
+    $d("kaEmailRun")?.addEventListener("click", () => void runAuto());
+    $d("kaEmailStop")?.addEventListener("click", async () => {
+      await api.emailChange.stop(accountId);
+      say("Menghentikan…");
     });
 
-    const finish = async () => {
-      const res = await api.emailChange.finish(accountId).catch(() => null);
-      if (!res?.ok) return say(res?.message || "Gagal memperbarui akun.");
-      forceCloseDrawer();
-      showToast(res.message);
-      await triggerRefresh();
-      await runPrimaryAction(accountId, "open-signup", null);
-    };
+    $d("kaEmailCode")?.addEventListener("click", async () => {
+      say("Membaca inbox…");
+      let hit = null;
+      let res = null;
+      for (const address of [next, String(acc.email || "").toLowerCase()]) {
+        res = await api.imapOtp?.fetchOtps({ emailFilter: address, limit: 10 }).catch(() => null);
+        const found = (res?.items || []).find((m) => m?.otpCode);
+        if (found && (!hit || Date.parse(found.date) > Date.parse(hit.date))) hit = { ...found, address };
+      }
+      if (!hit) return say(res?.ok ? "Belum ada kode untuk email lama maupun baru." : res?.message || "Gagal membaca inbox.");
+      await navigator.clipboard.writeText(hit.otpCode).catch(() => {});
+      say(`Kode ${hit.otpCode} untuk ${hit.address} (${hit.date || "waktu tidak diketahui"}) disalin.`);
+    });
 
     const check = $d("kaEmailVerified");
     check?.addEventListener("change", () => {
-      $d("kaEmailRemove").disabled = !check.checked;
       $d("kaEmailManual").disabled = !check.checked;
     });
-    $d("kaEmailRemove")?.addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      say("Menghapus email lama…");
-      const res = await api.emailChange.removeOld(accountId).catch(() => null);
-      if (res?.ok) return finish();
-      btn.disabled = false;
-      say(res?.message || "Gagal menghapus email lama.");
+    $d("kaEmailManual")?.addEventListener("click", async () => {
+      const res = await api.emailChange.finish(accountId).catch(() => null);
+      if (!res?.ok) return say(res?.message || "Gagal memperbarui akun.");
+      await finished(res.message);
     });
-    $d("kaEmailManual")?.addEventListener("click", () => void finish());
     $d("kaEmailCancel")?.addEventListener("click", async () => {
       await api.emailChange.cancel(accountId);
       forceCloseDrawer();
       await triggerRefresh();
     });
 
+    if (next) void Promise.resolve().then(watch);
     if (!dlg.open) dlg.showModal();
   }
 

@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.28",
+  "latest": "1.0.29",
   "announcement": {
     "active": true,
     "id": "ann-2026-12-27",
@@ -17,6 +17,24 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.29",
+      "releaseDate": "2026-12-28",
+      "title": "Ganti Email Otomatis",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.29.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.29.exe",
+      "sha256": "7cb3dc09acff17b120e12e85a245e24695c49ce5dba27cc22a32ce223932d127",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.29-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.29-portable.exe",
+      "portableSha256": "88422e83d79b13af02e37e51ffe27cba65f3151a5cc2033c899832069074c4e3",
+      "changes": [
+        "Ganti email berjalan otomatis: membuka menu Akun Meta, mengisi email baru dan kode verifikasi dari inbox, lalu memperbarui profil",
+        "Opsi hapus email lama otomatis setelah email baru terpasang",
+        "Proses otomatis bisa dihentikan dan dilanjutkan, CAPTCHA dan password tetap diisi pengguna",
+        "Perbaikan: kode konfirmasi email Meta yang sebelumnya tidak terbaca dari inbox"
+      ]
+    },
     {
       "version": "1.0.28",
       "releaseDate": "2026-12-28",

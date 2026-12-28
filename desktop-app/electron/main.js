@@ -83,6 +83,7 @@ const accountTransfer = require("./account-transfer");
 const adbEmulator = require("./adb-emulator");
 const imapOtp = require("./imap-otp");
 const emailChange = require("./email-change");
+const emailChangeAuto = require("./email-change-auto");
 const signupWizard = require("./muse-signup-wizard");
 const localApiServer = require("./local-api-server");
 const musepoolStore = require("./musepool-store");
@@ -1459,7 +1460,10 @@ ipcMain.handle("emailChange:start", chromeSafe(async (accountId, newEmail) => {
   if (problem) return { ok: false, message: problem };
   const opened = await openChromeForAccount(accountId);
   if (!opened?.ok) return opened;
-  accounts.updateAccount(accountId, { pendingEmail: String(newEmail).trim().toLowerCase() });
+  accounts.updateAccount(accountId, {
+    pendingEmail: String(newEmail).trim().toLowerCase(),
+    emailChangeStartedAt: new Date().toISOString(),
+  });
   broadcastAccountsChanged({ accountId });
   return { ok: true, message: "Chrome akun dibuka. Tambahkan email baru di Akun Meta." };
 }));
@@ -1476,9 +1480,7 @@ ipcMain.handle("emailChange:removeOld", chromeSafe(async (accountId) => {
   });
 }));
 
-ipcMain.handle("emailChange:finish", async (_e, accountId) => {
-  const blocked = requireLicense();
-  if (blocked) return blocked;
+async function finishEmailChange(accountId) {
   const acc = findAccount(accountId);
   if (!acc?.pendingEmail) return { ok: false, message: "Belum ada penggantian email yang berjalan." };
   // Sesi browser bawaan dibersihkan agar login ulang memakai email baru.
@@ -1490,9 +1492,80 @@ ipcMain.handle("emailChange:finish", async (_e, accountId) => {
   accounts.updateAccount(accountId, emailChange.finishPatch(acc));
   broadcastAccountsChanged({ accountId, status: "draft" });
   return { ok: true, message: "Email akun diperbarui. Silakan masuk ulang." };
+}
+
+ipcMain.handle("emailChange:finish", async (_e, accountId) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  emailJobs.get(accountId)?.stop();
+  return finishEmailChange(accountId);
+});
+
+/** Proses otomatis per akun; tetap berjalan walau panel ditutup. */
+const emailJobs = new Map();
+const jobStatus = (job) =>
+  job
+    ? { ok: true, running: job.running, done: job.done, removed: job.removed, message: job.message }
+    : { ok: true, running: false, done: false, message: "" };
+
+ipcMain.handle("emailChange:auto", chromeSafe(async (accountId, options) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = findAccount(accountId);
+  if (!acc?.pendingEmail) return { ok: false, message: "Belum ada penggantian email yang berjalan." };
+  if (emailJobs.get(accountId)?.running) return jobStatus(emailJobs.get(accountId));
+  const opened = await openChromeForAccount(accountId);
+  if (!opened?.ok) return opened;
+
+  let stopped = false;
+  const job = { running: true, done: false, removed: false, message: "Mengamati Chrome akun…", stop: () => { stopped = true; } };
+  emailJobs.set(accountId, job);
+  const imapCfg = imapOtp.getSafeConfig();
+  const startedMs = Date.parse(acc.emailChangeStartedAt || "");
+
+  emailChangeAuto
+    .runEmailChange(
+      {
+        oldEmail: acc.email,
+        newEmail: acc.pendingEmail,
+        autoDelete: Boolean(options?.autoDelete),
+        // Data dari versi lama belum punya waktu mulai; batasi 7 hari.
+        since: Number.isFinite(startedMs) ? startedMs - 120_000 : Date.now() - 7 * 86_400_000,
+      },
+      {
+        evaluate: (js) => chromeLauncher.evalInTab(accountId, META_HOSTS, js),
+        isAlive: () => chromeLauncher.isActive(accountId),
+        fetchMail: async (address) => (await imapOtp.fetchRecentOtps({ emailFilter: address, limit: 10 })).items || [],
+        inboxReady: Boolean(imapCfg.host && imapCfg.user && imapCfg.hasPassword),
+        onStatus: (text) => { job.message = text; },
+        isStopped: () => stopped,
+      }
+    )
+    .then(async (out) => {
+      if (out.done && !stopped) {
+        const res = await finishEmailChange(accountId);
+        job.done = Boolean(res.ok);
+        job.removed = Boolean(out.removed);
+        job.message = res.ok ? `${out.message} ${res.message}` : res.message;
+      } else {
+        job.message = out.message;
+      }
+    })
+    .catch((e) => { job.message = `Proses otomatis berhenti: ${e.message}`; })
+    .finally(() => { job.running = false; });
+
+  return jobStatus(job);
+}));
+
+ipcMain.handle("emailChange:status", (_e, accountId) => jobStatus(emailJobs.get(accountId)));
+ipcMain.handle("emailChange:stop", (_e, accountId) => {
+  emailJobs.get(accountId)?.stop();
+  return { ok: true };
 });
 
 ipcMain.handle("emailChange:cancel", (_e, accountId) => {
+  emailJobs.get(accountId)?.stop();
+  emailJobs.delete(accountId);
   accounts.updateAccount(accountId, { pendingEmail: "" });
   broadcastAccountsChanged({ accountId });
   return { ok: true };

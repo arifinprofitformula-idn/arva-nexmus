@@ -508,6 +508,7 @@ async function redeemInviteCodeForAccount(
 }
 
 module.exports = {
+  DOM_HELPERS,
   restoreAccountLogin,
   redeemInviteCodeForAccount,
   has1BillionTokens,

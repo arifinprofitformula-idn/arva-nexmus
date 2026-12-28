@@ -71,6 +71,9 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     removeOld: (id) => ipcRenderer.invoke("emailChange:removeOld", id),
     finish: (id) => ipcRenderer.invoke("emailChange:finish", id),
     cancel: (id) => ipcRenderer.invoke("emailChange:cancel", id),
+    auto: (id, options) => ipcRenderer.invoke("emailChange:auto", id, options),
+    status: (id) => ipcRenderer.invoke("emailChange:status", id),
+    stop: (id) => ipcRenderer.invoke("emailChange:stop", id),
   },
   chrome: {
     open: (id) => ipcRenderer.invoke("chrome:open", id),

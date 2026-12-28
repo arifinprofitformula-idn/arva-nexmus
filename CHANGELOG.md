@@ -277,3 +277,16 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 - **SHA-256 Installer:** `64c71be0f54116a2ed58fcb390fcf5c647b7a4d5611e2a22fecfcc98f9427a99`
 - **Portable (Opsional):** `Arva-Nexmus-1.0.28-portable.exe`
 - **SHA-256 Portable:** `0c609c54938700bb11d9e9ebfaa5c1e188cfb552f5679e5469ab879f230498a3`
+
+## [1.0.29] — 2026-12-28
+
+### Ganti Email Otomatis
+- Ganti email berjalan otomatis: membuka menu Akun Meta, mengisi email baru dan kode verifikasi dari inbox, lalu memperbarui profil
+- Opsi hapus email lama otomatis setelah email baru terpasang
+- Proses otomatis bisa dihentikan dan dilanjutkan, CAPTCHA dan password tetap diisi pengguna
+- Perbaikan: kode konfirmasi email Meta yang sebelumnya tidak terbaca dari inbox
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.29.exe`
+- **SHA-256 Installer:** `7cb3dc09acff17b120e12e85a245e24695c49ce5dba27cc22a32ce223932d127`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.29-portable.exe`
+- **SHA-256 Portable:** `88422e83d79b13af02e37e51ffe27cba65f3151a5cc2033c899832069074c4e3`

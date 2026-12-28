@@ -147,6 +147,10 @@ function updateAccount(id, patch) {
   if (idx === -1) return null;
   mem[idx] = { ...mem[idx], ...patch, updatedAt: new Date().toISOString() };
   if (patch?.status === "ready") mem[idx].needsRelogin = false;
+  // Email yang diganti manual lewat Edit akun menutup proses ganti email yang tertunda.
+  if (mem[idx].pendingEmail && String(mem[idx].email || "").trim().toLowerCase() === mem[idx].pendingEmail) {
+    mem[idx].pendingEmail = "";
+  }
   saveDisk(mem);
   return mem[idx];
 }

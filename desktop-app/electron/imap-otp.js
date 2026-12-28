@@ -223,7 +223,7 @@ async function fetchRecentOtps({ emailFilter = "", limit = 12 } = {}) {
     const maxFetch = Math.max(1, Math.min(20, Number(limit) || 12));
     const start = Math.max(1, total - maxFetch + 1);
     const rawFetch = await client.command(
-      `FETCH ${start}:${total} (BODY.PEEK[HEADER.FIELDS (FROM TO DELIVERED-TO X-ORIGINAL-TO SUBJECT DATE)] BODY.PEEK[TEXT]<0.4096>)`
+      `FETCH ${start}:${total} (BODY.PEEK[HEADER.FIELDS (FROM TO DELIVERED-TO X-ORIGINAL-TO SUBJECT DATE)] BODY.PEEK[TEXT]<0.60000>)`
     );
 
     const blocks = rawFetch.split(/\*\s+\d+\s+FETCH\s+\(/i).slice(1);
@@ -239,8 +239,9 @@ async function fetchRecentOtps({ emailFilter = "", limit = 12 } = {}) {
       const subject = decodeQuotedPrintable(parseHeaderField(blk, "Subject"));
       const date = parseHeaderField(blk, "Date");
       const textIdx = blk.search(/BODY\[TEXT\]/i);
-      const rawBody = textIdx !== -1 ? blk.slice(textIdx) : blk;
-      const bodyClean = stripHtml(decodeQuotedPrintable(rawBody)).slice(0, 1200);
+      const rawBody = textIdx !== -1 ? blk.slice(textIdx).split(/\sBODY\[HEADER\.FIELDS/i)[0] : blk;
+      const fullText = stripHtml(decodeQuotedPrintable(rawBody)).replace(/^BODY\[TEXT\](?:<\d+>)?\s*\{\d+\}\s*/i, "");
+      const bodyClean = fullText.slice(0, 4000);
       const otpCode = extractOtpCode(subject, bodyClean);
 
       if (filterLower && !`${allRecipients} ${subject} ${bodyClean}`.toLowerCase().includes(filterLower)) {
@@ -254,6 +255,7 @@ async function fetchRecentOtps({ emailFilter = "", limit = 12 } = {}) {
         date: date.slice(0, 60),
         otpCode,
         snippet: bodyClean.slice(0, 160),
+        text: bodyClean.slice(0, 1500),
       });
     }
 
