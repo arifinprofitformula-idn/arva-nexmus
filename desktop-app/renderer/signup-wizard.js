@@ -41,14 +41,6 @@
     loadingSlow: false,
     browserVisible: false,
     busy: false,
-    cardlyLoaded: false,
-    cardlyConfigured: false,
-    cardlyBalance: null,
-    cardlyCards: [],
-    cardlySelectedId: "", // "" = create new card automatically
-    cardlyStatus: "",
-    cardlyResultMsg: "",
-    cardlyResultOk: false,
     draft: {
       email: "",
       otp: "",
@@ -119,54 +111,12 @@
         </div>
       `;
     } else if (wz.step === "age_confirm") {
-      const cardlySection = wz.cardlyConfigured
-        ? `
-          <div style="margin:12px 0 14px; padding:12px 14px; border-radius:12px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.28);">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-              <strong style="font-size:13px;">Verifikasi Otomatis via Cardly.digital</strong>
-              ${
-                wz.cardlyBalance
-                  ? `<span style="font-size:11.5px; opacity:0.85;">Saldo: Rp ${Number(wz.cardlyBalance.balance || 0).toLocaleString("id-ID")}</span>`
-                  : ""
-              }
-            </div>
-            <div class="sw-field" style="margin-bottom:10px;">
-              <label for="swCardlySel" style="font-size:12px;">Pilih sumber kartu virtual Visa</label>
-              <select id="swCardlySel" class="sw-select" ${wz.busy ? "disabled" : ""}>
-                <option value="" ${!wz.cardlySelectedId ? "selected" : ""}>Buat kartu baru otomatis${wz.cardlyBalance?.cardPrice ? ` (Rp ${Number(wz.cardlyBalance.cardPrice).toLocaleString("id-ID")})` : ""}</option>
-                ${(wz.cardlyCards || [])
-                  .map(
-                    (c) =>
-                      `<option value="${esc(c.id)}" ${wz.cardlySelectedId === c.id ? "selected" : ""}>Kartu aktif · ${esc(String(c.brand || "Visa").toUpperCase())} •••• ${esc(c.last4)} (${esc(c.title || c.id)})</option>`
-                  )
-                  .join("")}
-              </select>
-            </div>
-            ${wz.cardlyStatus ? `<div style="font-size:12px; color:#047857; margin-bottom:8px;">${esc(wz.cardlyStatus)}</div>` : ""}
-            ${
-              wz.cardlyResultMsg
-                ? `<div class="sw-alert ${wz.cardlyResultOk ? "is-ok" : "is-err"}" style="margin-bottom:8px;">${esc(wz.cardlyResultMsg)}</div>`
-                : ""
-            }
-            <button type="button" class="sw-btn sw-btn-emerald" id="swCardlyVerifyBtn" style="width:100%;" ${wz.busy ? "disabled" : ""}>
-              ${wz.busy ? "Memproses Kartu Cardly…" : "Verifikasi Otomatis dengan Cardly"}
-            </button>
-          </div>
-        `
-        : `
-          <div class="sw-tip" style="margin-bottom:14px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            <div><strong>Ingin isi kartu otomatis?</strong> Hubungkan API Key <strong>Cardly.digital</strong> di menu <em>Lisensi &amp; Pengaturan</em>.</div>
-          </div>
-        `;
-
       bodyHtml = `
         <h4 class="sw-title">Verifikasi Usia Diperlukan oleh Meta</h4>
         <div class="sw-alert is-warn" style="margin-bottom:12px;">
-          Meta meminta konfirmasi usia (Video Selfie, Foto ID, Kartu Kredit, atau tautkan Instagram/Facebook). Anda dapat menggunakan <strong>Cardly.digital</strong> otomatis di bawah atau selesaikan langsung di jendela Muse.
+          Meta meminta konfirmasi usia. Selesaikan sendiri di jendela Muse yang ditampilkan.
         </div>
-        ${cardlySection}
-        <p class="sw-desc" style="margin-bottom:14px;">Setelah verifikasi selesai dan masuk ke halaman chat Muse, wizard akan otomatis menandai akun ini <strong>Siap Pakai (Live)</strong>.</p>
+        <p class="sw-desc" style="margin-bottom:14px;">Setelah verifikasi selesai dan halaman chat Muse muncul, akun otomatis ditandai <strong>Siap Pakai (Live)</strong>.</p>
         <div class="sw-actions">
           <button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Tutup Wizard</button>
           <button type="button" class="sw-btn sw-btn-primary" id="swShowBrowserErr">Fokus ke Jendela Muse</button>
@@ -233,8 +183,10 @@
             <label for="swOtpInp">Kode Verifikasi 6 Digit</label>
             <input id="swOtpInp" class="sw-input sw-otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" value="${esc(wz.draft.otp)}" required autofocus />
           </div>
+          ${wz.otpNote ? `<p class="sw-desc" role="status" style="margin-bottom:12px;">${esc(wz.otpNote)}</p>` : ""}
           <div class="sw-actions">
             <button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Batal</button>
+            <button type="button" class="sw-btn sw-btn-secondary" id="swFetchOtpBtn" ${wz.busy ? "disabled" : ""}>Ambil Kode dari Inbox</button>
             <button type="submit" class="sw-btn sw-btn-primary" ${wz.busy ? "disabled" : ""}>${wz.busy ? "Memverifikasi…" : "Verifikasi Kode"}</button>
           </div>
         </form>
@@ -291,6 +243,17 @@
         <div class="sw-actions">
           <button type="button" class="sw-btn sw-btn-secondary" id="swShowBrowserErr">Tampilkan Browser</button>
           <button type="button" class="sw-btn sw-btn-primary" id="swDismissErrBtn">Coba Lagi</button>
+        </div>
+      `;
+    } else if (wz.step === "waitlist") {
+      bodyHtml = `
+        <h4 class="sw-title">Masuk Daftar Tunggu</h4>
+        <div class="sw-alert is-warn">
+          Muse menempatkan akun ini di daftar tunggu. Pendaftaran <strong>belum selesai</strong> dan akun belum bisa dipakai. Tunggu email dari Muse, lalu buka lagi akun ini.
+        </div>
+        <div class="sw-actions">
+          <button type="button" class="sw-btn sw-btn-secondary" id="swShowBrowserErr">Tampilkan Browser</button>
+          <button type="button" class="sw-btn sw-btn-primary" data-sw-close>Tutup</button>
         </div>
       `;
     } else if (wz.step === "captcha") {
@@ -429,42 +392,28 @@
       }
     });
 
-    dlg.querySelector("#swCardlySel")?.addEventListener("change", (ev) => {
-      wz.cardlySelectedId = String(ev.target?.value || "");
-    });
-
-    dlg.querySelector("#swCardlyVerifyBtn")?.addEventListener("click", async () => {
-      if (wz.busy || !api?.signupWizard?.verifyAgeWithCardly) return;
+    // Hanya mengisi kolom; pengguna tetap menekan Verifikasi sendiri.
+    dlg.querySelector("#swFetchOtpBtn")?.addEventListener("click", async () => {
+      const email = String(wz.draft.email || "").trim();
+      if (wz.busy || !api.imapOtp?.fetchOtps) return;
       wz.busy = true;
-      wz.cardlyResultMsg = "";
-      wz.cardlyStatus = "Menyiapkan kartu virtual Cardly…";
+      wz.otpNote = "Membaca inbox…";
       renderWizard();
-      try {
-        const r = await api.signupWizard.verifyAgeWithCardly({
-          accountId: wz.accountId,
-          cardId: wz.cardlySelectedId || "",
-        });
-        // Anti-double-charge: if Cardly already created a card (even if reveal failed), auto-select it for free retry!
-        if (r?.cardId) {
-          wz.cardlySelectedId = r.cardId;
-          if (!(wz.cardlyCards || []).some((c) => c.id === r.cardId)) {
-            wz.cardlyCards = [
-              { id: r.cardId, brand: "visa", last4: r.last4 || "baru", title: "Kartu baru (siap pakai ulang)" },
-              ...(wz.cardlyCards || []),
-            ];
-          }
-        }
-        wz.cardlyResultOk = Boolean(r?.ok);
-        wz.cardlyResultMsg = r?.message || (r?.ok ? "Kartu berhasil diterapkan." : "Gagal memproses kartu Cardly.");
-        wz.cardlyStatus = "";
-      } catch (err) {
-        wz.cardlyResultOk = false;
-        wz.cardlyResultMsg = String(err?.message || err || "Gagal memproses kartu Cardly.");
-        wz.cardlyStatus = "";
-      } finally {
-        wz.busy = false;
-        renderWizard();
+      const res = email ? await api.imapOtp.fetchOtps({ emailFilter: email, limit: 6 }).catch(() => null) : null;
+      const since = wz.startedAt - 120000;
+      const hit = (res?.items || []).find((m) => /^\d{6}$/.test(String(m?.code || "")) && !(Date.parse(m.date) < since));
+      wz.busy = false;
+      if (hit) {
+        wz.draft.otp = String(hit.code);
+        wz.otpNote = "Kode terbaru sudah diisi. Periksa, lalu klik Verifikasi Kode.";
+      } else {
+        wz.otpNote = !email
+          ? "Email akun belum diketahui. Ketik kode secara manual."
+          : res?.ok
+            ? "Belum ada kode baru. Tunggu sebentar lalu coba lagi."
+            : res?.message || "Gagal membaca inbox. Atur IMAP di menu Inbox OTP Email.";
       }
+      renderWizard();
     });
 
     dlg.querySelector("#swMetaContinueBtn")?.addEventListener("click", async () => {
@@ -556,11 +505,8 @@
     wz.errorDetail = "";
     wz.browserVisible = false;
     wz.busy = false;
-    wz.cardlyLoaded = false;
-    wz.cardlyStatus = "";
-    wz.cardlyResultMsg = "";
-    wz.cardlyResultOk = false;
-    wz.cardlySelectedId = "";
+    wz.otpNote = "";
+    wz.startedAt = Date.now();
     wz.draft = {
       email: account.email || "",
       otp: "",
@@ -603,24 +549,9 @@
         wz.metaAccountInfo = payload.metaAccountInfo || "";
         wz.hasCreateNew = payload.hasCreateNew !== false;
         wz.loadingSlow = Boolean(payload.loadingSlow);
-        if (payload.cardlyStatus !== undefined) wz.cardlyStatus = payload.cardlyStatus || "";
         if (payload.browserVisible !== undefined) wz.browserVisible = Boolean(payload.browserVisible);
         if (payload.email && !wz.draft.email) wz.draft.email = payload.email;
         if (prevStep !== wz.step) wz.busy = false;
-        if (wz.step === "age_confirm" && !wz.cardlyLoaded && api?.cardly?.getConfig) {
-          wz.cardlyLoaded = true;
-          void api.cardly.getConfig().then(async (cfg) => {
-            wz.cardlyConfigured = Boolean(cfg?.configured);
-            if (wz.cardlyConfigured && api.cardly.testAndBalance) {
-              const bal = await api.cardly.testAndBalance({});
-              if (bal?.ok) {
-                wz.cardlyBalance = bal;
-                wz.cardlyCards = bal.activeCards || [];
-              }
-            }
-            renderWizard();
-          });
-        }
         renderWizard();
       });
     }

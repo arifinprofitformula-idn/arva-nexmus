@@ -15,7 +15,6 @@
 const museWindow = require("./muse-window");
 const proxy = require("./proxy-core");
 const accounts = require("./accounts-store");
-const cardly = require("./cardly-client");
 
 const activeSessions = new Map(); // accountId -> { timer, lastJson, email, browserVisible }
 let stateEmitter = () => {};
@@ -215,7 +214,13 @@ async function probeWizardState(win) {
         return /message|pesan|ketik|type|chat|ask|tanya|prompt/i.test(ph);
       });
 
+      // Daftar tunggu harus dikenali sebelum "ready" agar akun tidak dianggap berhasil.
+      const isWaitlist = !hasEmailInput && !hasChatComposer &&
+        (headings.some((h) => /wait[ -]?list|daftar tunggu/i.test(h)) ||
+          /you(['’]re| are) (now )?on the wait[ -]?list/i.test(bodyTextSample));
+
       return {
+        isWaitlist,
         headings,
         hasCaptcha,
         submittingText: submittingBtn ? submittingBtn.text : "",
@@ -243,6 +248,10 @@ async function probeWizardState(win) {
         step: "captcha",
         message: "Muse meminta verifikasi manusia (CAPTCHA). Selesaikan langsung pada jendela browser yang ditampilkan.",
       };
+    }
+
+    if (snap.isWaitlist) {
+      return { step: "waitlist", message: "Akun masuk daftar tunggu Muse." };
     }
 
     if (snap.hasAgeConfirm) {
@@ -437,9 +446,8 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
     } else {
       sess.loadingSince = 0;
     }
-    // Auto-reveal browser on CAPTCHA, or on age_confirm ONLY when Cardly is not configured
-    const shouldAutoRevealAge = st.step === "age_confirm" && !cardly.getPublicConfig().configured;
-    if ((st.step === "captcha" || shouldAutoRevealAge) && !sess.browserVisible) {
+    // CAPTCHA dan verifikasi usia diselesaikan sendiri oleh pengguna di jendela Muse.
+    if ((st.step === "captcha" || st.step === "age_confirm") && !sess.browserVisible) {
       try {
         win.show();
         win.focus();
@@ -705,274 +713,6 @@ async function chooseMetaAccount({ accountId, action = "continue" }) {
   }
 }
 
-async function fillCreditCardAcrossFrames(win, { pan, expiry, cvv, cardholderName, zipCode }) {
-  if (!win || win.isDestroyed()) throw new Error("Jendela Muse sudah ditutup.");
-  const wc = win.webContents;
-  const frames = (wc.mainFrame && Array.isArray(wc.mainFrame.framesInSubtree))
-    ? wc.mainFrame.framesInSubtree
-    : [wc.mainFrame].filter(Boolean);
-
-  const [expMonthRaw, expYearRaw] = String(expiry || "").split("/");
-  const expMonth = String(expMonthRaw || "").trim().padStart(2, "0");
-  const expYear2 = String(expYearRaw || "").trim().slice(-2);
-  const expYear4 = expYear2 ? `20${expYear2}` : "";
-  const expMmYy = expMonth && expYear2 ? `${expMonth}/${expYear2}` : String(expiry || "");
-  const cleanPan = String(pan || "").replace(/\s+/g, "");
-  const cleanCvv = String(cvv || "").trim();
-  const cleanName = String(cardholderName || "").trim();
-  const cleanZip = String(zipCode || "").trim();
-
-  const filled = { pan: false, expiry: false, cvv: false, name: false, zip: false };
-
-  for (const frame of frames) {
-    if (!frame || frame.isDestroyed()) continue;
-    try {
-      const res = await frame.executeJavaScript(`(() => {
-        const isVisible = (el) => {
-          if (!el) return false;
-          const st = window.getComputedStyle(el);
-          if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 4 && r.height > 4;
-        };
-        const setInput = (el, val) => {
-          if (!el || !val) return false;
-          el.scrollIntoView({ block: "center" });
-          el.focus();
-          el.click();
-          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-          if (setter) setter.call(el, val);
-          else el.value = val;
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-          el.dispatchEvent(new Event("blur", { bubbles: true }));
-          return true;
-        };
-        const metaOf = (el) => [
-          el.getAttribute("autocomplete"),
-          el.getAttribute("name"),
-          el.getAttribute("id"),
-          el.getAttribute("placeholder"),
-          el.getAttribute("aria-label"),
-          el.closest("label")?.innerText,
-        ].filter(Boolean).join(" ").toLowerCase();
-
-        const inputs = Array.from(document.querySelectorAll("input")).filter((el) => {
-          const t = String(el.type || "text").toLowerCase();
-          return isVisible(el) && !el.disabled && !el.readOnly && ["text", "tel", "number", "password", ""].includes(t);
-        });
-        if (!inputs.length) return { pan: false, expiry: false, cvv: false, name: false, zip: false };
-
-        const out = { pan: false, expiry: false, cvv: false, name: false, zip: false };
-
-        const panEl = inputs.find((el) => /cc-number|card.?number|nomor kartu|cardnumber|pan|1234/.test(metaOf(el)));
-        if (panEl && ${JSON.stringify(cleanPan)}) {
-          out.pan = setInput(panEl, ${JSON.stringify(cleanPan)});
-        }
-
-        const expCombinedEl = inputs.find((el) => /cc-exp(?!-)|expir|mm\s*\/\s*yy|valid thru|masa berlaku/.test(metaOf(el)));
-        if (expCombinedEl && ${JSON.stringify(expMmYy)}) {
-          out.expiry = setInput(expCombinedEl, ${JSON.stringify(expMmYy)});
-        } else {
-          const expMEl = inputs.find((el) => /cc-exp-month|exp.?month|bulan/.test(metaOf(el)));
-          const expYEl = inputs.find((el) => /cc-exp-year|exp.?year|tahun/.test(metaOf(el)));
-          let okM = false, okY = false;
-          if (expMEl && ${JSON.stringify(expMonth)}) okM = setInput(expMEl, ${JSON.stringify(expMonth)});
-          if (expYEl && ${JSON.stringify(expYear2)}) {
-            const maxLen = Number(expYEl.getAttribute("maxlength") || 0);
-            okY = setInput(expYEl, maxLen === 4 ? ${JSON.stringify(expYear4)} : ${JSON.stringify(expYear2)});
-          }
-          if (okM && okY) out.expiry = true;
-        }
-
-        const cvvEl = inputs.find((el) => /cc-csc|cvv|cvc|security.?code|kode keamanan/.test(metaOf(el)));
-        if (cvvEl && ${JSON.stringify(cleanCvv)}) {
-          out.cvv = setInput(cvvEl, ${JSON.stringify(cleanCvv)});
-        }
-
-        const nameEl = inputs.find((el) => /cc-name|cardholder|name on card|nama di kartu/.test(metaOf(el)));
-        if (nameEl && ${JSON.stringify(cleanName)}) {
-          out.name = setInput(nameEl, ${JSON.stringify(cleanName)});
-        }
-
-        const zipEl = inputs.find((el) => /postal|zip|kode pos/.test(metaOf(el)));
-        if (zipEl && ${JSON.stringify(cleanZip)}) {
-          out.zip = setInput(zipEl, ${JSON.stringify(cleanZip)});
-        }
-
-        return out;
-      })()`, true);
-
-      if (res) {
-        if (res.pan) filled.pan = true;
-        if (res.expiry) filled.expiry = true;
-        if (res.cvv) filled.cvv = true;
-        if (res.name) filled.name = true;
-        if (res.zip) filled.zip = true;
-      }
-    } catch {
-      /* ignore cross-origin destroyed frame */
-    }
-  }
-  return filled;
-}
-
-async function hasCreditCardFormReady(win) {
-  if (!win || win.isDestroyed()) return false;
-  const wc = win.webContents;
-  const frames = (wc.mainFrame && Array.isArray(wc.mainFrame.framesInSubtree))
-    ? wc.mainFrame.framesInSubtree
-    : [wc.mainFrame].filter(Boolean);
-
-  for (const frame of frames) {
-    if (!frame || frame.isDestroyed()) continue;
-    try {
-      const found = await frame.executeJavaScript(`(() => {
-        const isVisible = (el) => {
-          if (!el) return false;
-          const st = window.getComputedStyle(el);
-          if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0) return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 4 && r.height > 4;
-        };
-        const inputs = Array.from(document.querySelectorAll("input")).filter((el) => isVisible(el) && !el.disabled);
-        return inputs.some((el) => {
-          const meta = [
-            el.getAttribute("autocomplete"),
-            el.getAttribute("name"),
-            el.getAttribute("id"),
-            el.getAttribute("placeholder"),
-            el.getAttribute("aria-label"),
-          ].filter(Boolean).join(" ").toLowerCase();
-          return /cc-number|card.?number|nomor kartu|cardnumber|cvv|cvc|cc-csc|cc-exp|expir/.test(meta);
-        });
-      })()`, true);
-      if (found) return true;
-    } catch {
-      /* ignore */
-    }
-  }
-  return false;
-}
-
-async function verifyAgeWithCardly({ accountId, cardId = "", cardholderName = "", zipCode = "" } = {}) {
-  const win = getMuseWindowForAccount(accountId);
-  if (!win || win.isDestroyed()) return { ok: false, message: "Sesi pendaftaran Muse tidak aktif." };
-  const account = accounts.listAccounts().find((a) => a.id === accountId);
-  const cfg = cardly.getPublicConfig();
-  if (!cfg.configured) {
-    return { ok: false, message: "API Key Cardly belum diatur. Simpan API Key di menu Lisensi & Pengaturan." };
-  }
-
-  const sess = activeSessions.get(accountId);
-  const emitProgress = (msg) => {
-    stateEmitter({
-      accountId,
-      accountLabel: account?.label || "Akun Muse",
-      email: sess?.email || account?.email || "",
-      browserVisible: Boolean(sess?.browserVisible),
-      step: "age_confirm",
-      cardlyStatus: msg,
-    });
-  };
-
-  // STEP 1 (ANTI-BONCOS): Open Meta's credit card form FIRST before spending Rp500 on Cardly!
-  let formReady = await hasCreditCardFormReady(win);
-  if (!formReady) {
-    emitProgress("Membuka formulir kartu kredit di Muse terlebih dahulu (saldo Cardly belum dipotong)…");
-    await clickButtonByText(win, "use a credit card|credit card", { selector: "button, [role='button'], a, div" });
-    const waitFormStart = Date.now();
-    while (Date.now() - waitFormStart < 14000) {
-      await sleep(800);
-      formReady = await hasCreditCardFormReady(win);
-      if (formReady) break;
-    }
-  }
-
-  if (!formReady) {
-    try {
-      win.show();
-      win.focus();
-      if (sess) sess.browserVisible = true;
-    } catch {}
-    return {
-      ok: false,
-      message: "Formulir kartu kredit Meta belum terbuka (mungkin error atau butuh konfirmasi di layar Muse). Saldo Cardly Anda TIDAK dipotong.",
-    };
-  }
-
-  // STEP 2: Now that Meta's card form is ready, provision/reuse Cardly card & reveal in memory
-  const provisioned = await cardly.provisionAndRevealCard({
-    accountLabel: account?.label || accountId,
-    cardId,
-    onProgress: emitProgress,
-  });
-  if (!provisioned.ok) {
-    return {
-      ok: false,
-      cardId: provisioned.cardId || "",
-      last4: provisioned.last4 || "",
-      message: provisioned.message || "Gagal menyiapkan kartu virtual Cardly.",
-    };
-  }
-
-  // Record non-sensitive card reference on account profile (never PAN/CVV!)
-  accounts.updateAccount(accountId, {
-    cardlyCardId: provisioned.cardId,
-    cardlyLast4: provisioned.last4,
-    cardlyAssignedAt: new Date().toISOString(),
-  });
-
-  // STEP 3: Immediately fill PAN / Expiry / CVV into the already-open Meta card form
-  emitProgress(`Kartu Visa •••• ${provisioned.last4} aktif. Mengisi formulir kartu Meta…`);
-  let filled = { pan: false, expiry: false, cvv: false, name: false, zip: false };
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    filled = await fillCreditCardAcrossFrames(win, {
-      pan: provisioned.pan,
-      expiry: provisioned.expiry,
-      cvv: provisioned.cvv,
-      cardholderName: cardholderName || cfg.defaultCardholderName || account?.label || "Arva Member",
-      zipCode: zipCode || cfg.defaultZipCode || "10001",
-    });
-    if (filled.pan && filled.expiry && filled.cvv) break;
-    await sleep(600);
-  }
-
-  let submitted = false;
-  if (filled.pan && filled.expiry && filled.cvv) {
-    emitProgress(`Data kartu Visa •••• ${provisioned.last4} terisi otomatis. Mengirim verifikasi…`);
-    await sleep(450);
-    const clk = await clickButtonByText(win, "^(confirm|save|submit|continue|verify|add card|next)$", {
-      selector: 'button[type="submit"], button, [role="button"]',
-      requireEnabled: true,
-    });
-    submitted = Boolean(clk?.ok);
-  }
-
-  const filledCount = [filled.pan, filled.expiry, filled.cvv].filter(Boolean).length;
-  // Keep browser hidden when all 3 fields were filled & submitted cleanly; only reveal if manual completion is needed
-  if (!(filledCount === 3 && submitted)) {
-    try {
-      win.show();
-      win.focus();
-      if (sess) sess.browserVisible = true;
-    } catch {}
-  }
-  return {
-    ok: true,
-    cardId: provisioned.cardId,
-    last4: provisioned.last4,
-    filledFields: filled,
-    submitted,
-    message:
-      filledCount === 3
-        ? submitted
-          ? `Kartu Cardly Visa •••• ${provisioned.last4} berhasil diisi & dikirim otomatis! Jika Meta meminta 3DS, selesaikan di jendela Muse.`
-          : `Kartu Cardly Visa •••• ${provisioned.last4} berhasil diisi otomatis. Klik tombol Konfirmasi/Simpan di jendela Muse untuk menyelesaikan.`
-        : `Kartu Cardly Visa •••• ${provisioned.last4} berhasil diterbitkan, namun sebagian kolom kartu Meta berada di iframe terproteksi (${filledCount}/3 terisi). Periksa jendela Muse untuk melengkapi.`,
-  };
-}
-
 async function dismissError(accountId) {
   const win = getMuseWindowForAccount(accountId);
   if (!win || win.isDestroyed()) return { ok: false };
@@ -1007,7 +747,6 @@ module.exports = {
   submitOtp,
   submitIdentity,
   chooseMetaAccount,
-  verifyAgeWithCardly,
   dismissError,
   toggleBrowser,
   cancelWizard,

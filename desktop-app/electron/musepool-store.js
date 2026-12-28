@@ -621,7 +621,28 @@ function getFullState(allAccounts = []) {
   };
 }
 
+function exportPool() {
+  const st = loadState();
+  return { groups: st.groups, skills: st.skills, poolMembers: st.poolMembers };
+}
+
+function importPool(source, accountIds = []) {
+  const st = loadState();
+  for (const key of ["groups", "skills"]) {
+    const known = new Set(st[key].map((x) => x.id));
+    for (const item of Array.isArray(source?.[key]) ? source[key] : []) {
+      if (item?.id && !known.has(item.id)) st[key].push(item);
+    }
+  }
+  for (const id of accountIds) {
+    if (source?.poolMembers?.[id]) st.poolMembers[id] = source.poolMembers[id];
+  }
+  saveState(st);
+}
+
 module.exports = {
+  exportPool,
+  importPool,
   getDefaultVaultDir,
   ensureVaultDir,
   getSettings,

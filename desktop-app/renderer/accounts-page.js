@@ -217,6 +217,15 @@
     if (isOpen) {
       return { action: "focus-window", label: "Ke jendela", cls: "is-open", icon: ICONS.arrowRight };
     }
+    // Akun yang belum selesai daftar harus lewat wizard verifikasi, bukan langsung Chrome.
+    const st = normalizeStatus(acc.status);
+    const hasMuse = Boolean(String(acc.referralCode || "").trim() || acc.redeemBonusClaimed);
+    if (!hasMuse && st === "draft") {
+      return { action: "open-signup", label: "Masuk / Daftar", cls: "is-pending", icon: ICONS.arrowRight };
+    }
+    if (!hasMuse && st === "registering") {
+      return { action: "open-signup", label: "Lanjut daftar", cls: "is-pending", icon: ICONS.arrowRight };
+    }
     return { action: "chrome-open", label: "Buka di Chrome", cls: "", icon: ICONS.chrome };
   }
 
@@ -725,9 +734,12 @@
       return;
     }
     const activeWithRef = activeAccounts.filter((a) => String(a.referralCode || "").trim());
+    const activeWithSlots = activeWithRef
+      .filter((a) => (Number(a.referralCount) || 0) > 0)
+      .sort((a, b) => (Number(b.referralCount) || 0) - (Number(a.referralCount) || 0));
     const totalRefs = activeAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.referralCount) || 0), 0);
     bar.hidden = false;
-    const chips = activeWithRef
+    const chips = activeWithSlots
       .slice(0, 6)
       .map((a) => {
         const code = String(a.referralCode || "").trim();
@@ -741,13 +753,16 @@
           </button>`;
       })
       .join("");
+    const emptyHint = activeWithRef.length
+      ? `Semua kode terdeteksi saat ini 0 sisa — klik Semua Kode (${activeWithRef.length}) untuk melihat daftarnya.`
+      : "Belum terdeteksi — klik Deteksi otomatis saat akun aktif / terbuka di Chrome.";
     bar.innerHTML = `
       <div class="ka-ref-summary-stat">
-        <span class="ka-ref-kicker">REFERRAL AKUN AKTIF · OTOMATIS</span>
-        <strong>${totalRefs} <small>total referral</small></strong>
+        <span class="ka-ref-kicker">REFERRAL AKUN AKTIF · SISA TERSEDIA</span>
+        <strong>${totalRefs} <small>total sisa referral</small></strong>
       </div>
       <div class="ka-ref-quick-list">
-        ${chips || `<span class="ka-ref-empty-hint">Belum terdeteksi — klik Deteksi otomatis saat akun aktif / terbuka di Chrome.</span>`}
+        ${chips || `<span class="ka-ref-empty-hint">${emptyHint}</span>`}
       </div>
       <div class="ka-ref-bar-actions">
         <button type="button" class="ka-btn ka-ref-scan-btn" id="kaRefModalBtn">
@@ -848,7 +863,12 @@
   function renderAccountItem(acc) {
     const isOpen = ui.openSet.has(acc.id);
     const isWorking = ui.workingSet.has(acc.id) || ui.vmProbingIds.has(acc.id) || ui.usageProbingIds.has(acc.id);
-    const stKey = normalizeStatus(acc.status);
+    const refCode = String(acc.referralCode || "").trim();
+    const rawStKey = normalizeStatus(acc.status);
+    const stKey =
+      (rawStKey === "draft" || rawStKey === "registering") && (refCode || acc.redeemBonusClaimed)
+        ? "ready"
+        : rawStKey;
     const stMeta = STATUS_META[stKey];
     const chromeS = ui.chromeMap.get(acc.id) || null;
     const primary = chromeS
@@ -872,7 +892,6 @@
       ? `<button type="button" class="ka-totp-pill" data-ka-totp-id="${esc(acc.id)}" title="Klik untuk salin kode 2FA 6-digit aktif">2FA</button>`
       : "";
     const redeemBadge = renderRedeem48hBadge(acc);
-    const refCode = String(acc.referralCode || "").trim();
     const refCount = Math.max(0, Number(acc.referralCount) || 0);
     const isProbingRef = ui.refProbingIds.has(acc.id);
     const canProbeRef = stKey === "ready" || Boolean(chromeS);
@@ -944,8 +963,8 @@
           <button type="button" class="ka-btn ka-act ${primary.cls}" data-ka-primary="${esc(primary.action)}" data-ka-id="${esc(acc.id)}" ${isBusy ? "disabled" : ""}>
             <span>${isBusy ? "Membuka…" : esc(primary.label)}</span>${isBusy ? "" : primary.icon}
           </button>
-          <button type="button" class="ka-btn ka-btn-square ka-btn-chrome" data-ka-chrome-id="${esc(acc.id)}" aria-label="Panel Chrome untuk ${esc(acc.label)}" title="Panel Chrome (status, extension & reset)" ${isBusy ? "disabled" : ""}>
-            ${ICONS.chrome}
+          <button type="button" class="ka-btn ka-btn-square ka-btn-chrome" data-ka-chrome-id="${esc(acc.id)}" aria-label="Pengaturan Chrome untuk ${esc(acc.label)}" title="Pengaturan &amp; Status Chrome (extension, profil &amp; reset)" ${isBusy ? "disabled" : ""}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
           </button>
           <button type="button" class="ka-btn ka-btn-square ka-btn-more" data-ka-more-id="${esc(acc.id)}" aria-haspopup="menu" aria-expanded="${popExpanded ? "true" : "false"}" aria-label="Tindakan lainnya untuk ${esc(acc.label)}" title="Tindakan lainnya">
             ${ICONS.more}
@@ -1624,26 +1643,34 @@
     closePopover(false);
     const st = normalizeStatus(acc.status);
     const altSignup = st === "ready" || st === "blocked";
+    const createdMs = Date.parse(acc.createdAt || "");
+    const redeemExpired = Number.isFinite(createdMs) && Date.now() - createdMs > 48 * 3600 * 1000;
+    const redeemNote = acc.redeemBonusClaimed ? " (Sudah +1B)" : redeemExpired ? " (48H lewat)" : "";
+    const secStyle = 'style="padding:6px 10px 2px; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ka-sub); opacity:.85;"';
 
     pop.innerHTML = `
+      <div ${secStyle}>Akun &amp; Kuota</div>
       <button type="button" class="ka-btn" data-pop-act="edit">${ICONS.edit}<span>Edit akun</span></button>
       <button type="button" class="ka-btn" data-pop-act="pin">${ICONS.pinOutline}<span>${acc.pinned ? "Lepas sematan" : "Sematkan di atas"}</span></button>
-      <button type="button" class="ka-btn" data-pop-act="toggle-auto">${ICONS.bolt}<span>${acc.autoApprove ? "Matikan Auto-Approve" : "Aktifkan Auto-Approve"}</span></button>
-      <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail, kuota &amp; VM</span></button>
+      <button type="button" class="ka-btn" data-pop-act="vm">${ICONS.cpu}<span>Detail &amp; Kuota Token</span></button>
+      <hr />
+      <div ${secStyle}>Otomasi &amp; Koneksi</div>
       <button type="button" class="ka-btn" data-pop-act="muse-network"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Hubungkan Jaringan Muse</span></button>
-      <button type="button" class="ka-btn" data-pop-act="imap-otp"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Cek OTP Email (IMAP)</span></button>
-      <button type="button" class="ka-btn" data-pop-act="restore-login"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Pulihkan Login (PW+2FA)</span></button>
-      <button type="button" class="ka-btn" data-pop-act="redeem-bonus"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg><span>Redeem +1B Token</span></button>
-      <button type="button" class="ka-btn" data-pop-act="adb-emulator"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Daftar via 1 Emulator (ADB)</span></button>
-      <button type="button" class="ka-btn" data-pop-act="${ui.chromeMap.has(acc.id) ? "chrome-focus" : "chrome-open"}">${ICONS.chrome}<span>${ui.chromeMap.has(acc.id) ? "Fokuskan Chrome" : "Buka di Chrome"}</span></button>
+      <button type="button" class="ka-btn" data-pop-act="restore-login"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Pulihkan Login Otomatis</span></button>
+      <button type="button" class="ka-btn" data-pop-act="redeem-bonus" ${acc.redeemBonusClaimed || redeemExpired ? 'style="opacity:.65;"' : ""}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg><span>Redeem +1B Token${redeemNote}</span></button>
+      <button type="button" class="ka-btn" data-pop-act="imap-otp"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>Inbox OTP Email</span></button>
+      <hr />
+      <div ${secStyle}>Lanjutan</div>
       <button type="button" class="ka-btn" data-pop-act="chrome-panel">${ICONS.chrome}<span>Panel Chrome</span></button>
       ${ui.chromeMap.has(acc.id) ? `<button type="button" class="ka-btn" data-pop-act="chrome-close">${ICONS.closeWin}<span>Tutup Chrome</span></button>` : ""}
+      <button type="button" class="ka-btn" data-pop-act="toggle-auto">${ICONS.bolt}<span>${acc.autoApprove ? "Matikan Auto-Approve NexPool" : "Auto-Approve Tugas NexPool"}</span></button>
       <button type="button" class="ka-btn" data-pop-act="${altSignup ? "open-signup" : "open-muse"}">
         ${altSignup ? ICONS.signup : ICONS.launch}
-        <span>${altSignup ? "Buka pendaftaran (Electron)" : "Buka di Electron"}</span>
+        <span>${altSignup ? "Pendaftaran (Browser Bawaan)" : "Buka di Browser Bawaan"}</span>
       </button>
+      <button type="button" class="ka-btn" data-pop-act="adb-emulator"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Buka di Emulator Android</span></button>
       <hr />
-      <button type="button" class="ka-btn ka-danger" data-pop-act="reset-session">${ICONS.reset}<span>Atur ulang sesi</span></button>
+      <button type="button" class="ka-btn ka-danger" data-pop-act="reset-session">${ICONS.reset}<span>Reset Sesi Login</span></button>
       <button type="button" class="ka-btn ka-danger" data-pop-act="delete">${ICONS.trash}<span>Hapus akun</span></button>
     `;
 
@@ -1668,6 +1695,9 @@
       ${ui.chromeMap.size > 0 ? `<button type="button" class="ka-btn" data-pop-act="global-close-chrome">${ICONS.chrome}<span>Tutup semua Chrome (${ui.chromeMap.size})</span></button>` : ""}
       <button type="button" class="ka-btn" data-pop-act="global-backups">
         ${ICONS.reset}<span>Cadangan otomatis (Backup)</span>
+      </button>
+      <button type="button" class="ka-btn" data-pop-act="global-transfer">
+        ${ICONS.launch}<span>Pindah perangkat (Ekspor / Impor)</span>
       </button>
       <button type="button" class="ka-btn" data-pop-act="global-prune">
         ${ICONS.sweep}<span>Bersihkan cache</span>
@@ -1717,6 +1747,8 @@
         }
       } else if (action === "global-backups") {
         void openBackupsDrawer(anchorEl);
+      } else if (action === "global-transfer") {
+        openTransferDrawer(anchorEl);
       } else if (action === "global-close-chrome") {
         if (api.chrome) {
           const res = await api.chrome.closeAll();
@@ -2233,6 +2265,7 @@
       }
 
       try {
+        let newAccountId = "";
         if (ui.drawer.mode === "create") {
           const res = await api.createAccount(labelVal);
           if (!res?.ok) {
@@ -2252,6 +2285,7 @@
               throw new Error(upd.message || "Akun dibuat, tetapi gagal menyimpan email/avatar.");
             }
           }
+          newAccountId = createdId || "";
           showToast(`Akun "${res.account?.label || labelVal || "Baru"}" berhasil ditambahkan.`);
         } else {
           const patch = {
@@ -2274,6 +2308,8 @@
 
         forceCloseDrawer();
         await triggerRefresh();
+        // Akun baru langsung diarahkan ke jendela masuk/daftar (butuh VPS terhubung).
+        if (newAccountId) await runPrimaryAction(newAccountId, "open-signup", null);
       } catch (err) {
         if (ui.drawer) {
           ui.drawer.saving = false;
@@ -2851,6 +2887,103 @@
         });
       });
     });
+
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function openTransferDrawer(triggerEl) {
+    const dlg = getDrawerEl();
+    const api = getApi();
+    if (!dlg || !api?.exportTransfer) return;
+    closePopover(false);
+    ui.lastFocusEl = triggerEl || document.activeElement;
+    ui.drawer = { mode: "transfer" };
+    dlg.className = "is-drawer";
+
+    const field = (id, label) =>
+      `<label style="display:grid; gap:5px; font-size:12.5px; font-weight:600;">${label}
+        <input id="${id}" class="ka-input" type="password" autocomplete="new-password" />
+      </label>`;
+
+    dlg.innerHTML = `
+      <div class="ka-dtop ka-dtop-hero">
+        <div>
+          <span class="ka-dtop-kicker">FILE TERENKRIPSI · AES-256</span>
+          <h2 id="kaDrawerTitle">Pindah Perangkat</h2>
+        </div>
+        <button type="button" class="ka-btn ka-btn-square ka-dtop-close" id="kaCloseBtn" aria-label="Tutup panel">${ICONS.close}</button>
+      </div>
+      <div class="ka-dmain">
+        <p class="ka-net-lead">
+          Membawa akun (termasuk password &amp; secret 2FA), profil VPS, pengaturan IMAP, dan grup NexPool.
+          Lisensi, sesi login Chrome, dan Media Vault tidak ikut.
+        </p>
+        <form id="kaExportForm" style="display:grid; gap:10px;">
+          <strong>1. Di perangkat lama: Ekspor</strong>
+          ${field("kaExportPw", "Buat kata sandi (minimal 8 karakter)")}
+          ${field("kaExportPw2", "Ulangi kata sandi")}
+          <small style="color:var(--ka-sub);">Kata sandi tidak disimpan. Jika lupa, file tidak bisa dibuka.</small>
+          <button type="submit" class="ka-btn ka-btn-primary">Ekspor ke File</button>
+        </form>
+        <hr style="margin:20px 0; border:0; border-top:1px solid rgba(127,127,127,.25);" />
+        <form id="kaImportForm" style="display:grid; gap:10px;">
+          <strong>2. Di perangkat baru: Impor</strong>
+          ${field("kaImportPw", "Kata sandi file")}
+          <small style="color:var(--ka-sub);">Hanya menambah data yang belum ada. Setelah impor, jalankan Pulihkan Login untuk tiap akun.</small>
+          <button type="submit" class="ka-btn ka-btn-border">Pilih File &amp; Impor</button>
+        </form>
+        <p id="kaTransferMsg" role="status" style="margin-top:14px; font-size:13px;"></p>
+      </div>
+      <div class="ka-dfoot">
+        <button type="button" class="ka-btn ka-btn-border" id="kaTransferDone">Tutup</button>
+      </div>
+    `;
+
+    const val = (id) => dlg.querySelector(`#${id}`)?.value || "";
+    const msg = dlg.querySelector("#kaTransferMsg");
+    const run = async (form, task) => {
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      msg.textContent = "Memproses…";
+      try {
+        const res = await task();
+        msg.textContent = res?.canceled ? "" : res?.message || "Gagal memproses file.";
+        if (res?.ok) {
+          form.reset();
+          showToast(res.message);
+          await triggerRefresh();
+        }
+      } catch {
+        msg.textContent = "Gagal memproses file.";
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    dlg.querySelector("#kaExportForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pw = val("kaExportPw");
+      if (pw.length < 8) {
+        msg.textContent = "Kata sandi minimal 8 karakter.";
+        return;
+      }
+      if (pw !== val("kaExportPw2")) {
+        msg.textContent = "Ulangan kata sandi tidak sama.";
+        return;
+      }
+      void run(e.currentTarget, () => api.exportTransfer(pw));
+    });
+    dlg.querySelector("#kaImportForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pw = val("kaImportPw");
+      if (!pw) {
+        msg.textContent = "Isi kata sandi file dulu.";
+        return;
+      }
+      void run(e.currentTarget, () => api.importTransfer(pw));
+    });
+    dlg.querySelector("#kaCloseBtn")?.addEventListener("click", () => forceCloseDrawer());
+    dlg.querySelector("#kaTransferDone")?.addEventListener("click", () => forceCloseDrawer());
 
     if (!dlg.open) dlg.showModal();
   }

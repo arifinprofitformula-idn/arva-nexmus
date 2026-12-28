@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.25",
+  "latest": "1.0.27",
   "announcement": {
     "active": true,
     "id": "ann-2026-12-27",
@@ -17,6 +17,45 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.27",
+      "releaseDate": "2026-12-28",
+      "title": "Pindah Perangkat Aman & Pendaftaran Lebih Jelas",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.27.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.27.exe",
+      "sha256": "ba2b3b54bad17e976d43042c49340cd34d08a5fb9e6a1ff3e46b66c5e655ddd8",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.27-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.27-portable.exe",
+      "portableSha256": "52fd7fb2a39859316521f3026ee1972397b6d191b967a85de246e633133fdd93",
+      "changes": [
+        "Baru: pindah perangkat lewat satu file terenkripsi berkata sandi (Kelola Akun, tombol titik tiga, Pindah perangkat). Akun yang diimpor perlu Pulihkan Login di perangkat baru",
+        "Baru: tombol Ambil Kode dari Inbox di wizard pendaftaran (perlu pengaturan IMAP)",
+        "Baru: layar Masuk Daftar Tunggu agar akun yang belum diterima tidak dikira berhasil",
+        "Perbaikan: akun baru kembali menampilkan tombol Masuk / Daftar, dan jendela verifikasi langsung terbuka setelah akun ditambahkan (VPS harus terhubung)",
+        "Perbaikan: perangkat MuMu Player yang sudah menyala kini terdeteksi otomatis",
+        "Perbaikan: Buka di Emulator Android tidak lagi dialihkan ke Play Store",
+        "Dihapus: verifikasi usia otomatis dengan kartu virtual Cardly. Verifikasi usia kini diselesaikan sendiri di jendela Muse. Jika pernah menyimpan API key Cardly, cabut kuncinya di dashboard Cardly"
+      ]
+    },
+    {
+      "version": "1.0.26",
+      "releaseDate": "2026-12-27",
+      "title": "Perapihan Card Akun, Menu Aksi Terkelompok & Banner Referral Aktif",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.26.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.26.exe",
+      "sha256": "912c34bd8d811131413d447e7144ec711d08801d065f4862bf40f23422e09345",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.26-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.26-portable.exe",
+      "portableSha256": "dfe89815bb443594bd454271de41a7819aaab47116484df8455485f7d83142c7",
+      "changes": [
+        "Status akun otomatis menjadi Siap pakai jika kode referral atau klaim +1B sudah terdeteksi",
+        "Menu (...) kini terkelompok rapi (Akun & Kuota, Otomasi & Koneksi, Lanjutan, Zona Bahaya) tanpa duplikat tombol Buka di Chrome dan tanpa jargon teknis",
+        "Ikon tengah Card diganti ikon Pengaturan Chrome agar tidak tertukar dengan Buka di Chrome",
+        "Banner Referral atas memprioritaskan kode dengan sisa slot > 0 ref"
+      ]
+    },
     {
       "version": "1.0.25",
       "releaseDate": "2026-12-27",

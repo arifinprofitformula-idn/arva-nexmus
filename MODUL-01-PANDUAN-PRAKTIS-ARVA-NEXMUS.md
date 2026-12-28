@@ -50,7 +50,7 @@
      - **Kelola Akun:** Daftar semua akun Muse terisolasi.
      - **NexPool:** Ruang chat grup & produksi massal + Media Vault.
      - **Koneksi VPS:** Jalur IP server & pemeriksaan anti-bocor.
-     - **Lisensi & Pengaturan:** Info lisensi, pembaruan aplikasi, Cardly, dan Integrasi Agent AI.
+     - **Lisensi & Pengaturan:** Info lisensi, pembaruan aplikasi, dan Integrasi Agent AI.
 3. **02:30 – 03:00 · Cara Cek Pembaruan Otomatis**
    - *Layar:* **Lisensi & Pengaturan** → tombol **Periksa pembaruan**.
    - *Poin bicara:* Ingatkan member untuk rutin cek pembaruan agar selalu dapat fitur & peningkatan stabilitas terbaru dalam 1 klik.
@@ -90,7 +90,7 @@
    - *Poin bicara:* Isi nama akun (mis. `Muse 01`), email (disarankan Gmail), pilih avatar, dan tunjukkan mode tampilan **Daftar vs Kartu** serta fitur **Sematkan (Pin)** untuk akun prioritas.
 2. **01:15 – 02:45 · Masuk / Daftar Akun Muse via Wizard**
    - *Layar:* Klik aksi masuk/daftar pada akun baru.
-   - *Poin bicara:* Tunjukkan proses guided wizard (masukkan email, kode OTP, identitas) hingga status akun berubah menjadi **Siap Pakai**. *(Singgung singkat fitur Cardly.digital di Pengaturan bila diperlukan saat verifikasi kartu virtual).*
+   - *Poin bicara:* Tunjukkan proses guided wizard (masukkan email, kode OTP, identitas) hingga status akun berubah menjadi **Siap Pakai**. *(Jika Meta meminta verifikasi usia, selesaikan sendiri di jendela Muse.)*
 3. **02:45 – 03:45 · Membuka Banyak Akun Bersamaan**
    - *Layar:* Buka 2–3 jendela akun Muse sekaligus berdampingan.
    - *Poin bicara:* Tunjukkan bahwa setiap akun memiliki cookie, login, dan riwayat percakapan yang 100% terpisah.

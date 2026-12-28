@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   getAccountTotpCode: (accountId) => ipcRenderer.invoke("accounts:getTotpCode", accountId),
   listAccountBackups: () => ipcRenderer.invoke("accounts:listBackups"),
   restoreAccountBackup: (fileName) => ipcRenderer.invoke("accounts:restoreBackup", fileName),
+  exportTransfer: (password) => ipcRenderer.invoke("transfer:export", password),
+  importTransfer: (password) => ipcRenderer.invoke("transfer:import", password),
   getAnnouncement: () => ipcRenderer.invoke("app:getAnnouncement"),
   emulator: {
     status: () => ipcRenderer.invoke("emulator:status"),
@@ -98,7 +100,6 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     submitOtp: (payload) => ipcRenderer.invoke("signupWizard:submitOtp", payload),
     submitIdentity: (payload) => ipcRenderer.invoke("signupWizard:submitIdentity", payload),
     chooseMetaAccount: (payload) => ipcRenderer.invoke("signupWizard:chooseMetaAccount", payload),
-    verifyAgeWithCardly: (payload) => ipcRenderer.invoke("signupWizard:verifyAgeWithCardly", payload),
     dismissError: (accountId) => ipcRenderer.invoke("signupWizard:dismissError", accountId),
     toggleBrowser: (payload) => ipcRenderer.invoke("signupWizard:toggleBrowser", payload),
     cancel: (accountId) => ipcRenderer.invoke("signupWizard:cancel", accountId),
@@ -110,13 +111,6 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
     },
   },
 
-  // Cardly.digital Virtual Card Integration APIs (Encrypted Locally)
-  cardly: {
-    getConfig: () => ipcRenderer.invoke("cardly:getConfig"),
-    saveConfig: (payload) => ipcRenderer.invoke("cardly:saveConfig", payload),
-    clearKey: () => ipcRenderer.invoke("cardly:clearKey"),
-    testAndBalance: (payload) => ipcRenderer.invoke("cardly:testAndBalance", payload || {}),
-  },
 
   // Local MCP & REST API Bridge (127.0.0.1, OFF by default)
   localApi: {

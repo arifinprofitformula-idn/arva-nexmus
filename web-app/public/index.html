@@ -775,14 +775,16 @@
               <div class="card-header" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px;">
                 <div>
                   <h2>Cadangan Lisensi &amp; Data Aplikasi Desktop</h2>
-                  <p class="card-desc">Simpan salinan kunci lisensi Anda atau pelajari cara memulihkan backup otomatis 5 versi di aplikasi Arva Nexmus Desktop.</p>
+                  <p class="card-desc">Simpan salinan kunci lisensi Anda pelajari cara memulihkan backup otomatis 5 versi, dan cara pindah perangkat.</p>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm" id="btnExportMemberLicenseBackup">Unduh Salinan Lisensi (.txt)</button>
               </div>
               <ol class="step-list" style="margin-top:8px;">
                 <li><strong>Backup otomatis di Desktop:</strong> Aplikasi Arva Nexmus Desktop otomatis menyimpan hingga 5 versi cadangan daftar akun setiap kali ada perubahan.</li>
                 <li><strong>Cara memulihkan di Desktop:</strong> Buka aplikasi Arva Nexmus → menu <strong>Kelola Akun</strong> → tombol <strong>⋯</strong> di kanan atas → pilih <strong>Cadangan otomatis (Backup)</strong>.</li>
-                <li><strong>Pindah PC / Laptop baru:</strong> Salin folder <code>%APPDATA%\Arva-Nexmus-data</code> (versi Installer) atau folder <code>Arva-Nexmus-data</code> di sebelah file portable ke perangkat baru.</li>
+                <li><strong>Pindah PC / Laptop baru (versi 1.0.27 ke atas):</strong> di perangkat lama, buka menu <strong>Kelola Akun</strong> → tombol <strong>⋯</strong> → <strong>Pindah perangkat (Ekspor / Impor)</strong>, buat kata sandi (minimal 8 karakter), lalu klik <strong>Ekspor ke File</strong>.</li>
+                <li><strong>Di perangkat baru:</strong> pasang Arva Nexmus dan aktifkan lisensi (lepas dulu di perangkat lama bila kuota penuh), buka menu yang sama, isi kata sandi file, lalu klik <strong>Pilih File &amp; Impor</strong>. Koneksi VPS harus terputus saat mengimpor.</li>
+                <li><strong>Setelah impor:</strong> jalankan <strong>Pulihkan Login Otomatis</strong> untuk tiap akun. Sesi login Chrome, lisensi, dan Media Vault tidak ikut di file. Lupa kata sandi berarti file tidak bisa dibuka, dan file tersebut jangan dibagikan.</li>
               </ol>
             </article>
             <div class="two-col-grid">

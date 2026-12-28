@@ -45,8 +45,18 @@ function runAdb(args, timeoutMs = 8000) {
   });
 }
 
+// MuMu tidak otomatis muncul di `adb devices`; port: instance 0-2 (MuMu 12) dan versi lama.
+const MUMU_PORTS = [16384, 16416, 16448, 7555];
+
+async function listDevicesConnectingMumu() {
+  const first = await runAdb(["devices", "-l"], 6000);
+  if (!first.ok || /^\S+\s+device\b/m.test(first.stdout)) return first;
+  await Promise.all(MUMU_PORTS.map((port) => runAdb(["connect", `127.0.0.1:${port}`], 4000)));
+  return runAdb(["devices", "-l"], 6000);
+}
+
 async function listOnlineEmulators() {
-  const res = await runAdb(["devices", "-l"], 6000);
+  const res = await listDevicesConnectingMumu();
   if (!res.ok) {
     return {
       ok: false,
@@ -97,9 +107,11 @@ async function openSignupOnSingleEmulator(targetUrl = "https://muse.ai/join", pr
       message: "Tidak ada emulator Android aktif. Nyalakan 1 emulator (AVD / MuMu) dulu, lalu coba lagi.",
     };
   }
-  const safeUrl = /^https:\/\//i.test(String(targetUrl || "").trim())
+  const requested = /^https:\/\//i.test(String(targetUrl || "").trim())
     ? String(targetUrl).trim()
-    : "https://muse.ai/join";
+    : "https://muse.ai/";
+  // Di HP, muse.ai/join selalu dialihkan ke Play Store; halaman utama menampilkan form daftar web.
+  const safeUrl = requested.replace(/^https:\/\/(?:www\.)?muse\.ai\/join\/?(?=$|\?|#)/i, "https://muse.ai/");
   const openRes = await runAdb(
     ["-s", dev.serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safeUrl],
     10000

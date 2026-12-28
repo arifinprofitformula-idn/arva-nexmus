@@ -349,7 +349,31 @@ function getActiveProfileId() {
   return loadConfig().activeVpsProfileId;
 }
 
+/** Tambah profil VPS dari berkas pindah perangkat tanpa menimpa yang ada. */
+function importProfiles(source) {
+  const cfg = loadConfig();
+  const known = new Set(cfg.vpsProfiles.map((p) => p.id));
+  const added = (Array.isArray(source?.vpsProfiles) ? source.vpsProfiles : [])
+    .filter((p) => p?.id && !known.has(p.id))
+    .map((p) => ({ ...defaultVpsEntry(p.name || "Profil"), ...pick(p, VPS_KEYS), id: String(p.id) }));
+  if (!added.length) return 0;
+
+  // Perangkat baru hanya punya profil kosong bawaan: ganti dengan profil lama.
+  const fresh = !cfg.vpsProfiles.some((p) => String(p.vpsIp || "").trim());
+  if (fresh) {
+    Object.assign(cfg, pick(source, GLOBAL_KEYS));
+    cfg.vpsProfiles = added;
+    const wanted = added.find((p) => p.id === source.activeVpsProfileId);
+    cfg.activeVpsProfileId = (wanted || added[0]).id;
+  } else {
+    cfg.vpsProfiles.push(...added);
+  }
+  writeConfigFile(cfg);
+  return added.length;
+}
+
 module.exports = {
+  importProfiles,
   loadMergedProfile,
   saveMergedProfile,
   listProfiles,

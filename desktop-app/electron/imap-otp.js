@@ -277,4 +277,17 @@ async function fetchRecentOtps({ emailFilter = "", limit = 12 } = {}) {
   }
 }
 
-module.exports = { getSafeConfig, saveConfig, fetchRecentOtps, PRESETS };
+/** Hanya untuk berkas pindah perangkat terenkripsi (memuat password). */
+function exportConfig() {
+  return loadConfigRaw();
+}
+
+/** Terapkan hanya bila IMAP di perangkat ini belum diatur. */
+function importConfig(source) {
+  const cur = loadConfigRaw();
+  if (cur.host || cur.user || !source?.host) return false;
+  saveConfig(source);
+  return true;
+}
+
+module.exports = { exportConfig, importConfig, getSafeConfig, saveConfig, fetchRecentOtps, PRESETS };

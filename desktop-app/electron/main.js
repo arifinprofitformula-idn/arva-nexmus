@@ -79,10 +79,10 @@ const accounts = require("./accounts-store");
 const museWindow = require("./muse-window");
 const chromeLauncher = require("./chrome-launcher");
 const totpHelper = require("./totp-helper");
+const accountTransfer = require("./account-transfer");
 const adbEmulator = require("./adb-emulator");
 const imapOtp = require("./imap-otp");
 const signupWizard = require("./muse-signup-wizard");
-const cardly = require("./cardly-client");
 const localApiServer = require("./local-api-server");
 const musepoolStore = require("./musepool-store");
 const musepoolEngine = require("./musepool-engine");
@@ -848,6 +848,47 @@ ipcMain.handle("accounts:getTotpCode", (_e, accountId) => {
   return totpHelper.generateTotp(acc.totpSecret);
 });
 
+ipcMain.handle("transfer:export", async (_e, password) => {
+  try {
+    const content = accountTransfer.encrypt(accountTransfer.buildPayload(), password);
+    const pick = await dialog.showSaveDialog(mainWindow, {
+      title: "Simpan File Pindah Perangkat",
+      defaultPath: path.join(app.getPath("documents"), `arva-nexmus-pindah-${new Date().toISOString().slice(0, 10)}.nexmus`),
+      filters: [{ name: "Ekspor Arva Nexmus", extensions: ["nexmus"] }],
+    });
+    if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(pick.filePath, content, { encoding: "utf8", mode: 0o600 });
+    return { ok: true, message: `File terenkripsi disimpan: ${path.basename(pick.filePath)}` };
+  } catch (e) {
+    return { ok: false, message: e.message };
+  }
+});
+
+ipcMain.handle("transfer:import", async (_e, password) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  if (proxy.isConnected()) return { ok: false, message: "Putuskan koneksi VPS dulu sebelum impor." };
+  try {
+    const pick = await dialog.showOpenDialog(mainWindow, {
+      title: "Pilih File Pindah Perangkat",
+      properties: ["openFile"],
+      filters: [{ name: "Ekspor Arva Nexmus", extensions: ["nexmus"] }],
+    });
+    if (pick.canceled || !pick.filePaths?.[0]) return { ok: false, canceled: true };
+    const file = pick.filePaths[0];
+    if (fs.statSync(file).size > accountTransfer.MAX_FILE_BYTES) return { ok: false, message: "Berkas terlalu besar." };
+    const res = accountTransfer.applyPayload(accountTransfer.decrypt(fs.readFileSync(file, "utf8"), password));
+    broadcastAccountsChanged({ restored: true });
+    const parts = [`${res.added} akun ditambahkan`];
+    if (res.skipped) parts.push(`${res.skipped} dilewati`);
+    if (res.vpsAdded) parts.push(`${res.vpsAdded} profil VPS`);
+    if (res.imapApplied) parts.push("pengaturan IMAP");
+    return { ok: true, ...res, message: `Impor selesai: ${parts.join(", ")}.` };
+  } catch (e) {
+    return { ok: false, message: e.message };
+  }
+});
+
 ipcMain.handle("accounts:listBackups", () => {
   return { ok: true, backups: accounts.listBackups() };
 });
@@ -1374,31 +1415,8 @@ ipcMain.handle("signupWizard:submitEmail", async (_e, payload) => signupWizard.s
 ipcMain.handle("signupWizard:submitOtp", async (_e, payload) => signupWizard.submitOtp(payload || {}));
 ipcMain.handle("signupWizard:submitIdentity", async (_e, payload) => signupWizard.submitIdentity(payload || {}));
 ipcMain.handle("signupWizard:chooseMetaAccount", async (_e, payload) => signupWizard.chooseMetaAccount(payload || {}));
-ipcMain.handle("signupWizard:verifyAgeWithCardly", async (_e, payload) => signupWizard.verifyAgeWithCardly(payload || {}));
 ipcMain.handle("signupWizard:dismissError", async (_e, accountId) => signupWizard.dismissError(accountId));
 
-ipcMain.handle("cardly:getConfig", () => cardly.getPublicConfig());
-ipcMain.handle("cardly:saveConfig", (_e, payload) => cardly.saveConfig(payload || {}));
-ipcMain.handle("cardly:clearKey", () => cardly.clearApiKey());
-
-// ==================== LOCAL MCP & REST API BRIDGE ====================
-ipcMain.handle("localApi:getConfig", () => localApiServer.getPublicConfig());
-ipcMain.handle("localApi:saveConfig", (_e, payload) => localApiServer.saveConfig(payload || {}));
-ipcMain.handle("localApi:revealKey", () => localApiServer.revealApiKey());
-ipcMain.handle("localApi:installToAgent", (_e, agentId) => localApiServer.installToAgent(agentId));
-ipcMain.handle("cardly:testAndBalance", async (_e, payload) => {
-  const overrideKey = String(payload?.apiKey || "").trim();
-  const bal = await cardly.getBalance(overrideKey);
-  if (!bal.ok) return bal;
-  const cards = await cardly.listActiveCards(overrideKey);
-  return {
-    ok: true,
-    balance: bal.balance,
-    currency: bal.currency,
-    cardPrice: bal.cardPrice,
-    activeCards: cards.ok ? cards.items : [],
-  };
-});
 ipcMain.handle("signupWizard:toggleBrowser", async (_e, payload) => signupWizard.toggleBrowser(payload || {}));
 ipcMain.handle("signupWizard:cancel", async (_e, accountId) => signupWizard.cancelWizard(accountId));
 

@@ -159,4 +159,25 @@ function deleteAccount(id) {
   return removed;
 }
 
-module.exports = { listAccounts, createAccount, updateAccount, deleteAccount, listBackups, restoreBackup };
+/** Tambah akun dari berkas pindah perangkat; id yang sudah ada dilewati. */
+function importAccounts(list) {
+  const mem = getMem();
+  const known = new Set(mem.map((a) => a.id));
+  const addedIds = [];
+  let skipped = 0;
+  for (const item of Array.isArray(list) ? list : []) {
+    // id dipakai sebagai nama folder profil, jadi karakternya dibatasi.
+    const id = String(item?.id || "");
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id) || known.has(id)) {
+      skipped += 1;
+      continue;
+    }
+    known.add(id);
+    mem.push({ ...item, id, partition: `persist:muse-${id}` });
+    addedIds.push(id);
+  }
+  if (addedIds.length) saveDisk(mem);
+  return { addedIds, skipped };
+}
+
+module.exports = { importAccounts, listAccounts, createAccount, updateAccount, deleteAccount, listBackups, restoreBackup };

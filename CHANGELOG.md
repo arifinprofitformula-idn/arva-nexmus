@@ -5,6 +5,34 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 
 ---
 
+## [1.0.27] — 2026-12-28
+
+### Pindah Perangkat Aman & Pendaftaran Lebih Jelas
+- Baru: pindah perangkat lewat satu file terenkripsi berkata sandi (Kelola Akun, tombol titik tiga, Pindah perangkat). Akun yang diimpor perlu Pulihkan Login di perangkat baru
+- Baru: tombol Ambil Kode dari Inbox di wizard pendaftaran (perlu pengaturan IMAP)
+- Baru: layar Masuk Daftar Tunggu agar akun yang belum diterima tidak dikira berhasil
+- Perbaikan: akun baru kembali menampilkan tombol Masuk / Daftar, dan jendela verifikasi langsung terbuka setelah akun ditambahkan (VPS harus terhubung)
+- Perbaikan: perangkat MuMu Player yang sudah menyala kini terdeteksi otomatis
+- Perbaikan: Buka di Emulator Android tidak lagi dialihkan ke Play Store
+- Dihapus: verifikasi usia otomatis dengan kartu virtual Cardly. Verifikasi usia kini diselesaikan sendiri di jendela Muse. Jika pernah menyimpan API key Cardly, cabut kuncinya di dashboard Cardly
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.27.exe`
+- **SHA-256 Installer:** `ba2b3b54bad17e976d43042c49340cd34d08a5fb9e6a1ff3e46b66c5e655ddd8`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.27-portable.exe`
+- **SHA-256 Portable:** `52fd7fb2a39859316521f3026ee1972397b6d191b967a85de246e633133fdd93`
+
+## [1.0.26] — 2026-12-27
+
+### Perapihan Card Akun, Menu Aksi Terkelompok & Banner Referral Aktif
+- Status akun otomatis menjadi Siap pakai jika kode referral atau klaim +1B sudah terdeteksi
+- Menu (...) kini terkelompok rapi (Akun & Kuota, Otomasi & Koneksi, Lanjutan, Zona Bahaya) tanpa duplikat tombol Buka di Chrome dan tanpa jargon teknis
+- Ikon tengah Card diganti ikon Pengaturan Chrome agar tidak tertukar dengan Buka di Chrome
+- Banner Referral atas memprioritaskan kode dengan sisa slot > 0 ref
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.26.exe`
+- **SHA-256 Installer:** `912c34bd8d811131413d447e7144ec711d08801d065f4862bf40f23422e09345`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.26-portable.exe`
+- **SHA-256 Portable:** `dfe89815bb443594bd454271de41a7819aaab47116484df8455485f7d83142c7`
 ## [1.0.25] — 2026-12-27
 
 ### Priority-1 Restore Login (PW+2FA) & Batch Redeem +1B Token
