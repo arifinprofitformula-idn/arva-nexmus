@@ -46,9 +46,9 @@
       otp: "",
       firstName: "",
       lastName: "",
-      month: "September",
-      day: "12",
-      year: "1995",
+      month: "",
+      day: "",
+      year: "",
     },
   };
 
@@ -136,13 +136,16 @@
           <div class="sw-field" style="margin-bottom:16px;">
             <label>Tanggal Lahir</label>
             <div class="sw-row-3">
-              <select id="swMonth" class="sw-select">
+              <select id="swMonth" class="sw-select" required>
+                <option value="">Bulan</option>
                 ${MONTHS.map(([val, lbl]) => `<option value="${val}" ${wz.draft.month === val ? "selected" : ""}>${lbl}</option>`).join("")}
               </select>
-              <select id="swDay" class="sw-select">
+              <select id="swDay" class="sw-select" required>
+                <option value="">Tanggal</option>
                 ${days.map((d) => `<option value="${d}" ${String(wz.draft.day) === String(d) ? "selected" : ""}>${d}</option>`).join("")}
               </select>
-              <select id="swYear" class="sw-select">
+              <select id="swYear" class="sw-select" required>
+                <option value="">Tahun</option>
                 ${years.map((y) => `<option value="${y}" ${String(wz.draft.year) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
               </select>
             </div>
@@ -183,7 +186,7 @@
             <label for="swOtpInp">Kode Verifikasi 6 Digit</label>
             <input id="swOtpInp" class="sw-input sw-otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" value="${esc(wz.draft.otp)}" required autofocus />
           </div>
-          ${wz.otpNote ? `<p class="sw-desc" role="status" style="margin-bottom:12px;">${esc(wz.otpNote)}</p>` : ""}
+          <p class="sw-desc" id="swOtpNote" role="status" style="margin-bottom:12px;">${esc(wz.otpNote || "")}</p>
           <div class="sw-actions">
             <button type="button" class="sw-btn sw-btn-secondary" data-sw-close>Batal</button>
             <button type="button" class="sw-btn sw-btn-secondary" id="swFetchOtpBtn" ${wz.busy ? "disabled" : ""}>Ambil Kode dari Inbox</button>
@@ -215,13 +218,16 @@
           <div class="sw-field" style="margin-bottom:16px;">
             <label>Tanggal Lahir</label>
             <div class="sw-row-3">
-              <select id="swMonth" class="sw-select">
+              <select id="swMonth" class="sw-select" required>
+                <option value="">Bulan</option>
                 ${MONTHS.map(([val, lbl]) => `<option value="${val}" ${wz.draft.month === val ? "selected" : ""}>${lbl}</option>`).join("")}
               </select>
-              <select id="swDay" class="sw-select">
+              <select id="swDay" class="sw-select" required>
+                <option value="">Tanggal</option>
                 ${days.map((d) => `<option value="${d}" ${String(wz.draft.day) === String(d) ? "selected" : ""}>${d}</option>`).join("")}
               </select>
-              <select id="swYear" class="sw-select">
+              <select id="swYear" class="sw-select" required>
+                <option value="">Tahun</option>
                 ${years.map((y) => `<option value="${y}" ${String(wz.draft.year) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
               </select>
             </div>
@@ -318,6 +324,52 @@
     bindWizardEvents(dlg);
   }
 
+  // Tanpa render ulang, agar ketikan pengguna tidak tertimpa.
+  function showOtpNote(text) {
+    wz.otpNote = text;
+    const el = $("swOtpNote");
+    if (el) el.textContent = text;
+  }
+
+  // Hanya mengisi kolom; pengguna tetap menekan Verifikasi sendiri.
+  async function fillOtpFromInbox(attempts) {
+    const session = wz.startedAt;
+    const email = String(wz.draft.email || "").trim();
+    if (wz.reading || !api.imapOtp?.fetchOtps) return;
+    if (!email) return showOtpNote("Email akun belum diketahui. Ketik kode secara manual.");
+    wz.reading = true;
+    const typed = wz.draft.otp;
+    const stale = () => wz.startedAt !== session || wz.step !== "otp" || wz.draft.otp !== typed;
+    for (let i = 0; i < attempts && !stale(); i += 1) {
+      showOtpNote("Membaca inbox…");
+      const res = await api.imapOtp.fetchOtps({ emailFilter: email, limit: 6 }).catch(() => null);
+      if (stale()) break;
+      const hit = (res?.items || []).find(
+        (m) => /^\d{6}$/.test(String(m?.otpCode || "")) && !(Date.parse(m.date) < session - 120000)
+      );
+      if (hit) {
+        wz.draft.otp = String(hit.otpCode);
+        const input = $("swOtpInp");
+        if (input) input.value = wz.draft.otp;
+        showOtpNote("Kode terbaru sudah diisi. Periksa, lalu klik Verifikasi Kode.");
+        break;
+      }
+      if (!res?.ok) {
+        showOtpNote(res?.message || "Gagal membaca inbox. Atur IMAP di menu Inbox OTP Email.");
+        break;
+      }
+      showOtpNote(i < attempts - 1 ? "Belum ada kode baru, memeriksa lagi…" : "Belum ada kode baru. Tunggu sebentar lalu coba lagi.");
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 4000));
+    }
+    wz.reading = false;
+  }
+
+  async function autoFillOtp() {
+    const r = await api.imapOtp?.getConfig?.().catch(() => null);
+    const c = r?.config;
+    if (c?.host && c?.user && c?.hasPassword) await fillOtpFromInbox(8);
+  }
+
   function closeWizard() {
     const dlg = $("signupWizardModal");
     if (wz.accountId && wz.step !== "ready") {
@@ -392,29 +444,10 @@
       }
     });
 
-    // Hanya mengisi kolom; pengguna tetap menekan Verifikasi sendiri.
-    dlg.querySelector("#swFetchOtpBtn")?.addEventListener("click", async () => {
-      const email = String(wz.draft.email || "").trim();
-      if (wz.busy || !api.imapOtp?.fetchOtps) return;
-      wz.busy = true;
-      wz.otpNote = "Membaca inbox…";
-      renderWizard();
-      const res = email ? await api.imapOtp.fetchOtps({ emailFilter: email, limit: 6 }).catch(() => null) : null;
-      const since = wz.startedAt - 120000;
-      const hit = (res?.items || []).find((m) => /^\d{6}$/.test(String(m?.code || "")) && !(Date.parse(m.date) < since));
-      wz.busy = false;
-      if (hit) {
-        wz.draft.otp = String(hit.code);
-        wz.otpNote = "Kode terbaru sudah diisi. Periksa, lalu klik Verifikasi Kode.";
-      } else {
-        wz.otpNote = !email
-          ? "Email akun belum diketahui. Ketik kode secara manual."
-          : res?.ok
-            ? "Belum ada kode baru. Tunggu sebentar lalu coba lagi."
-            : res?.message || "Gagal membaca inbox. Atur IMAP di menu Inbox OTP Email.";
-      }
-      renderWizard();
+    dlg.querySelector("#swOtpInp")?.addEventListener("input", (e) => {
+      wz.draft.otp = e.target.value;
     });
+    dlg.querySelector("#swFetchOtpBtn")?.addEventListener("click", () => void fillOtpFromInbox(1));
 
     dlg.querySelector("#swMetaContinueBtn")?.addEventListener("click", async () => {
       if (wz.busy) return;
@@ -445,9 +478,9 @@
     dlg.querySelector("#swFormBirthday")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (wz.busy) return;
-      wz.draft.month = $("swMonth")?.value || "September";
-      wz.draft.day = $("swDay")?.value || "12";
-      wz.draft.year = $("swYear")?.value || "1995";
+      wz.draft.month = $("swMonth")?.value || "";
+      wz.draft.day = $("swDay")?.value || "";
+      wz.draft.year = $("swYear")?.value || "";
       wz.busy = true;
       wz.inlineError = "";
       renderWizard();
@@ -470,9 +503,9 @@
       if (wz.busy) return;
       wz.draft.firstName = ($("swFirstName")?.value || "").trim();
       wz.draft.lastName = ($("swLastName")?.value || "").trim();
-      wz.draft.month = $("swMonth")?.value || "September";
-      wz.draft.day = $("swDay")?.value || "12";
-      wz.draft.year = $("swYear")?.value || "1995";
+      wz.draft.month = $("swMonth")?.value || "";
+      wz.draft.day = $("swDay")?.value || "";
+      wz.draft.year = $("swYear")?.value || "";
       wz.busy = true;
       wz.inlineError = "";
       renderWizard();
@@ -506,15 +539,17 @@
     wz.browserVisible = false;
     wz.busy = false;
     wz.otpNote = "";
+    wz.autoOtpRan = false;
+    wz.reading = false;
     wz.startedAt = Date.now();
     wz.draft = {
       email: account.email || "",
       otp: "",
       firstName: "",
       lastName: "",
-      month: "September",
-      day: "12",
-      year: "1995",
+      month: "",
+      day: "",
+      year: "",
     };
 
     if (!dlg.open) dlg.showModal();
@@ -553,6 +588,11 @@
         if (payload.email && !wz.draft.email) wz.draft.email = payload.email;
         if (prevStep !== wz.step) wz.busy = false;
         renderWizard();
+        // Sekali per sesi: kode yang ditolak tidak diisi ulang otomatis.
+        if (wz.step === "otp" && !wz.autoOtpRan) {
+          wz.autoOtpRan = true;
+          void autoFillOtp();
+        }
       });
     }
   }

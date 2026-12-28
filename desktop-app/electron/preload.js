@@ -66,6 +66,12 @@ contextBridge.exposeInMainWorld("arvaDesktop", {
   resetMuseSession: (accountId) => ipcRenderer.invoke("muse:resetSession", accountId),
 
   // Chrome Launcher (profil Chrome terkunci per akun)
+  emailChange: {
+    start: (id, newEmail) => ipcRenderer.invoke("emailChange:start", id, newEmail),
+    removeOld: (id) => ipcRenderer.invoke("emailChange:removeOld", id),
+    finish: (id) => ipcRenderer.invoke("emailChange:finish", id),
+    cancel: (id) => ipcRenderer.invoke("emailChange:cancel", id),
+  },
   chrome: {
     open: (id) => ipcRenderer.invoke("chrome:open", id),
     focus: (id) => ipcRenderer.invoke("chrome:focus", id),

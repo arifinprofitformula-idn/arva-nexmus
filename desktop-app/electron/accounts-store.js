@@ -146,6 +146,7 @@ function updateAccount(id, patch) {
   const idx = mem.findIndex((a) => a.id === id);
   if (idx === -1) return null;
   mem[idx] = { ...mem[idx], ...patch, updatedAt: new Date().toISOString() };
+  if (patch?.status === "ready") mem[idx].needsRelogin = false;
   saveDisk(mem);
   return mem[idx];
 }

@@ -82,6 +82,7 @@ const totpHelper = require("./totp-helper");
 const accountTransfer = require("./account-transfer");
 const adbEmulator = require("./adb-emulator");
 const imapOtp = require("./imap-otp");
+const emailChange = require("./email-change");
 const signupWizard = require("./muse-signup-wizard");
 const localApiServer = require("./local-api-server");
 const musepoolStore = require("./musepool-store");
@@ -1443,6 +1444,58 @@ ipcMain.handle("muse:resetSession", async (_e, accountId) => {
   });
   broadcastAccountsChanged({ accountId, status: "draft" });
   return { ok: true, message: `Session & cookie "${account.label}" dibersihkan. Status akun direset ke Draft.` };
+});
+
+// ==================== GANTI EMAIL AKUN ====================
+const META_HOSTS = /(^|\.)(meta\.com|meta\.ai|facebook\.com|muse\.ai)$/i;
+const findAccount = (id) => accounts.listAccounts().find((a) => a.id === id);
+
+ipcMain.handle("emailChange:start", chromeSafe(async (accountId, newEmail) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = findAccount(accountId);
+  if (!acc) return { ok: false, message: "Akun tidak ditemukan." };
+  const problem = emailChange.validateNewEmail(acc, newEmail, accounts.listAccounts());
+  if (problem) return { ok: false, message: problem };
+  const opened = await openChromeForAccount(accountId);
+  if (!opened?.ok) return opened;
+  accounts.updateAccount(accountId, { pendingEmail: String(newEmail).trim().toLowerCase() });
+  broadcastAccountsChanged({ accountId });
+  return { ok: true, message: "Chrome akun dibuka. Tambahkan email baru di Akun Meta." };
+}));
+
+ipcMain.handle("emailChange:removeOld", chromeSafe(async (accountId) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = findAccount(accountId);
+  if (!acc?.pendingEmail) return { ok: false, message: "Belum ada penggantian email yang berjalan." };
+  return emailChange.removeOldEmail({
+    oldEmail: acc.email,
+    newEmail: acc.pendingEmail,
+    evaluate: (js) => chromeLauncher.evalInTab(accountId, META_HOSTS, js),
+  });
+}));
+
+ipcMain.handle("emailChange:finish", async (_e, accountId) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
+  const acc = findAccount(accountId);
+  if (!acc?.pendingEmail) return { ok: false, message: "Belum ada penggantian email yang berjalan." };
+  // Sesi browser bawaan dibersihkan agar login ulang memakai email baru.
+  // Profil Chrome sengaja dipertahankan sebagai jalan pulih bila login baru gagal.
+  museWindow.closeMuseForAccount(accountId, 0);
+  const ses = session.fromPartition(museWindow.partitionForAccount(acc));
+  await ses.clearStorageData();
+  await ses.clearCache();
+  accounts.updateAccount(accountId, emailChange.finishPatch(acc));
+  broadcastAccountsChanged({ accountId, status: "draft" });
+  return { ok: true, message: "Email akun diperbarui. Silakan masuk ulang." };
+});
+
+ipcMain.handle("emailChange:cancel", (_e, accountId) => {
+  accounts.updateAccount(accountId, { pendingEmail: "" });
+  broadcastAccountsChanged({ accountId });
+  return { ok: true };
 });
 
 // ==================== MUSEPOOL ORCHESTRATOR & MEDIA VAULT IPCs ====================

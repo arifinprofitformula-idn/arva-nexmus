@@ -269,7 +269,7 @@ async function restoreAccountLogin(
 
   // ==================== PRIORITAS 2: FALLBACK IMAP OTP ====================
   const imapCfg = imapOtp.getSafeConfig();
-  if (!email || !imapCfg?.configured) {
+  if (!email || !(imapCfg?.host && imapCfg?.user && imapCfg?.hasPassword)) {
     return {
       ok: false,
       stage: "manual",
@@ -302,12 +302,12 @@ async function restoreAccountLogin(
     const fetched = await imapOtp.fetchRecentOtps({ emailFilter: email, limit: 6 });
     const list = Array.isArray(fetched?.items) ? fetched.items : [];
     const fresh = list.find((item) => {
-      if (!item?.code) return false;
+      if (!item?.otpCode) return false;
       const t = Date.parse(item.date || "");
       return !Number.isFinite(t) || t >= reqStartMs;
     });
     if (fresh) {
-      matchedOtp = fresh.code;
+      matchedOtp = fresh.otpCode;
       break;
     }
   }

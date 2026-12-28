@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.27",
+  "latest": "1.0.28",
   "announcement": {
     "active": true,
     "id": "ann-2026-12-27",
@@ -17,6 +17,26 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.28",
+      "releaseDate": "2026-12-28",
+      "title": "Ganti Email Akun & OTP Terisi Otomatis",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.28.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.28.exe",
+      "sha256": "64c71be0f54116a2ed58fcb390fcf5c647b7a4d5611e2a22fecfcc98f9427a99",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.28-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.28-portable.exe",
+      "portableSha256": "0c609c54938700bb11d9e9ebfaa5c1e188cfb552f5679e5469ab879f230498a3",
+      "changes": [
+        "Menu akun baru Ganti Email: panduan menambah email baru di Akun Meta, lalu masuk ulang",
+        "profil langsung memakai email baru",
+        "Hapus email lama otomatis (uji coba): berhenti jika halaman tidak dikenali, lalu selesaikan manual",
+        "Kode OTP dari inbox IMAP kini terisi otomatis saat daftar atau masuk",
+        "Perbaikan: tombol Ambil Kode dari Inbox dan cadangan OTP email saat Pulihkan Login sebelumnya tidak berfungsi",
+        "Tanggal lahir tidak lagi terisi bawaan dan wajib dipilih"
+      ]
+    },
     {
       "version": "1.0.27",
       "releaseDate": "2026-12-28",

@@ -262,3 +262,18 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 - **File:** `Arva-Nexmus-Android-1.0.0.apk`
 - **SHA-256:** `18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c`
 - **VirusTotal:** https://www.virustotal.com/gui/file/18b9e7d554b5efd745d41d53baac76afa37a379f0c5157d2169b4eae75a9628c/detection
+
+## [1.0.28] — 2026-12-28
+
+### Ganti Email Akun & OTP Terisi Otomatis
+- Menu akun baru Ganti Email: panduan menambah email baru di Akun Meta, lalu masuk ulang
+- profil langsung memakai email baru
+- Hapus email lama otomatis (uji coba): berhenti jika halaman tidak dikenali, lalu selesaikan manual
+- Kode OTP dari inbox IMAP kini terisi otomatis saat daftar atau masuk
+- Perbaikan: tombol Ambil Kode dari Inbox dan cadangan OTP email saat Pulihkan Login sebelumnya tidak berfungsi
+- Tanggal lahir tidak lagi terisi bawaan dan wajib dipilih
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.28.exe`
+- **SHA-256 Installer:** `64c71be0f54116a2ed58fcb390fcf5c647b7a4d5611e2a22fecfcc98f9427a99`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.28-portable.exe`
+- **SHA-256 Portable:** `0c609c54938700bb11d9e9ebfaa5c1e188cfb552f5679e5469ab879f230498a3`

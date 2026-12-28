@@ -487,6 +487,36 @@ async function forceKillOrphan(accountId) {
     : { ok: true, message: "Proses Chrome yang menahan profil ini sudah dihentikan." };
 }
 
+/** Jalankan skrip di tab https yang host-nya cocok (mis. halaman Akun Meta). */
+async function evalInTab(accountId, hostPattern, expression) {
+  const s = sessions.get(accountId);
+  if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
+  let sessionId = "";
+  try {
+    const { targetInfos = [] } = await s.cdp.send("Target.getTargets");
+    const target = targetInfos.filter((t) => {
+      if (t.type !== "page") return false;
+      try {
+        const u = new URL(t.url);
+        return u.protocol === "https:" && hostPattern.test(u.hostname);
+      } catch {
+        return false;
+      }
+    }).pop();
+    if (!target) return { ok: false, message: "Halaman Akun Meta belum terbuka di Chrome akun ini." };
+    const attached = await s.cdp.send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+    sessionId = attached?.sessionId || "";
+    if (!sessionId) return { ok: false, message: "Gagal menyambung ke tab Meta." };
+    const out = await s.cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    if (out?.exceptionDetails) return { ok: false, message: "Gagal membaca halaman Meta." };
+    return { ok: true, value: out?.result?.value ?? null };
+  } catch (e) {
+    return { ok: false, message: `Gagal memeriksa tab Chrome: ${e.message}` };
+  } finally {
+    if (sessionId) s.cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+  }
+}
+
 async function evalInMuseTab(accountId, expression) {
   const s = sessions.get(accountId);
   if (!s) return { ok: false, message: "Chrome akun ini tidak berjalan." };
@@ -572,6 +602,7 @@ module.exports = {
   closeAll,
   arrangeWindows,
   newTab,
+  evalInTab,
   evalInMuseTab,
   deleteProfile,
   forceKillOrphan,
