@@ -9,11 +9,11 @@
     "message": "Gunakan profil Chrome terisolasi + 1 server VPS per akun. Klaim bonus +1B token dalam 48 jam pertama agar tidak hangus!"
   },
   "android": {
-    "version": "1.2.2",
-    "releaseDate": "2026-12-25",
-    "fileName": "Arva-Nexmus-Android-1.2.2.apk",
-    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.2.apk",
-    "sha256": "",
+    "version": "1.2.3",
+    "releaseDate": "2027-01-01",
+    "fileName": "Arva-Nexmus-Android-1.2.3.apk",
+    "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Android-1.2.3.apk",
+    "sha256": "4458eee9fa551e1c8501c0c38e48a1b9ef3c48816e13c80fd60f184c76512db9",
     "virusTotalUrl": ""
   },
   "releases": [
