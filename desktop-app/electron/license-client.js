@@ -31,19 +31,24 @@ function timingSafeHexEqual(a, b) {
   }
 }
 
+/** Batas akun paket gratis ikut ditandatangani; lisensi berbayar memakai format lama. */
+function limitSuffix(license) {
+  return license?.tier === "free" ? `|${license.tier}|${license.maxAccounts}` : "";
+}
+
 function verifyServerProof(license, deviceId, proof, { checkFreshness = true } = {}) {
   if (!proof || !proof.signature || !proof.issuedAt || !license?.key) return false;
   if (checkFreshness) {
     const skewMs = Math.abs(Date.now() - Number(proof.issuedAt));
     if (!Number.isFinite(skewMs) || skewMs > 15 * 60 * 1000) return false;
   }
-  const canonical = `${license.key}|${deviceId}|${license.maxDevices}|${license.expiresAt || ""}|${proof.issuedAt}`;
+  const canonical = `${license.key}|${deviceId}|${license.maxDevices}|${license.expiresAt || ""}|${proof.issuedAt}${limitSuffix(license)}`;
   const expected = computeHmacHex(canonical);
   return timingSafeHexEqual(proof.signature, expected);
 }
 
 function sealLocalRecord(record) {
-  const canonical = `LOCAL|${record.key}|${record.deviceId}|${record.verifiedAt}|${record.license?.maxDevices || 1}|${record.license?.expiresAt || ""}`;
+  const canonical = `LOCAL|${record.key}|${record.deviceId}|${record.verifiedAt}|${record.license?.maxDevices || 1}|${record.license?.expiresAt || ""}${limitSuffix(record.license)}`;
   return computeHmacHex(canonical);
 }
 
@@ -168,6 +173,7 @@ async function activate(licenseKey) {
       deviceId,
       deviceName: os.hostname(),
       platform: process.platform,
+      accountLimitSupported: true,
     });
     if (!data.ok || status >= 400) {
       cachedStatus.activated = false;
@@ -227,6 +233,7 @@ async function verifyOnStartup() {
     const { status, data } = await postJson(`${DEFAULT_SERVER}/api/license/verify`, {
       licenseKey: saved.key,
       deviceId,
+      accountLimitSupported: true,
     });
     if (data.ok && status < 400) {
       if (data.proof && !verifyServerProof(data.license, deviceId, data.proof, { checkFreshness: true })) {
@@ -285,22 +292,38 @@ async function deactivate() {
   return { ok: true, message: "Lisensi dilepas dari perangkat ini.", status: getStatus() };
 }
 
+/** Berlaku juga saat aplikasi dibiarkan menyala melewati tanggal berakhir. */
+function isExpired() {
+  const ts = Date.parse(cachedStatus.license?.expiresAt || "");
+  return Number.isFinite(ts) && Date.now() > ts;
+}
+
 function getStatus() {
   return {
-    activated: Boolean(cachedStatus.activated),
+    activated: isActivated(),
     license: cachedStatus.license,
     deviceId: getDeviceId(),
     deviceName: os.hostname(),
     serverUrl: DEFAULT_SERVER,
-    lastError: cachedStatus.lastError || "",
+    lastError:
+      cachedStatus.activated && isExpired()
+        ? "Masa berlaku lisensi sudah berakhir. Upgrade di Member Area untuk melanjutkan."
+        : cachedStatus.lastError || "",
   };
 }
 
 function isActivated() {
-  return Boolean(cachedStatus.activated);
+  return Boolean(cachedStatus.activated) && !isExpired();
+}
+
+/** Jumlah akun Muse yang boleh dipakai; Infinity untuk lisensi berbayar. */
+function getAccountLimit() {
+  const lic = cachedStatus.license;
+  return lic?.tier === "free" ? Math.max(1, Number(lic.maxAccounts) || 1) : Infinity;
 }
 
 module.exports = {
+  getAccountLimit,
   getDeviceId,
   activate,
   verifyOnStartup,

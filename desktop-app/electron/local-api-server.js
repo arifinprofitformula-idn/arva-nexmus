@@ -176,7 +176,7 @@ function revealApiKey() {
 }
 
 function buildStatusPayload() {
-  const full = musepoolStore.getFullState(accounts.listAccounts());
+  const full = musepoolStore.getFullState(accounts.listUsableAccounts());
   const busySet = new Set(musepoolEngine.getBusyAccountIds());
   const readyAccounts = full.poolAccounts
     .filter((a) => a.status === "ready")
@@ -201,7 +201,7 @@ function buildStatusPayload() {
 }
 
 function buildEmployeesPayload() {
-  const full = musepoolStore.getFullState(accounts.listAccounts());
+  const full = musepoolStore.getFullState(accounts.listUsableAccounts());
   const skillMap = new Map((full.skills || []).map((s) => [s.id, s]));
   return {
     ok: true,

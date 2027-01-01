@@ -35,6 +35,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         store = AppStore(this)
         licenseClient = LicenseClient(this)
 
-        if (!licenseClient.isActivatedLocally()) {
+        if (!licenseClient.isActivatedLocally() || licenseClient.isExpired()) {
             startActivity(Intent(this, ActivationActivity::class.java))
             finish()
             return
@@ -605,18 +606,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateServerModeLabels(isUdp: Boolean, saved: VpsProfile) {
-        binding.tvLabelServerPort.text = if (isUdp) "Port Relay UDP" else "Port SSH"
+        binding.tvLabelServerPort.text = if (isUdp) "Port proxy" else "Port SSH"
         binding.etSshPort.hint = if (isUdp) "Default 10808" else "Default 22"
-        binding.tvLabelServerUser.text = if (isUdp) "Username Relay" else "Username SSH"
+        binding.tvLabelServerUser.text = if (isUdp) "Username proxy" else "Username SSH"
         binding.etSshUser.hint = if (isUdp) "Default arva" else "Default root"
-        binding.tvLabelServerPassword.text = if (isUdp) "Password Relay" else "Password SSH"
+        binding.tvLabelServerPassword.text = if (isUdp) "Password proxy" else "Password SSH"
 
         if (saved.hasSavedPassword(isUdp)) {
             binding.etSshPassword.hint = "Tersimpan · kosongkan jika tidak diubah"
             binding.tvPasswordHelper.text = "Password sudah tersimpan aman. Kosongkan jika tidak ingin mengganti."
             binding.tvPasswordHelper.visibility = View.VISIBLE
         } else {
-            binding.etSshPassword.hint = if (isUdp) "Password relay (opsional)" else "Masukkan password SSH"
+            binding.etSshPassword.hint = if (isUdp) "Password proxy (opsional)" else "Masukkan password SSH"
             binding.tvPasswordHelper.visibility = View.GONE
         }
     }
@@ -941,7 +942,8 @@ class MainActivity : AppCompatActivity() {
         binding.btnOverviewAllAccounts.visibility = if (accounts.isEmpty()) View.GONE else View.VISIBLE
 
         val lic = licenseClient.getCachedLicense()
-        binding.tvOverviewLicTitle.text = if (LicenseClient.lastSessionOfflineGrace) "Mode offline" else "Lisensi aktif"
+        val licTitle = if ((lic?.maxAccounts ?: 0) > 0) "Paket gratis (${lic?.maxAccounts} akun)" else "Lisensi aktif"
+        binding.tvOverviewLicTitle.text = if (LicenseClient.lastSessionOfflineGrace) "Mode offline" else licTitle
         binding.tvOverviewLicSub.text = if (lic != null) {
             "${lic.usedDevices} dari ${lic.maxDevices} perangkat digunakan"
         } else {
@@ -1015,7 +1017,7 @@ class MainActivity : AppCompatActivity() {
 
         // Detail teknis (masked sensitive addresses by default)
         val isUdp = profile.connectionMode == "socks5udp"
-        binding.tvTechMode.text = if (isUdp) "SOCKS5 TCP+UDP (Suara 2-Arah)" else "SSH SOCKS5 (TCP)"
+        binding.tvTechMode.text = if (isUdp) "Proxy SOCKS5" else "SSH SOCKS5 (TCP)"
         val serverRaw = profile.vpsIp.ifBlank { "—" }
         binding.tvTechServerAddr.text = if (revealFullIp || serverRaw == "—") {
             serverRaw
@@ -1037,7 +1039,8 @@ class MainActivity : AppCompatActivity() {
         val lic = licenseClient.getCachedLicense()
         val offline = LicenseClient.lastSessionOfflineGrace
 
-        binding.tvLicenseStatusTitle.text = if (offline) "Mode offline" else "Lisensi aktif"
+        val licTitle = if ((lic?.maxAccounts ?: 0) > 0) "Paket gratis (${lic?.maxAccounts} akun)" else "Lisensi aktif"
+        binding.tvLicenseStatusTitle.text = if (offline) "Mode offline" else licTitle
         binding.tvLicenseQuota.text = if (lic != null) {
             "${lic.usedDevices} dari ${lic.maxDevices} perangkat digunakan"
         } else {
@@ -1355,7 +1358,27 @@ class MainActivity : AppCompatActivity() {
         sheet.show()
     }
 
+    private fun accountLimit(): Int = licenseClient.getCachedLicense()?.maxAccounts ?: 0
+
+    private fun showUpgradeDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Batas paket gratis")
+            .setMessage("Paket gratis hanya untuk ${accountLimit()} akun Muse. Upgrade ke paket berbayar untuk menambah akun. Kunci lisensi dan akun Anda tetap sama.")
+            .setNegativeButton("Nanti", null)
+            .setPositiveButton("Lihat paket") { _, _ ->
+                val url = "${licenseClient.getServerUrl()}/checkout"
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure { showToast("Buka $url di browser.") }
+            }
+            .show()
+    }
+
     private fun showAccountEditorSheet(editingAccount: MuseAccount?, focusEmail: Boolean = false) {
+        val limit = accountLimit()
+        if (editingAccount == null && limit > 0 && store.listAccounts().size >= limit) {
+            showUpgradeDialog()
+            return
+        }
         activeBottomSheet?.dismiss()
         val sheet = BottomSheetDialog(this)
         val sb = SheetAccountEditorBinding.inflate(LayoutInflater.from(this))
@@ -1727,6 +1750,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun openMuse(acc: MuseAccount, signup: Boolean, customUrl: String? = null) {
         if (isOpeningBrowser) return
+        if (licenseClient.isExpired()) {
+            startActivity(Intent(this, ActivationActivity::class.java))
+            finish()
+            return
+        }
+        // Saat melebihi kuota, hanya akun tertua yang tetap bisa dibuka.
+        val limit = accountLimit()
+        if (limit > 0 && store.listAccounts().sortedBy { it.createdAt }.take(limit).none { it.id == acc.id }) {
+            showUpgradeDialog()
+            return
+        }
         if (!SessionIsolation.isSupported()) {
             SessionIsolation.showUnsupportedDialog(this)
             return

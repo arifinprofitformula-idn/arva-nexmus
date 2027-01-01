@@ -105,6 +105,19 @@ function requireLicense() {
   return null;
 }
 
+// Tanpa lisensi aktif tidak ada akun yang bisa dijalankan, termasuk lewat API lokal.
+accounts.setLimitProvider(() => (licenseClient.isActivated() ? licenseClient.getAccountLimit() : 0));
+
+function accountLimitError() {
+  const text = accounts.limitMessage();
+  return { ok: false, code: "ACCOUNT_LIMIT", message: text.charAt(0).toUpperCase() + text.slice(1) };
+}
+
+/** Lisensi aktif dan akun termasuk dalam kuota paket. */
+function requireAccount(accountId) {
+  return requireLicense() || (accounts.isLocked(accountId) ? accountLimitError() : null);
+}
+
 function resolveAppIconPath() {
   const candidates = [
     path.join(__dirname, "..", "build", "arva-nexmus.ico"),
@@ -815,6 +828,7 @@ ipcMain.handle("accounts:list", () => listAccountsWithChromeMeta());
 ipcMain.handle("accounts:create", (_e, label) => {
   const blocked = requireLicense();
   if (blocked) return blocked;
+  if (accounts.isLimitReached()) return accountLimitError();
   const acc = accounts.createAccount(label);
   return { ok: true, account: acc, accounts: accounts.listAccounts(), museWindowsOpen: museWindow.listOpenAccountIds() };
 });
@@ -883,6 +897,7 @@ ipcMain.handle("transfer:import", async (_e, password) => {
     broadcastAccountsChanged({ restored: true });
     const parts = [`${res.added} akun ditambahkan`];
     if (res.skipped) parts.push(`${res.skipped} dilewati`);
+    if (accounts.isLimitReached()) parts.push(`batas paket gratis ${licenseClient.getAccountLimit()} akun`);
     if (res.vpsAdded) parts.push(`${res.vpsAdded} profil VPS`);
     if (res.imapApplied) parts.push("pengaturan IMAP");
     return { ok: true, ...res, message: `Impor selesai: ${parts.join(", ")}.` };
@@ -896,6 +911,8 @@ ipcMain.handle("accounts:listBackups", () => {
 });
 
 ipcMain.handle("accounts:restoreBackup", (_e, fileName) => {
+  const blocked = requireLicense();
+  if (blocked) return blocked;
   const res = accounts.restoreBackup(fileName);
   if (res.ok) {
     broadcastAccountsChanged({ restored: true });
@@ -927,7 +944,7 @@ ipcMain.handle("emulator:status", async () => {
 });
 
 ipcMain.handle("emulator:openSignup", async (_e, accountId, serial) => {
-  const blocked = requireLicense();
+  const blocked = requireAccount(accountId);
   if (blocked) return blocked;
   const acc = accountId ? accounts.listAccounts().find((a) => a.id === accountId) : null;
   const signupUrl = proxy.loadProfile()?.museSignupUrl || "https://muse.ai/join";
@@ -1035,7 +1052,7 @@ museWindow.onOpenWindowsChange(() => {
 });
 
 async function openMuseForAccount(accountId, mode) {
-  const blocked = requireLicense();
+  const blocked = requireAccount(accountId);
   if (blocked) return blocked;
   if (chromeLauncher.isActive(accountId)) {
     return { ok: false, inChrome: true, message: "Akun ini sedang aktif di Chrome. Tutup Chrome akun ini dulu." };
@@ -1086,7 +1103,7 @@ ipcMain.handle("muse:openAccount", async (_e, id) => openMuseForAccount(id, "hom
 
 // ==================== CHROME LAUNCHER (profil Chrome terkunci per akun) ====================
 async function openChromeForAccount(accountId, options = {}) {
-  const blocked = requireLicense();
+  const blocked = requireAccount(accountId);
   if (blocked) return blocked;
   const account = accounts.listAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
@@ -1407,7 +1424,7 @@ signupWizard.setStateEmitter((payload) => {
 });
 
 ipcMain.handle("signupWizard:start", async (_e, accountId) => {
-  const blocked = requireLicense();
+  const blocked = requireAccount(accountId);
   if (blocked) return blocked;
   return signupWizard.startWizard(accountId, {
     onAccountUpdated: (info) => broadcastAccountsChanged(info),

@@ -922,6 +922,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  $("btnGateFree")?.addEventListener("click", () => {
+    const base = String($("gateServerUrl").textContent || "").startsWith("http")
+      ? $("gateServerUrl").textContent.replace(/\/+$/, "")
+      : "https://nexmus.arvakreasidigital.tech";
+    void api.openExternalUrl(`${base}/app#welcome`);
+  });
+
   // Theme toggle (both titlebar & workspace topbar)
   const toggleTheme = () => {
     const cur = document.documentElement.getAttribute("data-theme") || "dark";

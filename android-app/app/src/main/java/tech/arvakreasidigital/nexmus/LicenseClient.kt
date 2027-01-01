@@ -11,6 +11,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.time.Instant
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
@@ -20,7 +21,9 @@ data class LicenseInfo(
     val ownerName: String,
     val maxDevices: Int,
     val usedDevices: Int,
-    val expiresAt: String?
+    val expiresAt: String?,
+    /** Batas akun Muse paket gratis; 0 berarti tanpa batas (lisensi berbayar). */
+    val maxAccounts: Int = 0
 )
 
 data class LicenseResult(
@@ -86,8 +89,14 @@ class LicenseClient(private val context: Context) {
         val expiresAt = prefs.getString("expiresAt", "") ?: ""
         val devId = getDeviceId()
         if (savedDev != devId) return false
-        val expected = computeLocalSeal(key, devId, verifiedAt, maxDevices, expiresAt)
+        val expected = computeLocalSeal(key, devId, verifiedAt, maxDevices, expiresAt, prefs.getInt("maxAccounts", 0))
         return constantTimeEquals(seal, expected)
+    }
+
+    /** Berlaku juga saat aplikasi dibiarkan terbuka atau offline melewati tanggal berakhir. */
+    fun isExpired(): Boolean {
+        val raw = getCachedLicense()?.expiresAt ?: return false
+        return runCatching { Instant.now().isAfter(Instant.parse(raw)) }.getOrDefault(false)
     }
 
     fun getCachedLicense(): LicenseInfo? {
@@ -98,7 +107,8 @@ class LicenseClient(private val context: Context) {
             ownerName = prefs.getString("ownerName", "Pelanggan Arva Nexmus") ?: "Pelanggan Arva Nexmus",
             maxDevices = prefs.getInt("maxDevices", 1),
             usedDevices = prefs.getInt("usedDevices", 1),
-            expiresAt = prefs.getString("expiresAt", null)
+            expiresAt = prefs.getString("expiresAt", null),
+            maxAccounts = prefs.getInt("maxAccounts", 0)
         )
     }
 
@@ -113,6 +123,7 @@ class LicenseClient(private val context: Context) {
             put("deviceId", devId)
             put("deviceName", getDeviceName())
             put("platform", "android")
+            put("accountLimitSupported", true)
         }
         try {
             val (code, json) = postJson("$serverUrl/api/license/activate", payload)
@@ -159,6 +170,7 @@ class LicenseClient(private val context: Context) {
         val payload = JSONObject().apply {
             put("licenseKey", cached.key)
             put("deviceId", devId)
+            put("accountLimitSupported", true)
         }
         try {
             val (code, json) = postJson("$serverUrl/api/license/verify", payload)
@@ -174,7 +186,8 @@ class LicenseClient(private val context: Context) {
                 val info = parseLicense(licObj)
                 saveLocalLicense(info, devId)
                 lastSessionOfflineGrace = false
-                LicenseResult(true, "", license = info)
+                if (isExpired()) LicenseResult(false, "Masa berlaku lisensi sudah berakhir.", "invalid")
+                else LicenseResult(true, "", license = info)
             } else {
                 clearLocalLicense()
                 lastSessionOfflineGrace = false
@@ -183,7 +196,10 @@ class LicenseClient(private val context: Context) {
         } catch (_: Exception) {
             val verifiedAt = prefs.getLong("verifiedAt", 0L)
             val withinGrace = System.currentTimeMillis() - verifiedAt < 48L * 60 * 60 * 1000
-            if (withinGrace) {
+            if (isExpired()) {
+                lastSessionOfflineGrace = false
+                LicenseResult(false, "Masa berlaku lisensi sudah berakhir. Upgrade di Member Area untuk melanjutkan.", "invalid")
+            } else if (withinGrace) {
                 lastSessionOfflineGrace = true
                 LicenseResult(
                     ok = true,
@@ -228,19 +244,21 @@ class LicenseClient(private val context: Context) {
             ownerName = obj.optString("ownerName", "Pelanggan Arva Nexmus"),
             maxDevices = obj.optInt("maxDevices", 1),
             usedDevices = obj.optInt("usedDevices", 1),
-            expiresAt = exp
+            expiresAt = exp,
+            maxAccounts = if (obj.optString("tier") == "free") obj.optInt("maxAccounts", 1).coerceAtLeast(1) else 0
         )
     }
 
     private fun saveLocalLicense(info: LicenseInfo, devId: String) {
         val now = System.currentTimeMillis()
         val exp = info.expiresAt ?: ""
-        val seal = computeLocalSeal(info.key, devId, now, info.maxDevices, exp)
+        val seal = computeLocalSeal(info.key, devId, now, info.maxDevices, exp, info.maxAccounts)
         prefs.edit()
             .putString("key", info.key)
             .putString("ownerName", info.ownerName)
             .putInt("maxDevices", info.maxDevices)
             .putInt("usedDevices", info.usedDevices)
+            .putInt("maxAccounts", info.maxAccounts)
             .putString("expiresAt", info.expiresAt)
             .putString("deviceId", devId)
             .putLong("verifiedAt", now)
@@ -267,7 +285,9 @@ class LicenseClient(private val context: Context) {
         val key = licObj.optString("key", "")
         val maxDevices = licObj.optInt("maxDevices", 1)
         val expiresAt = if (licObj.isNull("expiresAt")) "" else licObj.optString("expiresAt", "")
-        val canonical = "$key|$deviceId|$maxDevices|$expiresAt|$issuedAt"
+        val tier = licObj.optString("tier", "")
+        val limit = if (tier == "free") "|$tier|${licObj.optInt("maxAccounts", 1)}" else ""
+        val canonical = "$key|$deviceId|$maxDevices|$expiresAt|$issuedAt$limit"
         return constantTimeEquals(sig, hmacSha256Hex(canonical))
     }
 
@@ -276,9 +296,11 @@ class LicenseClient(private val context: Context) {
         devId: String,
         verifiedAt: Long,
         maxDevices: Int,
-        expiresAt: String
+        expiresAt: String,
+        maxAccounts: Int
     ): String {
-        return hmacSha256Hex("ANDROID_LOCAL|$key|$devId|$verifiedAt|$maxDevices|$expiresAt")
+        val limit = if (maxAccounts > 0) "|$maxAccounts" else ""
+        return hmacSha256Hex("ANDROID_LOCAL|$key|$devId|$verifiedAt|$maxDevices|$expiresAt$limit")
     }
 
     private fun hmacSha256Hex(data: String): String {

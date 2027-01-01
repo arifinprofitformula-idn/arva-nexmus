@@ -160,7 +160,7 @@ function attachVaultCapture(ses, account) {
       item.once("done", (_ev, state) => {
         if (state === "completed" && fs.existsSync(savePath)) {
           const workerInfo = account?.id ? activeWorkers.get(account.id) : null;
-          const allAccs = accounts.listAccounts();
+          const allAccs = accounts.listUsableAccounts();
           const poolAcc = store.getPoolAccounts(allAccs).find((a) => a.id === account?.id);
           const media = store.registerMedia({
             title: `${account?.label || "Muse"} — ${stamp.replace("T", " ")}`,
@@ -335,7 +335,7 @@ async function pumpQueue() {
   try {
     if (!proxy.isConnected()) return;
     const cfg = store.getSettings();
-    const full = store.getFullState(accounts.listAccounts());
+    const full = store.getFullState(accounts.listUsableAccounts());
     const queued = [...full.jobs].reverse().filter((j) => j.status === "queued");
     if (!queued.length) return;
 
@@ -366,7 +366,7 @@ function enqueuePrompt({ groupId = "grp_default", skillId = "", prompt = "", tit
       message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu sebelum memanggil akun di NexPool.",
     };
   }
-  const full = store.getFullState(accounts.listAccounts());
+  const full = store.getFullState(accounts.listUsableAccounts());
   const eligible = full.poolAccounts.filter((a) => a.poolEligible && a.poolGroupId === groupId);
   if (!eligible.length) {
     return {
@@ -395,7 +395,7 @@ function enqueueLongVideoBatch({ groupId = "grp_default", skillId = "", title = 
   if (!cleanScenes.length) {
     return { ok: false, message: "Masukkan minimal 1 scene untuk dirender." };
   }
-  const full = store.getFullState(accounts.listAccounts());
+  const full = store.getFullState(accounts.listUsableAccounts());
   const eligible = full.poolAccounts.filter((a) => a.poolEligible && a.poolGroupId === groupId);
   if (!eligible.length) {
     return {
@@ -1443,7 +1443,7 @@ function sendGroupChatMessage({
       message: "Koneksi VPS belum aktif. Hubungkan VPS terlebih dahulu agar akun Muse di grup bisa merespons.",
     };
   }
-  const full = store.getFullState(accounts.listAccounts());
+  const full = store.getFullState(accounts.listUsableAccounts());
   const allInGroup = full.poolAccounts.filter((a) => a.poolGroupId === groupId);
   const eligible = allInGroup.filter((a) => a.poolEligible);
   if (!eligible.length) {
@@ -1651,7 +1651,7 @@ function parseVmProbeReply(replyText) {
 }
 
 async function probeAccountVmCapacity(accountId) {
-  const all = accounts.listAccounts();
+  const all = accounts.listUsableAccounts();
   const account = all.find((a) => a.id === accountId);
   if (!account) {
     return { ok: false, message: "Akun tidak ditemukan." };
@@ -1837,7 +1837,7 @@ function parseUsageSnapshot(rawInput) {
 }
 
 async function probeAccountUsage(accountId, { force = false } = {}) {
-  const all = accounts.listAccounts();
+  const all = accounts.listUsableAccounts();
   const account = all.find((a) => a.id === accountId);
   if (!account) {
     return { ok: false, message: "Akun tidak ditemukan." };
@@ -2251,7 +2251,7 @@ function parseReferralSnapshot(raw) {
 }
 
 async function probeAccountReferral(accountId, { force = false } = {}) {
-  const all = accounts.listAccounts();
+  const all = accounts.listUsableAccounts();
   const account = all.find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
 
@@ -2500,7 +2500,7 @@ const NETWORK_INVITE_PROBE_SCRIPT = `(async () => {
 })()`;
 
 async function fetchMuseNetworkInvite(accountId) {
-  const acc = accounts.listAccounts().find((a) => a.id === accountId);
+  const acc = accounts.listUsableAccounts().find((a) => a.id === accountId);
   if (!acc) return { ok: false, message: "Akun asal tidak ditemukan." };
   if (!chromeLauncher.isActive(accountId)) {
     return {
@@ -2537,7 +2537,7 @@ const managedTaskQueue = [];
 const cancelledManagedTaskIds = new Set();
 
 function resolveAccountForManagedTask(accountSelector = "auto") {
-  const full = store.getFullState(accounts.listAccounts());
+  const full = store.getFullState(accounts.listUsableAccounts());
   const ready = full.poolAccounts.filter((a) => a.status === "ready");
   if (!ready.length) return { ok: false, message: "Belum ada akun Muse berstatus Siap Pakai (Live)." };
   const sel = String(accountSelector || "auto").trim();

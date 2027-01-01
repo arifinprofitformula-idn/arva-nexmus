@@ -543,6 +543,10 @@ app.get("/kebijakan-privasi", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "kebijakan-privasi.html"));
 });
 
+app.get("/panduan-proxy", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "panduan-proxy.html"));
+});
+
 app.get("/panduan-email-otp", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "panduan-email-otp.html"));
 });
@@ -1405,7 +1409,7 @@ app.get("/api/member/dashboard", (req, res) => {
   const isAdmin = req.user.role === "admin";
   const licenses = licenseStore.listLicensesByUser(uid);
   const orders = orderStore.listOrdersByUser(uid);
-  const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
+  const hasActiveLicense = isAdmin || licenses.some(licenseStore.isActivePaidLicense);
   const userAcademyTier = isAdmin ? "vip" : orderStore.getUserAcademyTier(uid);
   const hasAcademyVip = userAcademyTier === "vip";
   const purchasedAcademyModules = new Set(orderStore.getUserAcademyModuleIds(uid));
@@ -1491,7 +1495,7 @@ function checkUserAcademyModuleAccess(req, moduleId, lessonId = "") {
   const uid = req.user.userId;
   const isAdmin = req.user.role === "admin";
   const licenses = licenseStore.listLicensesByUser(uid);
-  const hasActiveLicense = isAdmin || licenses.some((l) => l.active);
+  const hasActiveLicense = isAdmin || licenses.some(licenseStore.isActivePaidLicense);
   const hasAcademyVip = isAdmin || orderStore.getUserAcademyTier(uid) === "vip";
   const hasPurchasedModule = orderStore.hasUserAcademyModule(uid, moduleId);
   const mod = orderStore.loadBonuses().find((m) => m.id === moduleId);
@@ -1565,7 +1569,7 @@ app.post("/api/member/academy/upgrade-vip", (req, res) => {
   const uid = req.user.userId;
   const isAdmin = req.user.role === "admin";
   const userLics = licenseStore.listLicensesByUser(uid);
-  const hasActiveLicense = isAdmin || userLics.some((l) => l.active);
+  const hasActiveLicense = isAdmin || userLics.some(licenseStore.isActivePaidLicense);
   if (!hasActiveLicense) {
     return res.status(403).json({
       ok: false,
@@ -1611,6 +1615,19 @@ app.post("/api/member/profile", (req, res) => {
   const result = auth.updateProfileEmail(req.user.userId, email, name);
   if (!result.ok) return res.status(400).json(result);
   res.json(result);
+});
+
+app.post("/api/member/free-license", (req, res) => {
+  const uid = req.user.userId;
+  const result = licenseStore.claimFreeLicense({
+    userId: uid,
+    ownerName: req.user.name || req.user.username,
+  });
+  if (!result.ok) return res.status(result.status || 400).json(result);
+  if (!result.existing) {
+    userData.recordActivity(uid, "system", "Paket gratis diaktifkan", "1 akun Muse · 1 perangkat · 14 hari sejak aktivasi", "success");
+  }
+  res.json({ ok: true, existing: result.existing });
 });
 
 app.post("/api/member/licenses/:id/unbind", (req, res) => {

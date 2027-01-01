@@ -692,13 +692,13 @@ async function connect(profile) {
       activeProfile = { ...profile, connectionMode: "socks5udp" };
       return {
         ok: true,
-        message: `Terhubung (TCP + UDP Suara 2-Arah) ke ${profile.vpsIp}:${udpPort} via socks5://127.0.0.1:${localPort}`,
+        message: `Terhubung lewat proxy SOCKS5 ke ${profile.vpsIp}:${udpPort} via socks5://127.0.0.1:${localPort}`,
       };
     } catch (e) {
       tunnelError = String(e.message || e);
       return {
         ok: false,
-        message: `Gagal terhubung ke Relay UDP VPS (${profile.vpsIp}:${udpPort}): ${tunnelError}`,
+        message: `Gagal terhubung ke proxy SOCKS5 (${profile.vpsIp}:${udpPort}): ${tunnelError}`,
       };
     }
   }

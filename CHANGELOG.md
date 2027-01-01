@@ -290,3 +290,16 @@ File ini diperbarui otomatis setiap kali perintah `npm run build:release` dijala
 - **SHA-256 Installer:** `7cb3dc09acff17b120e12e85a245e24695c49ce5dba27cc22a32ce223932d127`
 - **Portable (Opsional):** `Arva-Nexmus-1.0.29-portable.exe`
 - **SHA-256 Portable:** `88422e83d79b13af02e37e51ffe27cba65f3151a5cc2033c899832069074c4e3`
+
+## [1.0.30] — 2027-01-01
+
+### Coba Gratis 14 Hari & Tutorial Proxy
+- Baru: paket gratis 14 hari untuk 1 akun Muse, kunci diambil di Member Area tanpa pembayaran
+- Baru: tombol Tutorial proxy di Koneksi VPS, termasuk cara memakai proxy gratis Webshare
+- Upgrade dari paket gratis memakai kunci yang sama, akun Muse tetap tersimpan
+- Proxy pertama yang diimpor langsung menjadi profil aktif jika profil aktif masih kosong
+
+- **Installer (Utama):** `Arva-Nexmus-Setup-1.0.30.exe`
+- **SHA-256 Installer:** `6f7af1e2ef713563524a7da6330079df5ab6784ef0367ea288ada87916994dce`
+- **Portable (Opsional):** `Arva-Nexmus-1.0.30-portable.exe`
+- **SHA-256 Portable:** `5ba20dcd8cfade3ecdfc043a969d7b9e2c1d1d4be652192941fcb5aac9083d6d`

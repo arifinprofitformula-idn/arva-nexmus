@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tutorial Proxy &amp; VPS — ARVA NEXMUS</title>
+    <meta name="description" content="Tutorial menyiapkan proxy Webshare gratis atau VPS sendiri untuk Arva Nexmus di Windows dan Android." />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root, [data-theme="light"] {
+        --navy: #0b1120;
+        --navy-2: #13233b;
+        --emerald: #00dfb0;
+        --emerald-ink: #087e6c;
+        --blue: #2563eb;
+        --blue-hover: #1d4ed8;
+        --blue-soft: #eff6ff;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-muted: #f1f5f9;
+        --text: #0f172a;
+        --text-sub: #475569;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --shadow: 0 10px 30px rgba(11, 17, 32, 0.06);
+        --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+        --font-ui: "Inter", system-ui, sans-serif;
+      }
+      [data-theme="dark"] {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-muted: #1e293b;
+        --text: #f8fafc;
+        --text-sub: #cbd5e1;
+        --border: #1e293b;
+        --border-strong: #334155;
+        --blue-soft: rgba(59, 130, 246, 0.18);
+        --emerald-ink: #00dfb0;
+        --shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-ui);
+        font-size: 14.5px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--surface) 88%, transparent);
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-inner {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text);
+      }
+      .brand img { width: 32px; height: 32px; border-radius: 8px; }
+      .brand-name { font: 700 15px/1.1 var(--font-display); letter-spacing: 0.04em; }
+      .brand-name span { color: var(--emerald-ink); }
+      .brand-sub { display: block; font-size: 11px; color: var(--text-sub); }
+      .topbar-actions { display: flex; align-items: center; gap: 8px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 38px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font: 600 13px/1 var(--font-ui);
+        text-decoration: none;
+        cursor: pointer;
+        transition: all 140ms ease;
+      }
+      .btn:hover { border-color: var(--border-strong); background: var(--surface-muted); }
+      .btn-primary { background: var(--blue); border-color: var(--blue); color: #ffffff; }
+      .btn-primary:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
+
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 26px 20px 64px;
+        display: grid;
+        gap: 24px;
+      }
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 34px 32px;
+        border-radius: 22px;
+        background:
+          radial-gradient(circle at 92% 16%, rgba(0, 223, 176, 0.28), transparent 44%),
+          radial-gradient(circle at 12% 90%, rgba(59, 130, 246, 0.22), transparent 45%),
+          linear-gradient(135deg, #0b1120 0%, #12233d 65%, #0e353f 100%);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 20px 44px rgba(11, 17, 32, 0.18);
+      }
+      .hero-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: rgba(0, 223, 176, 0.14);
+        border: 1px solid rgba(0, 223, 176, 0.3);
+        color: #00dfb0;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        margin-bottom: 14px;
+      }
+      .hero h1 {
+        margin: 0 0 10px;
+        font: 700 clamp(24px, 3.6vw, 34px)/1.18 var(--font-display);
+        letter-spacing: -0.02em;
+        color: #ffffff;
+      }
+      .hero p {
+        margin: 0;
+        max-width: 680px;
+        color: #cbd5e1;
+        font-size: 15px;
+      }
+      .hero-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .hero-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #e2e8f0;
+      }
+      .hero-pill span { color: #00dfb0; }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: var(--shadow);
+      }
+      .section-kicker {
+        display: block;
+        color: var(--emerald-ink);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin-bottom: 5px;
+      }
+      .card h2 {
+        margin: 0 0 6px;
+        font: 700 20px/1.25 var(--font-display);
+      }
+      .card > .sub {
+        margin: 0 0 18px;
+        color: var(--text-sub);
+        font-size: 13.5px;
+      }
+
+      .provider-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+      .ptab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 15px;
+        border-radius: 12px;
+        border: 1.5px solid var(--border);
+        background: var(--surface-muted);
+        color: var(--text-sub);
+        font: 600 13px/1.2 var(--font-ui);
+        cursor: pointer;
+        transition: all 140ms ease;
+      }
+      .ptab.active {
+        border-color: var(--blue);
+        background: var(--blue-soft);
+        color: var(--blue);
+      }
+      .ptab-badge {
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(0, 223, 176, 0.18);
+        color: var(--emerald-ink);
+        font-size: 10px;
+        font-weight: 800;
+      }
+      .provider-panel { display: none; }
+      .provider-panel.active { display: grid; gap: 14px; }
+
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .step-box {
+        padding: 16px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+      .step-num {
+        display: inline-grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        background: var(--navy);
+        color: var(--emerald);
+        font: 700 13px/1 var(--font-display);
+      }
+      .step-box h3 { margin: 0; font: 700 14.5px/1.3 var(--font-display); }
+      .step-box p { margin: 0; font-size: 13px; color: var(--text-sub); line-height: 1.55; }
+
+      .imap-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 13px;
+        border: 1px solid rgba(0, 184, 145, 0.3);
+        background: rgba(0, 223, 176, 0.08);
+      }
+      .imap-kv {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        font-size: 13px;
+      }
+      .imap-kv code {
+        padding: 3px 8px;
+        border-radius: 7px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        color: var(--emerald-ink);
+      }
+      .copy-chip {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        padding: 6px 11px;
+        border-radius: 8px;
+        font: 600 12px/1 var(--font-ui);
+        cursor: pointer;
+      }
+      .copy-chip:hover { border-color: var(--blue); color: var(--blue); }
+
+      .nexmus-flow {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .flow-step {
+        padding: 16px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        display: grid;
+        gap: 6px;
+        align-content: start;
+      }
+      .flow-step span {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--blue);
+        letter-spacing: 0.08em;
+      }
+      .flow-step strong { font: 700 14px/1.3 var(--font-display); }
+      .flow-step small { font-size: 12.5px; color: var(--text-sub); line-height: 1.5; }
+
+      .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .check-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+      .check-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        font-size: 13.5px;
+        color: var(--text-sub);
+      }
+      .check-dot {
+        display: inline-grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: rgba(0, 223, 176, 0.16);
+        color: var(--emerald-ink);
+        font-size: 11px;
+        font-weight: 800;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+
+      details.faq {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 13px 16px;
+        background: var(--surface-muted);
+      }
+      details.faq + details.faq { margin-top: 10px; }
+      details.faq summary {
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--text);
+      }
+      details.faq p {
+        margin: 8px 0 0;
+        font-size: 13px;
+        color: var(--text-sub);
+      }
+
+      @media (max-width: 860px) {
+        .steps-grid, .nexmus-flow, .duo { grid-template-columns: 1fr; }
+        .hero { padding: 24px 20px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/app" class="brand">
+          <img src="/brand/arva-nexmus-logo-square.png" alt="Arva Nexmus" />
+          <div>
+            <span class="brand-name">ARVA <span>NEXMUS</span></span>
+            <span class="brand-sub">by Arva Kreasi Digital</span>
+          </div>
+        </a>
+        <div class="topbar-actions">
+          <button type="button" class="btn" id="btnToggleTheme">Mode Gelap</button>
+          <a href="/app#welcome" class="btn btn-primary">Kembali ke Portal &rarr;</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="hero-kicker">TUTORIAL · PROXY &amp; VPS</span>
+        <h1>Siapkan proxy untuk membuka Muse</h1>
+        <p>Arva Nexmus hanya membuka Muse lewat proxy atau VPS milik Anda, supaya IP perangkat Anda tidak ikut terpakai. Untuk mencoba paket gratis, cara termudah adalah proxy gratis dari Webshare.</p>
+      </section>
+
+      <section class="card">
+        <span class="section-kicker">LANGKAH 1</span>
+        <h2>Pilih proxy atau VPS</h2>
+        <p class="sub">Cukup salah satu. Pemula sebaiknya mulai dari Webshare.</p>
+        <div class="provider-tabs">
+          <button type="button" class="ptab active" data-provider="webshare"><span>Webshare</span><span class="ptab-badge">Gratis · Termudah</span></button>
+          <button type="button" class="ptab" data-provider="vps">VPS sendiri (SSH)</button>
+        </div>
+
+        <div class="provider-panel active" id="panel-webshare">
+          <div class="steps-grid">
+            <article class="step-box">
+              <span class="step-num">1</span>
+              <h3>Buat akun Webshare</h3>
+              <p>Daftar di <a href="https://www.webshare.io" target="_blank" rel="noopener noreferrer">webshare.io</a>. Paket gratisnya berisi 10 proxy dengan kuota 1 GB per bulan, tanpa kartu kredit.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">2</span>
+              <h3>Buka daftar proxy</h3>
+              <p>Setelah masuk, buka <a href="https://dashboard.webshare.io/proxy/list" target="_blank" rel="noopener noreferrer">halaman Proxy List</a>. Gunakan autentikasi username dan password, bukan IP authorization.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">3</span>
+              <h3>Salin satu proxy</h3>
+              <p>Unduh daftarnya atau salin satu baris. Susun menjadi format <code>IP:Port:Username:Password</code>, misalnya <code>203.0.113.10:6361:user:sandi</code>.</p>
+            </article>
+          </div>
+          <ul class="check-list">
+            <li><span class="check-dot">i</span><span>Kuota 1 GB cukup untuk mencoba chat. Membuat atau memutar banyak video akan cepat menghabiskannya.</span></li>
+            <li><span class="check-dot">i</span><span>Proxy gratis dipakai bersama, jadi sebagian IP bisa ditolak situs tertentu. Jika itu terjadi, coba IP lain dari daftar Anda.</span></li>
+            <li><span class="check-dot">i</span><span>Webshare tidak mendukung UDP. Chat dan browsing berjalan, tetapi panggilan suara Muse memerlukan VPS dengan relay UDP.</span></li>
+          </ul>
+        </div>
+
+        <div class="provider-panel" id="panel-vps">
+          <div class="steps-grid">
+            <article class="step-box">
+              <span class="step-num">1</span>
+              <h3>Sewa VPS Linux</h3>
+              <p>VPS adalah komputer server yang disewa bulanan. Pilih penyedia mana pun dengan sistem Ubuntu dan akses SSH. Spesifikasi terkecil biasanya sudah cukup.</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">2</span>
+              <h3>Catat data login</h3>
+              <p>Penyedia akan memberi <strong>alamat IP</strong>, <strong>username</strong> (sering kali <code>root</code> atau <code>ubuntu</code>), <strong>password atau file kunci</strong>, dan <strong>port SSH</strong> (umumnya 22).</p>
+            </article>
+            <article class="step-box">
+              <span class="step-num">3</span>
+              <h3>Tidak perlu memasang apa pun</h3>
+              <p>Arva Nexmus memakai akses SSH bawaan VPS. Pastikan VPS menyala dan port SSH terbuka di firewall penyedia.</p>
+            </article>
+          </div>
+          <ul class="check-list">
+            <li><span class="check-dot">i</span><span>Di Android, login VPS memakai password. File kunci hanya didukung di Windows.</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <span class="section-kicker">LANGKAH 2</span>
+        <h2>Masukkan ke Arva Nexmus</h2>
+        <p class="sub">Aktifkan dulu aplikasi dengan kunci lisensi Anda.</p>
+        <div class="duo">
+          <div class="step-box">
+            <h3>Windows</h3>
+            <p><strong>Webshare:</strong> buka <strong>Koneksi VPS</strong>, klik <strong>Impor Proxy</strong>, tempel baris proxy, lalu klik <strong>Impor Sekarang</strong>.</p>
+            <p><strong>VPS:</strong> buat atau edit profil, pilih mode <strong>Tunnel standar (SSH SOCKS5)</strong>, lalu isi IP, port, username, dan kata sandi atau file kunci.</p>
+            <p>Setelah itu klik <strong>Hubungkan VPS</strong>, lalu <strong>Periksa koneksi</strong>.</p>
+          </div>
+          <div class="step-box">
+            <h3>Android</h3>
+            <p><strong>Webshare:</strong> buka tab <strong>Koneksi</strong>, ketuk <strong>Import massal</strong>, tempel baris proxy, lalu ketuk <strong>Import</strong>.</p>
+            <p><strong>VPS:</strong> isi alamat server, port, username, dan password SSH. Biarkan pilihan <strong>Proxy SOCKS5</strong> mati.</p>
+            <p>Setelah itu hubungkan server, lalu buka akun Muse Anda.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <span class="section-kicker">BANTUAN</span>
+        <h2>Jika belum berhasil</h2>
+        <details class="faq"><summary>Proxy Webshare gagal terhubung</summary><p>Periksa urutan IP, port, username, dan password. Pastikan autentikasi memakai username dan password, serta kuota bulanan belum habis. Lalu coba IP lain.</p></details>
+        <details class="faq"><summary>VPS gagal terhubung</summary><p>Pastikan VPS menyala, port SSH benar dan terbuka, serta username sesuai dengan yang diberikan penyedia.</p></details>
+        <details class="faq"><summary>Muncul pesan IP sama dengan komputer</summary><p>Koneksi belum keluar lewat proxy. Tutup jendela Muse, putuskan koneksi, lalu hubungkan lagi.</p></details>
+        <details class="faq"><summary>Apakah Webshare bagian dari Arva Nexmus?</summary><p>Bukan. Webshare adalah layanan pihak ketiga. Kuota, harga, dan ketentuannya mengikuti Webshare dan dapat berubah.</p></details>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const html = document.documentElement;
+        const themeBtn = document.getElementById("btnToggleTheme");
+        const applyTheme = (t) => {
+          html.setAttribute("data-theme", t);
+          if (themeBtn) themeBtn.textContent = t === "dark" ? "Mode Terang" : "Mode Gelap";
+          try { localStorage.setItem("arva_guide_theme", t); } catch {}
+        };
+        try {
+          const saved = localStorage.getItem("arva_guide_theme");
+          if (saved === "dark" || saved === "light") applyTheme(saved);
+        } catch {}
+        themeBtn?.addEventListener("click", () => {
+          applyTheme(html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+        });
+
+        document.querySelectorAll(".ptab").forEach((tab) => {
+          tab.addEventListener("click", () => {
+            const key = tab.dataset.provider;
+            document.querySelectorAll(".ptab").forEach((b) => b.classList.toggle("active", b === tab));
+            document.querySelectorAll(".provider-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${key}`));
+          });
+        });
+
+        document.querySelectorAll("[data-copy]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const val = btn.dataset.copy || "";
+            try {
+              await navigator.clipboard.writeText(val);
+              const prev = btn.textContent;
+              btn.textContent = "Tersalin ✓";
+              setTimeout(() => { btn.textContent = prev; }, 1500);
+            } catch {}
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

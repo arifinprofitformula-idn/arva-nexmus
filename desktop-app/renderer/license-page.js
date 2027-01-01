@@ -145,6 +145,17 @@
       }
 
       leftFooterHtml = `<button type="button" class="lic-link" id="lpDetailBtn">Detail lisensi ${ICO.arrow}</button>`;
+
+      if (lic.tier === "free") {
+        licBadgeText = "Gratis";
+        const days = Math.max(0, Math.ceil((Date.parse(lic.expiresAt) - Date.now()) / 86400000)) || 0;
+        licSub = `Paket gratis: ${Number(lic.maxAccounts) || 1} akun Muse, sisa ${days} hari. Setelah upgrade, kunci tetap sama; klik Periksa ulang untuk membuka semua akun.`;
+        leftFooterHtml += `
+          <div class="lic-btn-group">
+            <button type="button" class="lic-btn" id="lpRetryLicBtn">Periksa ulang</button>
+            <button type="button" class="lic-btn lic-btn-primary" id="lpUpgradeBtn">Upgrade</button>
+          </div>`;
+      }
     }
 
     // Right Card: App Updates
@@ -887,6 +898,9 @@
           if (typeof window.__arvaInstallUpdate === "function") {
             void window.__arvaInstallUpdate();
           }
+        } else if (btn.id === "lpUpgradeBtn") {
+          const base = String(st.appState?.license?.serverUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/+$/, "");
+          void api.openExternalUrl(`${base}/checkout`);
         } else if (btn.id === "lpRetryLicBtn") {
           st.licenseCheckState = "checking";
           renderLicensePage();

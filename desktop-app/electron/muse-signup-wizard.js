@@ -364,7 +364,7 @@ async function startWizard(accountId, { onAccountUpdated } = {}) {
   const leakMsg = await proxy.assertMuseLeakGuard();
   if (leakMsg) return { ok: false, message: leakMsg };
 
-  const account = accounts.listAccounts().find((a) => a.id === accountId);
+  const account = accounts.listUsableAccounts().find((a) => a.id === accountId);
   if (!account) return { ok: false, message: "Akun tidak ditemukan." };
 
   stopSession(accountId);

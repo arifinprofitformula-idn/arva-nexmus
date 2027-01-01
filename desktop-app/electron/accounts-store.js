@@ -8,6 +8,7 @@ const ACCOUNTS_FILE = path.join(APP_DIR, "accounts.json");
 const BACKUPS_DIR = path.join(APP_DIR, "backups");
 const MAX_BACKUPS = 5;
 let memAccounts = null;
+let getLimit = () => Infinity;
 let lastBackupAt = 0;
 let lastBackupCount = -1;
 
@@ -94,6 +95,9 @@ function restoreBackup(fileName) {
     if (!Array.isArray(parsed)) {
       return { ok: false, message: "Isi berkas backup tidak valid." };
     }
+    if (parsed.length > getLimit()) {
+      return { ok: false, message: `Backup berisi ${parsed.length} akun, sedangkan ${limitMessage()}` };
+    }
     if (fs.existsSync(ACCOUNTS_FILE)) {
       writeBackupSnapshot(fs.readFileSync(ACCOUNTS_FILE, "utf8"), getMem().length, { force: true });
     }
@@ -121,6 +125,29 @@ function listAccounts() {
       partition: a.partition?.startsWith("persist:muse-") ? a.partition : `persist:muse-${a.id}`,
     }))
     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+}
+
+function setLimitProvider(fn) {
+  getLimit = fn;
+}
+
+function limitMessage() {
+  return `paket gratis hanya untuk ${getLimit()} akun Muse. Upgrade ke paket berbayar untuk menambah akun.`;
+}
+
+function isLimitReached() {
+  return getMem().length >= getLimit();
+}
+
+/** Akun yang boleh dijalankan; saat melebihi batas, hanya akun tertua yang tetap terbuka. */
+function listUsableAccounts() {
+  const all = listAccounts();
+  const limit = getLimit();
+  return all.length > limit ? all.slice(all.length - limit) : all;
+}
+
+function isLocked(id) {
+  return getMem().some((a) => a.id === id) && !listUsableAccounts().some((a) => a.id === id);
 }
 
 function createAccount(label) {
@@ -173,7 +200,7 @@ function importAccounts(list) {
   for (const item of Array.isArray(list) ? list : []) {
     // id dipakai sebagai nama folder profil, jadi karakternya dibatasi.
     const id = String(item?.id || "");
-    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id) || known.has(id)) {
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id) || known.has(id) || isLimitReached()) {
       skipped += 1;
       continue;
     }
@@ -185,4 +212,4 @@ function importAccounts(list) {
   return { addedIds, skipped };
 }
 
-module.exports = { importAccounts, listAccounts, createAccount, updateAccount, deleteAccount, listBackups, restoreBackup };
+module.exports = { setLimitProvider, limitMessage, isLimitReached, isLocked, listUsableAccounts, importAccounts, listAccounts, createAccount, updateAccount, deleteAccount, listBackups, restoreBackup };

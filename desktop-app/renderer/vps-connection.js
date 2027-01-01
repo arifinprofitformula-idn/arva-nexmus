@@ -56,7 +56,7 @@
   }
 
   function modeLabel(mode) {
-    return mode === "socks5udp" ? "Suara dua arah (UDP)" : "Tunnel standar (SSH)";
+    return mode === "socks5udp" ? "Proxy SOCKS5" : "Tunnel standar (SSH)";
   }
 
   function formatTime(d) {
@@ -558,6 +558,11 @@
             ${
               cond.secondaryCheck
                 ? `<button type="button" id="vpsSecondaryCheck" class="vps-btn vps-btn-hero-ghost" data-action="check">Periksa lagi</button>`
+                : ""
+            }
+            ${
+              !proxyOn && !st.busy
+                ? `<button type="button" id="vpsGuideBtn" class="vps-btn vps-btn-hero-ghost">Tutorial proxy</button>`
                 : ""
             }
             ${
@@ -1110,14 +1115,14 @@
             <label for="vpsDMode">Mode koneksi</label>
             <select id="vpsDMode" class="vps-select">
               <option value="ssh" ${connMode === "ssh" ? "selected" : ""}>Tunnel standar (SSH SOCKS5)</option>
-              <option value="socks5udp" ${connMode === "socks5udp" ? "selected" : ""}>Suara dua arah (SOCKS5 UDP Relay)</option>
+              <option value="socks5udp" ${connMode === "socks5udp" ? "selected" : ""}>Proxy SOCKS5 (Webshare atau relay UDP)</option>
             </select>
           </div>
           <details class="vps-details">
-            <summary>Kapan memilih SSH vs Suara dua arah?</summary>
+            <summary>Kapan memilih SSH atau Proxy SOCKS5?</summary>
             <div class="vps-details-body">
               <div><strong>Tunnel standar (SSH):</strong> Cocok untuk browsing, pendaftaran, dan chat Muse sehari-hari. Cukup menggunakan akses SSH standar VPS.</div>
-              <div><strong>Suara dua arah (UDP):</strong> Pilih mode ini jika Anda membutuhkan panggilan suara real-time dan server VPS sudah terpasang relay UDP/TCP.</div>
+              <div><strong>Proxy SOCKS5:</strong> Pilih untuk proxy seperti Webshare, atau VPS dengan relay UDP. Panggilan suara hanya berjalan jika servernya mendukung UDP; Webshare tidak mendukungnya.</div>
             </div>
           </details>
         </div>
@@ -1171,19 +1176,19 @@
           <!-- SOCKS5 UDP MODE FIELDS -->
           <div class="vps-field-row vps-udp-only">
             <div class="vps-field">
-              <label for="vpsDUdpPort">Port relay UDP/TCP</label>
+              <label for="vpsDUdpPort">Port proxy</label>
               <input id="vpsDUdpPort" class="vps-input vps-mono" type="number" min="1" max="65535" value="${esc(isEdit ? prof.udpPort ?? 10808 : 10808)}" />
             </div>
             <div class="vps-field">
-              <label for="vpsDUdpUser">Username relay</label>
+              <label for="vpsDUdpUser">Username proxy</label>
               <input id="vpsDUdpUser" class="vps-input vps-mono" type="text" value="${esc(isEdit ? prof.udpUser || "arva" : "arva")}" />
             </div>
           </div>
 
           <div class="vps-field vps-udp-only">
-            <label for="vpsDUdpPass">Kata sandi relay</label>
-            <input id="vpsDUdpPass" class="vps-input" type="password" value="" placeholder="${hasSavedUdpPass ? "Tersimpan — kosongkan jika tidak diubah" : "Masukkan kata sandi relay"}" />
-            ${hasSavedUdpPass ? `<span class="vps-hint">Kata sandi relay sudah tersimpan. Biarkan kosong jika tidak ingin mengubahnya.</span>` : ""}
+            <label for="vpsDUdpPass">Kata sandi proxy</label>
+            <input id="vpsDUdpPass" class="vps-input" type="password" value="" placeholder="${hasSavedUdpPass ? "Tersimpan — kosongkan jika tidak diubah" : "Masukkan kata sandi proxy"}" />
+            ${hasSavedUdpPass ? `<span class="vps-hint">Kata sandi proxy sudah tersimpan. Biarkan kosong jika tidak ingin mengubahnya.</span>` : ""}
           </div>
         </div>
 
@@ -1488,6 +1493,11 @@
           showGuideModal();
           return;
         }
+        if (btn.id === "vpsGuideBtn") {
+          const base = String(st.appState?.license?.serverUrl || "https://nexmus.arvakreasidigital.tech").replace(/\/+$/, "");
+          void api.openExternalUrl(`${base}/panduan-proxy`);
+          return;
+        }
         if (btn.id === "vpsBulkImportBtn") {
           showBulkImportProxyModal();
           return;
@@ -1663,7 +1673,7 @@
       </div>
       <div class="vps-modal-body" style="display:flex; flex-direction:column; gap:10px;">
         <p style="margin:0; font-size:12.5px; opacity:0.85; line-height:1.5;">
-          Tempel daftar proxy (1 baris per IP) untuk membuat profil klaster sekaligus tanpa mengubah VPS aktif saat ini.
+          Tempel daftar proxy, satu baris per IP. Server yang sedang aktif tidak diubah; jika belum ada, proxy pertama langsung dipakai.
           Format didukung: <code>IP:Port:User:Pass</code> (ekspor Webshare), <code>Nama | IP:Port | User | Pass</code>, atau <code>socks5://user:pass@ip:port</code>.
         </p>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600;">

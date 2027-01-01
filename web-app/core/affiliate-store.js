@@ -304,7 +304,7 @@ function isUserEligible(user, licenseStore, settings) {
   if (!settings.requireActiveLicense) return true;
   if (!licenseStore || typeof licenseStore.listLicensesByUser !== "function") return false;
   const lics = licenseStore.listLicensesByUser(user.id) || [];
-  return lics.some((l) => l && l.active);
+  return lics.some((l) => l && l.active && l.tier !== "free");
 }
 
 /**

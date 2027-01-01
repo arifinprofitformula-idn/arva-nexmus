@@ -317,5 +317,53 @@ test("8. Windows-only license upgrade to Android (+Rp 50k) is anti-duplicate, id
   assert.strictEqual(actAndAfter.license.maxDevices, 2);
 });
 
+test("9. Free plan: one per member and device, signed limit, old apps rejected, upgraded in place on purchase", () => {
+  const claim = licenseStore.claimFreeLicense({ userId: "user-free-1", ownerName: "Rina" });
+  assert.strictEqual(claim.ok, true);
+  const again = licenseStore.claimFreeLicense({ userId: "user-free-1", ownerName: "Rina" });
+  assert.strictEqual(again.license.key, claim.license.key);
+  assert.strictEqual(licenseStore.claimFreeLicense({ userId: "user-win-1" }).status, 409);
+  assert.strictEqual(licenseStore.isActivePaidLicense(claim.license), false);
+
+  const dev = { licenseKey: claim.license.key, deviceId: "WIN-FREE-1", platform: "win32" };
+  assert.strictEqual(licenseStore.activateDevice(dev).status, 426);
+  const act = licenseStore.activateDevice({ ...dev, accountLimitSupported: true });
+  assert.strictEqual(act.ok, true);
+  assert.strictEqual(act.license.maxAccounts, 1);
+  const daysLeft = (new Date(act.license.expiresAt) - Date.now()) / 86400000;
+  assert.ok(daysLeft > 13.9 && daysLeft <= 14);
+
+  // Moving devices must not restart the trial, and an expired trial is refused but still upgradable
+  licenseStore.unbindDevice(claim.license.id, "WIN-FREE-1");
+  const moved = licenseStore.activateDevice({ ...dev, accountLimitSupported: true });
+  assert.strictEqual(moved.license.expiresAt, act.license.expiresAt);
+  const file = path.join(tmpDir, "licenses.json");
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.licenses.find((l) => l.id === claim.license.id).expiresAt = new Date(Date.now() - 1000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.match(licenseStore.verifyDevice({ ...dev, accountLimitSupported: true }).message, /14 hari/);
+  assert.strictEqual(licenseStore.claimFreeLicense({ userId: "user-free-1" }).status, 409);
+  assert.strictEqual(licenseStore.verifyDevice(dev).ok, false);
+
+  // Same PC, another member account
+  const other = licenseStore.claimFreeLicense({ userId: "user-free-2" }).license;
+  const reuse = licenseStore.activateDevice({ ...dev, licenseKey: other.key, accountLimitSupported: true });
+  assert.strictEqual(reuse.ok, false);
+
+  const paid = licenseStore.createLicense({
+    userId: "user-free-1", orderId: "ord-free-up", unitIndex: 1, maxDevices: 2, includeAndroid: true,
+  });
+  assert.strictEqual(paid.key, claim.license.key);
+  assert.strictEqual(licenseStore.isActivePaidLicense(paid), true);
+  assert.strictEqual(licenseStore.listLicensesByUser("user-free-1").length, 1);
+  const verified = licenseStore.verifyDevice(dev); // old apps work again once paid
+  assert.strictEqual(verified.ok, true);
+  assert.strictEqual(verified.license.maxAccounts, undefined);
+  assert.strictEqual(verified.license.expiresAt, null);
+  // Webhook retry must stay idempotent
+  const retry = licenseStore.createLicense({ userId: "user-free-1", orderId: "ord-free-up", unitIndex: 1 });
+  assert.strictEqual(retry.id, paid.id);
+});
+
 fs.rmSync(tmpDir, { recursive: true, force: true });
 console.log(`\nDone: ${passed} tests passed.`);

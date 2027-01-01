@@ -284,7 +284,7 @@ function navigate(page, opts = {}) {
   if (access?.restricted && !access.allowedPages.includes(page)) {
     page = "my-licenses";
     if (!opts.silent) {
-      toast("Selesaikan pembayaran dan aktifkan lisensi untuk membuka menu lainnya.", "info");
+      toast("Menu ini tersedia untuk lisensi berbayar.", "info");
     }
   }
   // Protect admin-only & heavy web-workspace pages from non-admin access
@@ -1161,7 +1161,7 @@ async function loadAdminLicenses() {
           </td>
           <td>
             <div class="cell-primary">${escapeHtml(l.ownerName)}</div>
-            ${l.notes ? `<div class="cell-sub">${escapeHtml(l.notes)}</div>` : ""}
+            ${l.tier === "free" ? `<div class="cell-sub">Gratis · maks ${Number(l.maxAccounts) || 1} akun Muse</div>` : l.notes ? `<div class="cell-sub">${escapeHtml(l.notes)}</div>` : ""}
           </td>
           <td>
             <strong>${used} / ${l.maxDevices}</strong>

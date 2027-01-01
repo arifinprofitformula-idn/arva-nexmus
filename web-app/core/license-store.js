@@ -9,9 +9,43 @@ const LICENSE_SIGNING_SECRET =
   process.env.ARVA_LICENSE_SIGNING_SECRET ||
   "arva-nexmus-v1-hmac-seal-2026-arvakreasidigital";
 
+const FREE_TIER = "free";
+const FREE_MAX_ACCOUNTS = 1;
+const FREE_TRIAL_DAYS = 14;
+const FREE_PLAN_NAME = `Arva Nexmus Gratis (1 akun Muse, ${FREE_TRIAL_DAYS} hari)`;
+
+const isFreeLicense = (lic) => lic?.tier === FREE_TIER;
+/** Lisensi aktif yang benar-benar dibeli; paket gratis tidak membuka Academy maupun afiliasi. */
+const isActivePaidLicense = (lic) => Boolean(lic?.active) && !isFreeLicense(lic);
+
+function licensePayload(lic) {
+  return {
+    key: lic.key,
+    ownerName: lic.ownerName,
+    maxDevices: lic.maxDevices,
+    usedDevices: lic.devices.length,
+    expiresAt: lic.expiresAt,
+    ...(isFreeLicense(lic) ? { tier: FREE_TIER, maxAccounts: lic.maxAccounts || FREE_MAX_ACCOUNTS } : {}),
+  };
+}
+
+const FREE_EXPIRED_MESSAGE = `Masa coba gratis ${FREE_TRIAL_DAYS} hari sudah berakhir. Upgrade di Member Area untuk melanjutkan; kunci dan akun Muse Anda tetap sama.`;
+
+/** Aplikasi lama tidak mengenal batas akun, sehingga kunci gratis di sana menjadi tanpa batas. */
+function rejectOutdatedClient(lic, accountLimitSupported) {
+  if (!isFreeLicense(lic) || accountLimitSupported === true) return null;
+  return {
+    ok: false,
+    status: 426,
+    message: "Paket gratis memerlukan Arva Nexmus versi terbaru. Perbarui aplikasi lalu coba lagi.",
+  };
+}
+
 function signLicenseProof(license, deviceId) {
   const issuedAt = Date.now();
-  const canonical = `${license.key}|${deviceId}|${license.maxDevices}|${license.expiresAt || ""}|${issuedAt}`;
+  // Batas akun ikut ditandatangani; format lisensi berbayar tetap sama agar aplikasi lama jalan terus.
+  const limit = isFreeLicense(license) ? `|${license.tier}|${license.maxAccounts}` : "";
+  const canonical = `${license.key}|${deviceId}|${license.maxDevices}|${license.expiresAt || ""}|${issuedAt}${limit}`;
   const signature = crypto
     .createHmac("sha256", LICENSE_SIGNING_SECRET)
     .update(canonical)
@@ -137,12 +171,39 @@ function createLicense({
   }
 
   const max = Math.max(1, Math.min(50, Math.floor(Number(maxDevices) || 1)));
-  let key = generateKey();
-  while (store.licenses.some((l) => l.key === key)) key = generateKey();
-
-  const resolvedPlan =
+  const planLabel =
     String(planName || "").trim() ||
     (includeAndroid ? "Arva Nexmus Lifetime (Windows + Android)" : "Arva Nexmus Lifetime (Windows)");
+
+  // Pembelian pertama menaikkan kunci gratis di tempat: kunci dan data akun pengguna tetap sama.
+  const freeLic =
+    cleanOrderId && cleanUnitIndex === 1 && userId
+      ? store.licenses.find((l) => l.userId === userId && isFreeLicense(l) && l.active)
+      : null;
+  if (freeLic) {
+    delete freeLic.tier;
+    delete freeLic.maxAccounts;
+    Object.assign(freeLic, {
+      orderId: cleanOrderId,
+      unitIndex: cleanUnitIndex,
+      ownerName: String(ownerName || "").trim() || freeLic.ownerName,
+      planName: planLabel,
+      includeAndroid: Boolean(includeAndroid),
+      maxDevices: max,
+      expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+      notes: [String(notes || "").trim(), "Naik dari paket gratis"].filter(Boolean).join(" · "),
+      upgradedFromFreeAt: new Date().toISOString(),
+    });
+    // Perangkat yang tidak termasuk paket dilepas agar tidak memakan slot satu-satunya.
+    const isAndroid = (d) => d.platform === "android";
+    if (!includeAndroid) freeLic.devices = (freeLic.devices || []).filter((d) => !isAndroid(d));
+    else if (max === 1) freeLic.devices = (freeLic.devices || []).filter(isAndroid);
+    saveStore(store);
+    return freeLic;
+  }
+
+  let key = generateKey();
+  while (store.licenses.some((l) => l.key === key)) key = generateKey();
 
   const entry = {
     id: uuidv4(),
@@ -151,7 +212,7 @@ function createLicense({
     orderId: cleanOrderId || null,
     unitIndex: cleanUnitIndex,
     ownerName: String(ownerName || "").trim() || "Pelanggan Arva Nexmus",
-    planName: resolvedPlan,
+    planName: planLabel,
     includeAndroid: Boolean(includeAndroid),
     maxDevices: max,
     active: true,
@@ -164,6 +225,43 @@ function createLicense({
   store.licenses.push(entry);
   saveStore(store);
   return entry;
+}
+
+/** Satu kunci gratis per member: 1 akun Muse, 1 perangkat (Windows atau Android), 14 hari sejak aktivasi pertama. */
+function claimFreeLicense({ userId, ownerName }) {
+  if (!userId) return { ok: false, status: 400, message: "Akun member tidak valid." };
+  const store = loadStore();
+  const owned = store.licenses.filter((l) => l.userId === userId);
+  const current = owned.find((l) => isFreeLicense(l) && l.active);
+  if (current && isExpired(current)) return { ok: false, status: 409, message: FREE_EXPIRED_MESSAGE };
+  if (current) return { ok: true, existing: true, license: current };
+  if (owned.length) {
+    return { ok: false, status: 409, message: "Paket gratis hanya untuk member yang belum pernah memiliki lisensi." };
+  }
+
+  let key = generateKey();
+  while (store.licenses.some((l) => l.key === key)) key = generateKey();
+  const entry = {
+    id: uuidv4(),
+    key,
+    userId,
+    orderId: null,
+    unitIndex: null,
+    ownerName: String(ownerName || "").trim() || "Pengguna Arva Nexmus",
+    planName: FREE_PLAN_NAME,
+    tier: FREE_TIER,
+    maxAccounts: FREE_MAX_ACCOUNTS,
+    includeAndroid: true,
+    maxDevices: 1,
+    active: true,
+    expiresAt: null,
+    notes: "Paket gratis",
+    devices: [],
+    createdAt: new Date().toISOString(),
+  };
+  store.licenses.push(entry);
+  saveStore(store);
+  return { ok: true, existing: false, license: entry };
 }
 
 function toggleLicense(id, active) {
@@ -215,7 +313,7 @@ function deleteLicense(id) {
  * Activate a license key on a specific hardware deviceId.
  * Strictly enforces maxDevices limit.
  */
-function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows", platform = "win32" }) {
+function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows", platform = "win32", accountLimitSupported = false }) {
   const key = normalizeKey(licenseKey);
   const devId = String(deviceId || "").trim();
   if (!key || !devId) {
@@ -231,8 +329,10 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
     return { ok: false, status: 403, message: "Lisensi ini telah dinonaktifkan oleh administrator." };
   }
   if (isExpired(lic)) {
-    return { ok: false, status: 403, message: "Masa berlaku lisensi ini telah habis." };
+    return { ok: false, status: 403, message: isFreeLicense(lic) ? FREE_EXPIRED_MESSAGE : "Masa berlaku lisensi ini telah habis." };
   }
+  const outdated = rejectOutdatedClient(lic, accountLimitSupported);
+  if (outdated) return outdated;
   // Enforce Android add-on if explicitly marked false on user-purchased licenses
   if (
     String(platform || "").toLowerCase() === "android" &&
@@ -255,18 +355,12 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
     existing.lastSeenAt = now;
     if (deviceName) existing.deviceName = String(deviceName).slice(0, 80);
     saveStore(store);
-    const licensePayload = {
-      key: lic.key,
-      ownerName: lic.ownerName,
-      maxDevices: lic.maxDevices,
-      usedDevices: lic.devices.length,
-      expiresAt: lic.expiresAt,
-    };
+    const payload = licensePayload(lic);
     return {
       ok: true,
       message: "Lisensi aktif pada perangkat ini.",
-      license: licensePayload,
-      proof: signLicenseProof(licensePayload, devId),
+      license: payload,
+      proof: signLicenseProof(payload, devId),
     };
   }
 
@@ -278,6 +372,20 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
     };
   }
 
+  // Cegah satu perangkat memakai banyak akun member demi kuota gratis baru.
+  if (isFreeLicense(lic)) {
+    if (store.licenses.some((l) => l !== lic && (l.freeDeviceIds || []).includes(devId))) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Perangkat ini sudah pernah memakai paket gratis dari akun member lain. Masuk ke akun tersebut atau pilih paket berbayar.",
+      };
+    }
+    // Masa coba dihitung sejak aktivasi pertama dan tidak diulang saat pindah perangkat.
+    if (!lic.expiresAt) lic.expiresAt = new Date(Date.now() + FREE_TRIAL_DAYS * 86400000).toISOString();
+    lic.freeDeviceIds = [...new Set([...(lic.freeDeviceIds || []), devId])];
+  }
+
   lic.devices.push({
     deviceId: devId,
     deviceName: String(deviceName || "Perangkat").slice(0, 80),
@@ -287,23 +395,17 @@ function activateDevice({ licenseKey, deviceId, deviceName = "Perangkat Windows"
   });
   saveStore(store);
 
-  const licensePayload = {
-    key: lic.key,
-    ownerName: lic.ownerName,
-    maxDevices: lic.maxDevices,
-    usedDevices: lic.devices.length,
-    expiresAt: lic.expiresAt,
-  };
+  const payload = licensePayload(lic);
   return {
     ok: true,
     message: `Aktivasi berhasil (${lic.devices.length}/${lic.maxDevices} perangkat).`,
-    license: licensePayload,
-    proof: signLicenseProof(licensePayload, devId),
+    license: payload,
+    proof: signLicenseProof(payload, devId),
   };
 }
 
 /** Verify existing device activation on startup. */
-function verifyDevice({ licenseKey, deviceId }) {
+function verifyDevice({ licenseKey, deviceId, accountLimitSupported = false }) {
   const key = normalizeKey(licenseKey);
   const devId = String(deviceId || "").trim();
   const store = loadStore();
@@ -311,7 +413,9 @@ function verifyDevice({ licenseKey, deviceId }) {
 
   if (!lic) return { ok: false, message: "Lisensi tidak ditemukan." };
   if (!lic.active) return { ok: false, message: "Lisensi telah dinonaktifkan oleh administrator." };
-  if (isExpired(lic)) return { ok: false, message: "Masa berlaku lisensi telah berakhir." };
+  if (isExpired(lic)) return { ok: false, message: isFreeLicense(lic) ? FREE_EXPIRED_MESSAGE : "Masa berlaku lisensi telah berakhir." };
+  const outdated = rejectOutdatedClient(lic, accountLimitSupported);
+  if (outdated) return outdated;
 
   const dev = (lic.devices || []).find((d) => d.deviceId === devId);
   if (!dev) {
@@ -320,17 +424,11 @@ function verifyDevice({ licenseKey, deviceId }) {
 
   dev.lastSeenAt = new Date().toISOString();
   saveStore(store);
-  const licensePayload = {
-    key: lic.key,
-    ownerName: lic.ownerName,
-    maxDevices: lic.maxDevices,
-    usedDevices: lic.devices.length,
-    expiresAt: lic.expiresAt,
-  };
+  const payload = licensePayload(lic);
   return {
     ok: true,
-    license: licensePayload,
-    proof: signLicenseProof(licensePayload, devId),
+    license: payload,
+    proof: signLicenseProof(payload, devId),
   };
 }
 
@@ -353,6 +451,9 @@ function deactivateDevice({ licenseKey, deviceId }) {
 }
 
 module.exports = {
+  isFreeLicense,
+  isActivePaidLicense,
+  claimFreeLicense,
   listLicenses,
   listLicensesByUser,
   listLicensesByOrder,

@@ -1603,3 +1603,14 @@ body.is-nexpool-page .toast-box {
     transition-duration: 0.01ms !important;
   }
 }
+
+.gate-free-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

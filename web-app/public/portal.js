@@ -334,11 +334,13 @@
 
     const isAdmin = d.user?.role === "admin";
     const licenses = d.licenses || [];
-    const activeLicenses = licenses.filter((l) => l.active);
+    const activeLicenses = licenses.filter((l) => l.active && !wlIsExpired(l));
     const orders = d.orders || [];
     const openOrder = getOpenOrder(orders);
 
-    if (!isAdmin && activeLicenses.length > 0) {
+    const freeExpired = !activeLicenses.length && licenses.some((l) => l.tier === "free" && wlIsExpired(l));
+    const isFree = activeLicenses.length > 0 && activeLicenses.every((l) => l.tier === "free");
+    if (!isAdmin && activeLicenses.length > 0 && !isFree) {
       box.innerHTML = "";
       return;
     }
@@ -390,12 +392,27 @@
       `;
       passCode = esc(openOrder.orderCode);
       passMeta = "Perlu perbaikan";
+    } else if (isFree) {
+      eyebrow = "Paket gratis aktif";
+      heading = "Butuh lebih dari 1 akun Muse?";
+      desc = "Upgrade sekali bayar untuk menambah akun tanpa batas. Kunci lisensi dan akun Muse Anda tetap sama, tidak perlu mengatur ulang.";
+      actions = `<a href="/checkout" class="btn btn-primary">Lihat paket upgrade &rarr;</a>`;
+      passCode = "GRATIS";
+      passMeta = freeTrialLabel(activeLicenses[0]);
+    } else if (freeExpired) {
+      eyebrow = "Masa coba berakhir";
+      heading = "Lanjutkan dengan paket berbayar";
+      desc = "Masa coba 14 hari sudah selesai. Upgrade sekali bayar untuk melanjutkan; kunci lisensi dan akun Muse Anda tetap tersimpan.";
+      actions = `<a href="/checkout" class="btn btn-primary">Lihat paket upgrade &rarr;</a>`;
+      passCode = "BERAKHIR";
+      passMeta = "Paket gratis";
     } else {
       eyebrow = "Member baru";
-      heading = "Pilih perangkat Anda";
-      desc = "Aktifkan lisensi sekali bayar untuk mengunduh aplikasi Windows atau tambahkan akses Smartphone Android dalam satu paket.";
+      heading = "Mulai gratis dengan 1 akun Muse";
+      desc = "Coba aplikasi Windows atau Android selama 14 hari tanpa biaya. Upgrade sekali bayar kapan saja untuk menambah akun.";
       actions = `
-        <a href="/checkout" class="btn btn-primary">Bandingkan paket &rarr;</a>
+        ${licenses.length ? "" : `<button type="button" class="btn btn-primary" data-claim-free>Mulai gratis</button>`}
+        <a href="/checkout" class="btn-hero-ghost">Bandingkan paket &rarr;</a>
       `;
       passCode = "BELUM AKTIF";
       passMeta = "Lifetime License";
@@ -511,8 +528,8 @@
           <div>
             <div class="lk-box">
               <div class="lk-head">
-                <span class="badge ${lic.active ? "badge-success" : "badge-error"}">${lic.active ? "Aktif" : "Nonaktif"}</span>
-                <span>${esc(lic.includeAndroid ? "Windows + Android" : lic.planName || "Windows")} · ${lic.expiresAt ? `Sampai ${formatDate(lic.expiresAt)}` : "Seumur hidup"}</span>
+                <span class="badge ${lic.active && !wlIsExpired(lic) ? "badge-success" : "badge-error"}">${!lic.active ? "Nonaktif" : wlIsExpired(lic) ? "Berakhir" : "Aktif"}</span>
+                <span>${esc(lic.tier === "free" ? "Gratis · 1 akun Muse · Windows atau Android" : lic.includeAndroid ? "Windows + Android" : lic.planName || "Windows")} · ${lic.tier === "free" ? freeTrialLabel(lic) : lic.expiresAt ? `Sampai ${formatDate(lic.expiresAt)}` : "Seumur hidup"}</span>
               </div>
               <button type="button" class="lk-key btn-copy-lic-key" data-key="${esc(lic.key)}" aria-label="Salin kunci lisensi">${esc(displayedKey)}</button>
               <button type="button" class="btn btn-primary lk-copy btn-copy-lic-key" data-key="${esc(lic.key)}">Salin kunci</button>
@@ -619,7 +636,7 @@
 
   function renderMemberAppsAndInstallHub(d) {
     const isAdmin = d.user?.role === "admin";
-    const activeLicenses = (d.licenses || []).filter((l) => l.active);
+    const activeLicenses = (d.licenses || []).filter((l) => l.active && !wlIsExpired(l));
     const hasAccess = isAdmin || activeLicenses.length > 0;
     const hasAndroid = isAdmin || activeLicenses.some((l) => l.includeAndroid);
     const meta = resolveReleasesMeta(d);
@@ -902,6 +919,13 @@
     return Number.isFinite(t) && t < Date.now();
   }
 
+  function freeTrialLabel(lic) {
+    if (!lic.expiresAt) return "14 hari sejak aktivasi";
+    if (wlIsExpired(lic)) return "Masa coba berakhir";
+    const days = Math.ceil((new Date(lic.expiresAt).getTime() - Date.now()) / 86400000);
+    return `Sisa ${days} hari (sampai ${formatDate(lic.expiresAt)})`;
+  }
+
   function wlDevicePlatform(dev) {
     return /android/i.test(String(dev?.platform || "")) ? "android" : "windows";
   }
@@ -1065,7 +1089,13 @@
           `<div class="wl-ctas"><button type="button" class="wl-mint" data-wl-action="install-center">${wlIcon("download")}Buka Pusat Instalasi</button></div>`
         );
       }
-      if (m.revoked) {
+      if (m.all.some((l) => l.tier === "free" && wlIsExpired(l)) && !m.openOrder) {
+        return (
+          head("Masa coba 14 hari berakhir", "Upgrade sekali bayar untuk melanjutkan. Kunci lisensi dan akun Muse Anda tetap tersimpan, dan jumlah akun tidak lagi dibatasi.") +
+          `<div class="wl-ctas"><a class="wl-mint" href="/checkout">Lihat paket upgrade${wlIcon("arrow")}</a></div>`
+        );
+      }
+      if (m.revoked && !m.openOrder) {
         return (
           head("Akses lisensi dinonaktifkan", "Lisensi Anda sedang tidak aktif atau masa berlakunya telah berakhir. Periksa detailnya, atau hubungi dukungan bila Anda merasa ini keliru.") +
           `<div class="wl-ctas">
@@ -1091,13 +1121,19 @@
         );
       }
       return (
-        head("Pilih lisensi Arva Nexmus", "Arva Nexmus membantu Anda mengelola banyak akun Muse dari satu aplikasi dengan sesi terisolasi dan koneksi VPS aman. Pilih paket lisensi untuk membuka aplikasi Windows/Android serta panduan Nexmus Academy.") +
-        `<div class="wl-ctas"><a class="wl-mint" href="/checkout">Lihat pilihan lisensi${wlIcon("arrow")}</a></div>`
+        head("Mulai gratis dengan 1 akun Muse", "Coba Arva Nexmus di 1 perangkat, Windows atau Android, tanpa biaya selama 14 hari sejak aktivasi. Anda memakai proxy sendiri, misalnya proxy gratis dari Webshare. Upgrade sekali bayar untuk menambah akun dan membuka Nexmus Academy.") +
+        `<div class="wl-ctas">
+          <button type="button" class="wl-mint" data-claim-free>Mulai gratis${wlIcon("arrow")}</button>
+          <a class="wl-soft" href="/panduan-proxy" target="_blank" rel="noopener">Tutorial proxy</a>
+        </div>`
       );
     }
 
     const picker = wlPickers(m);
     const ready = m.stage === 3;
+    const proxyGuide = m.lic.tier === "free"
+      ? `<div class="wl-alert"><strong>Siapkan proxy Anda.</strong> Muse hanya dibuka lewat proxy atau VPS milik Anda. Webshare menyediakan proxy gratis yang bisa langsung dipakai.<a class="wl-soft" href="/panduan-proxy" target="_blank" rel="noopener">Buka tutorial proxy${wlIcon("arrow")}</a></div>`
+      : "";
 
     if (view === 1) {
       return (
@@ -1132,7 +1168,7 @@
       } else {
         ctas = `<button type="button" class="wl-mint" data-wl-view="${wlTarget(m.stage)}">${ready ? "Lihat ringkasan" : "Lanjut ke aktivasi"}${wlIcon("arrow")}</button>${downloadBtn}`;
       }
-      return head("Pasang Arva Nexmus", text) + picker + `<div class="wl-ctas">${ctas}</div>` + note;
+      return head("Pasang Arva Nexmus", text) + picker + `<div class="wl-ctas">${ctas}</div>` + note + proxyGuide;
     }
 
     if (view === 3) {
@@ -1161,10 +1197,11 @@
         <strong style="display:block; margin-bottom:6px; color:#f8fafc;">Langkah pertama di aplikasi Arva Nexmus (${esc(device)}):</strong>
         <ol style="margin:0; padding-left:18px; color:rgba(241,245,249,.88);">
           <li>Buka ikon <strong>Arva Nexmus</strong> di Desktop atau Start Menu Anda.</li>
-          <li>Masuk ke menu <strong>Koneksi VPS</strong> di sidebar kiri lalu klik <strong>Hubungkan</strong>.</li>
+          <li>Masuk ke menu <strong>Koneksi VPS</strong>, tambahkan proxy atau VPS Anda (<a href="/panduan-proxy" target="_blank" rel="noopener" style="color:inherit;">lihat tutorial</a>), lalu klik <strong>Hubungkan</strong>.</li>
           <li>Buka menu <strong>Kelola Akun</strong> lalu klik <strong>Buka di Chrome</strong> untuk mulai mengelola akun Muse Anda.</li>
         </ol>
       </div>` +
+      proxyGuide +
       `<div class="wl-ctas">
         ${
           m.guide
@@ -1502,14 +1539,19 @@
     const isAdmin = d.user?.role === "admin";
     const licenses = d.licenses || [];
     const orders = d.orders || [];
-    const activeLicenses = licenses.filter((l) => l.active);
+    const activeLicenses = licenses.filter((l) => l.active && !wlIsExpired(l));
     const openOrder = getOpenOrder(orders);
+    const hasPaidLicense = activeLicenses.some((l) => l.tier !== "free");
     const openOrderCount = orders.filter((o) =>
       ["pending_payment", "awaiting_verification", "needs_followup", "rejected"].includes(o.status)
     ).length;
 
-    const isRestricted = !isAdmin && !activeLicenses.length;
-    const allowedPages = isRestricted ? ["welcome", "my-licenses", "digital-products", "bonuses", "settings"] : null;
+    // Paket gratis membuka unduhan dan instalasi; menu lain tetap untuk lisensi berbayar.
+    const isRestricted = !isAdmin && !hasPaidLicense;
+    const canInstall = isAdmin || activeLicenses.length > 0;
+    const allowedPages = isRestricted
+      ? ["welcome", "my-licenses", "digital-products", "bonuses", "settings", ...(canInstall ? ["install"] : [])]
+      : null;
     window.__arvaMemberAccess = {
       restricted: isRestricted,
       allowedPages: allowedPages || [],
@@ -1521,7 +1563,7 @@
     $("navBonusesBtn")?.classList.toggle("hidden", isRestricted && !d.hasAcademyModuleAccess);
     $("navAffiliateBtn")?.classList.toggle("hidden", isRestricted);
     $("navBackupBtn")?.classList.toggle("hidden", isRestricted);
-    $("navInstallBtn")?.classList.toggle("hidden", isRestricted);
+    $("navInstallBtn")?.classList.toggle("hidden", !canInstall);
     $("memberAcademyTeaser")?.classList.toggle("hidden", isRestricted || (!isAdmin && activeLicenses.length > 0));
 
     const activeHash = window.location.hash.replace(/^#/, "");
@@ -2363,6 +2405,21 @@
   }
 
   /** Memuat dasbor member. Mengembalikan true bila berhasil, false bila gagal. */
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-claim-free]");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await apiJson("/api/member/free-license", { method: "POST" });
+      await loadMemberDashboard();
+      notify("Paket gratis siap. Siapkan proxy lewat tutorial, lalu unduh aplikasinya.");
+      goToPage("welcome", { silent: true });
+    } catch (err) {
+      notify(err.message || "Paket gratis belum bisa diaktifkan. Coba lagi.");
+      btn.disabled = false;
+    }
+  });
+
   async function loadMemberDashboard() {
     try {
       const data = await apiJson("/api/member/dashboard");

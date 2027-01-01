@@ -1,6 +1,6 @@
 {
   "product": "Arva Nexmus",
-  "latest": "1.0.29",
+  "latest": "1.0.30",
   "announcement": {
     "active": true,
     "id": "ann-2026-12-27",
@@ -17,6 +17,24 @@
     "virusTotalUrl": ""
   },
   "releases": [
+    {
+      "version": "1.0.30",
+      "releaseDate": "2027-01-01",
+      "title": "Coba Gratis 14 Hari & Tutorial Proxy",
+      "mandatory": false,
+      "downloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-Setup-1.0.30.exe",
+      "fileName": "Arva-Nexmus-Setup-1.0.30.exe",
+      "sha256": "6f7af1e2ef713563524a7da6330079df5ab6784ef0367ea288ada87916994dce",
+      "portableDownloadUrl": "https://nexmus.arvakreasidigital.tech/downloads/Arva-Nexmus-1.0.30-portable.exe",
+      "portableFileName": "Arva-Nexmus-1.0.30-portable.exe",
+      "portableSha256": "5ba20dcd8cfade3ecdfc043a969d7b9e2c1d1d4be652192941fcb5aac9083d6d",
+      "changes": [
+        "Baru: paket gratis 14 hari untuk 1 akun Muse, kunci diambil di Member Area tanpa pembayaran",
+        "Baru: tombol Tutorial proxy di Koneksi VPS, termasuk cara memakai proxy gratis Webshare",
+        "Upgrade dari paket gratis memakai kunci yang sama, akun Muse tetap tersimpan",
+        "Proxy pertama yang diimpor langsung menjadi profil aktif jika profil aktif masih kosong"
+      ]
+    },
     {
       "version": "1.0.29",
       "releaseDate": "2026-12-28",

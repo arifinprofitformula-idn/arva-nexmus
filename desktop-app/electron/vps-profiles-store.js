@@ -273,6 +273,10 @@ function bulkImportSocksProfiles(rawText, { prefix = "IP-Klaster" } = {}) {
     };
   }
 
+  // Pengguna baru belum punya server: langsung pakai proxy pertama yang diimpor.
+  const active = cfg.vpsProfiles.find((p) => p.id === cfg.activeVpsProfileId);
+  if (!active?.vpsIp) cfg.activeVpsProfileId = created[0].id;
+
   writeConfigFile(cfg);
   return {
     ok: true,
